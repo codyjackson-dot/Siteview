@@ -2036,6 +2036,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
         <select id="wayback-select" onchange="setWaybackRelease(this.value)" style="display:none;font-size:11px;padding:4px;max-width:230px;" title="Historical aerial imagery vintage (Esri Wayback)">
           <option value="">Loading vintages…</option>
         </select>
+        <button onclick="zoomToSite()" id="zoom-site-btn" title="Centre the map on this project's SiteView location">⌖ Zoom to Site</button>
         <button onclick="loadBoreholesToMap()" title="Plot saved borehole logs that have UTM coordinates">⊕ Plot Saved Logs</button>
         <div class="log-type-toggle" title="Click on map to place" id="place-tool-toggle">
           <button id="tool-none" class="active" onclick="setPlaceTool('none')">Pan</button>
@@ -3373,6 +3374,11 @@ function onProjectSelectChange() {
   const blankish = !state.intervals.length && !state.header.holeno;
   applyProjectToState(proj, { force: blankish });
   toast('Project: ' + proj.project);
+  // If the figure map is already open, swing it over to the new project's site.
+  if (currentView === 'figures' && leafletMap) {
+    figuresState._focusedProject = null;
+    setTimeout(() => focusFiguresOnSite(), 50);
+  }
 }
 
 let editingProjectId = null;
@@ -3428,8 +3434,17 @@ function saveProject() {
     }
   };
   // Carry a SiteView site link if this project was started from one (or already had one)
-  if (pendingSiteLink) { all[id].siteId = pendingSiteLink.siteId; all[id].siteName = pendingSiteLink.siteName; pendingSiteLink = null; }
-  else if (existing.siteId) { all[id].siteId = existing.siteId; all[id].siteName = existing.siteName; }
+  if (pendingSiteLink) {
+    all[id].siteId = pendingSiteLink.siteId; all[id].siteName = pendingSiteLink.siteName;
+    if (pendingSiteLink.lat != null) all[id].lat = pendingSiteLink.lat;
+    if (pendingSiteLink.lng != null) all[id].lng = pendingSiteLink.lng;
+    pendingSiteLink = null;
+  }
+  else if (existing.siteId) {
+    all[id].siteId = existing.siteId; all[id].siteName = existing.siteName;
+    if (isFinite(existing.lat)) all[id].lat = existing.lat;
+    if (isFinite(existing.lng)) all[id].lng = existing.lng;
+  }
   saveProjects(all);
   if (typeof Cloud !== 'undefined' && Cloud.on) Cloud.writeProject(id, all[id]);
   setActiveProjectId(id);
@@ -3707,7 +3722,11 @@ function doImportSite() {
   // Map SiteView site fields → LogTech project fields
   const loc = site.lsd || site.surfaceLoc || '';
   const zone = (isFinite(site.lng) && site.lng > -114) ? 12 : 11;
-  pendingSiteLink = { siteId: site.id, siteName: site.name || '' };
+  pendingSiteLink = {
+    siteId: site.id, siteName: site.name || '',
+    lat: isFinite(site.lat) ? +site.lat : null,
+    lng: isFinite(site.lng) ? +site.lng : null
+  };
   openProjectModal();   // opens blank "New Project"
   $('pj-project').value = site.name || '';
   $('pj-client').value = site._client || '';
@@ -3806,6 +3825,11 @@ function setView(v) {
   if (v === 'figures') {
     initFigureMap();
     renderFigure();
+    // First time we show Figures for this project, jump to its SiteView
+    // location so the user doesn't have to pan and find the site again.
+    if (figuresState._focusedProject !== activeProjectId) {
+      setTimeout(() => focusFiguresOnSite(), 300);
+    }
   }
 }
 
@@ -4625,6 +4649,71 @@ function initFigureMap() {
   setTimeout(() => leafletMap.invalidateSize(), 150);
   renderMapFeatures();
 }
+
+// ---------- Auto-centre the figure map on the project's SiteView location ----------
+// A project imported from SiteView carries lat/lng; a project that is only linked
+// (siteId, no stored coords) has them fetched once and cached onto the project.
+function projectLatLng(proj) {
+  if (proj && isFinite(proj.lat) && isFinite(proj.lng) && !(+proj.lat === 0 && +proj.lng === 0)) {
+    return [ +proj.lat, +proj.lng ];
+  }
+  return null;
+}
+
+function figurePlacedLatLngs() {
+  const pts = [];
+  const push = (la, ln) => { if (isFinite(la) && isFinite(ln)) pts.push([+la, +ln]); };
+  (figuresState.boreholes    || []).forEach(b => push(b.lat, b.lng));
+  (figuresState.plannedHoles || []).forEach(b => push(b.lat, b.lng));
+  (figuresState.features     || []).forEach(b => push(b.lat, b.lng));
+  (figuresState.boundary     || []).forEach(p => push(p[0], p[1]));
+  (figuresState.sectionLine  || []).forEach(p => push(p[0], p[1]));
+  return pts;
+}
+
+async function resolveProjectLatLng(proj) {
+  let ll = projectLatLng(proj);
+  if (ll) return ll;
+  // Linked but no coords stored yet (e.g. project imported before this feature):
+  // pull the site from SiteView once and cache its coordinates onto the project.
+  if (proj && proj.siteId && typeof Cloud !== 'undefined' && Cloud.on) {
+    try {
+      const sites = await Cloud.loadSites();
+      const site = (sites || []).find(s => s.id === proj.siteId);
+      if (site && isFinite(site.lat) && isFinite(site.lng)) {
+        ll = [ +site.lat, +site.lng ];
+        const all = loadProjects();
+        if (all[proj.id]) {
+          all[proj.id].lat = ll[0]; all[proj.id].lng = ll[1];
+          saveProjects(all);
+          if (Cloud.on) Cloud.writeProject(proj.id, all[proj.id]);
+        }
+      }
+    } catch (e) { /* offline or no access — fall back below */ }
+  }
+  return ll;
+}
+
+async function focusFiguresOnSite(opts) {
+  opts = opts || {};
+  if (!leafletMap) initFigureMap();
+  if (!leafletMap) return false;
+  const ll = await resolveProjectLatLng(getProject(activeProjectId));
+  if (ll) {
+    leafletMap.setView(ll, opts.zoom || 16, { animate: true });
+    figuresState._focusedProject = activeProjectId;
+    autosaveFigures();
+    return true;
+  }
+  // No site coordinates — frame whatever has been placed on the figure instead.
+  const pts = figurePlacedLatLngs();
+  if (pts.length === 1) { leafletMap.setView(pts[0], 17, { animate: true }); return true; }
+  if (pts.length > 1)  { leafletMap.fitBounds(pts, { padding: [40, 40], maxZoom: 18 }); return true; }
+  if (opts.announce) toast('No SiteView location on this project yet — import it with “⬇ From SiteView”, or place a borehole.');
+  return false;
+}
+
+function zoomToSite() { focusFiguresOnSite({ announce: true }); }
 
 function setBasemap(name) {
   figuresState.basemap = name;
