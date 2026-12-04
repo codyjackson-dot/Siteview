@@ -1783,6 +1783,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     </div>
     <div class="btn-row" style="margin-bottom:10px;">
       <button class="primary" onclick="openProjectModal()">＋ New Project</button>
+      <button onclick="importSiteFromSiteView()" id="import-site-btn">⬇ From SiteView</button>
       <button onclick="editActiveProject()" id="edit-project-btn">Edit Job Data</button>
     </div>
     <div style="font-size:10.5px;color:#888;margin:-2px 0 10px;line-height:1.4;" id="project-hint">
@@ -2368,6 +2369,22 @@ svg.leaflet-image-layer.leaflet-interactive path {
       <button class="danger" id="pj-delete-btn" onclick="deleteProject()" style="margin-right:auto;display:none;">Delete Project</button>
       <button onclick="closeModal('project-modal')">Cancel</button>
       <button class="primary" onclick="saveProject()">Save Project</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============== IMPORT SITEVIEW SITE MODAL ============== -->
+<div class="modal-overlay" id="imp-modal">
+  <div class="modal" style="max-width:480px;">
+    <h2>Start a Project from a SiteView Site</h2>
+    <p style="font-size:12px;color:#666;margin:-4px 0 12px;line-height:1.45;" id="imp-note">
+      Pick an existing SiteView site and LogTech fills in the project for you — no re-typing.
+      Logs on this project file straight back to that site.
+    </p>
+    <div class="field"><label>SiteView Site</label><select id="imp-site"></select></div>
+    <div class="modal-actions">
+      <button onclick="closeModal('imp-modal')">Cancel</button>
+      <button class="primary" id="imp-go" onclick="doImportSite()">Use This Site</button>
     </div>
   </div>
 </div>
@@ -3410,6 +3427,9 @@ function saveProject() {
       project: name
     }
   };
+  // Carry a SiteView site link if this project was started from one (or already had one)
+  if (pendingSiteLink) { all[id].siteId = pendingSiteLink.siteId; all[id].siteName = pendingSiteLink.siteName; pendingSiteLink = null; }
+  else if (existing.siteId) { all[id].siteId = existing.siteId; all[id].siteName = existing.siteName; }
   saveProjects(all);
   if (typeof Cloud !== 'undefined' && Cloud.on) Cloud.writeProject(id, all[id]);
   setActiveProjectId(id);
@@ -3659,6 +3679,45 @@ async function buildLogPdfBlob() {
   }
 }
 
+// ---------- Start a LogTech project from a SiteView site ----------
+let svSitesCache = [];
+let pendingSiteLink = null;   // {siteId, siteName} attached to the next saved project
+
+async function importSiteFromSiteView() {
+  if (typeof Cloud === 'undefined' || !Cloud.on) { toast('Sign in to pull SiteView sites'); return; }
+  const sel = $('imp-site');
+  sel.innerHTML = '<option value="">Loading sites…</option>';
+  openModal('imp-modal');
+  const [sites, clients] = await Promise.all([Cloud.loadSites(), Cloud.loadClients()]);
+  svSitesCache = sites.map(s => Object.assign({}, s, { _client: (clients[s.clientId] || {}).name || '' }));
+  if (!svSitesCache.length) {
+    sel.innerHTML = '<option value="">No SiteView sites found</option>';
+    $('imp-note').textContent = 'No sites exist in this SiteView workspace yet. Add one in SiteView, then import it here.';
+    return;
+  }
+  sel.innerHTML = svSitesCache.map(s =>
+    `<option value="${s.id}">${escapeHTML(s.name || s.id)}${s._client ? ' — ' + escapeHTML(s._client) : ''}</option>`).join('');
+}
+
+function doImportSite() {
+  const id = $('imp-site').value;
+  const site = svSitesCache.find(s => s.id === id);
+  if (!site) { toast('Pick a site'); return; }
+  closeModal('imp-modal');
+  // Map SiteView site fields → LogTech project fields
+  const loc = site.lsd || site.surfaceLoc || '';
+  const zone = (isFinite(site.lng) && site.lng > -114) ? 12 : 11;
+  pendingSiteLink = { siteId: site.id, siteName: site.name || '' };
+  openProjectModal();   // opens blank "New Project"
+  $('pj-project').value = site.name || '';
+  $('pj-client').value = site._client || '';
+  $('pj-projno').value = site.uwi || site.licence || '';
+  $('pj-facility').value = site.name || '';
+  $('pj-loc').value = loc;
+  $('pj-zone').value = String(zone);
+  $('project-modal-title').textContent = 'New Project — from SiteView: ' + (site.name || '');
+}
+
 // ---------- Send the current log to SiteView project files ----------
 async function openSendToSiteView() {
   if (typeof Cloud === 'undefined' || !Cloud.on) { toast('Sign in to send to SiteView'); return; }
@@ -3673,6 +3732,9 @@ async function openSendToSiteView() {
   } else {
     sel.innerHTML = sites.map(s => `<option value="${s.id}">${escapeHTML(s.name || s.id)}</option>`).join('');
     $('sv-note').textContent = 'The log PDF will appear in that site\'s project files under the folder below.';
+    // Default to the site this project was linked to, if any
+    const proj = getProject(activeProjectId);
+    if (proj && proj.siteId && sites.some(s => s.id === proj.siteId)) sel.value = proj.siteId;
   }
   $('sv-folder').value = 'Soil Logs';
   $('sv-name').value = (state.header.holeno || 'soil-log') + '.pdf';
@@ -5551,6 +5613,13 @@ const Cloud = {
       return q.docs.map(d => Object.assign({ id: d.id }, d.data()))
         .sort((a,b) => (a.name||'').localeCompare(b.name||''));
     } catch (e) { console.warn('loadSites', e); return []; }
+  },
+  async loadClients() {
+    if (!this.on || !this.tid) return {};
+    try {
+      const q = await this.tenantRef().collection('clients').get();
+      const m = {}; q.forEach(d => m[d.id] = d.data()); return m;
+    } catch (e) { return {}; }
   },
   // Upload a log PDF into the SiteView document store, tagged to a site/folder,
   // so it appears in that site's project files. docId is prefixed logtech_ so the
