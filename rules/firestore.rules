@@ -145,6 +145,12 @@ service cloud.firestore {
       match /templates/{id} { allow read: if inTenant(t); allow write: if canAdmin(t); }
       match /clients/{id}   { allow read: if inTenant(t); allow write: if canAdmin(t); }
 
+      // ---------- soil sampling (Retired Environmental field logs) ----------
+      // Field staff raise and edit their own soil logs and the job (project)
+      // records that group them; the whole workspace can read them.
+      match /soilProjects/{id} { allow read: if inTenant(t); allow write: if canField(t); }
+      match /soilLogs/{id}     { allow read: if inTenant(t); allow write: if canField(t); }
+
       // ---------- documents, folders and map layers: administrators only ----------
       match /docs/{id}    { allow read: if inTenant(t); allow write: if canAdmin(t); }
       match /folders/{id} { allow read: if inTenant(t); allow write: if canAdmin(t); }
