@@ -152,7 +152,14 @@ service cloud.firestore {
       match /soilLogs/{id}     { allow read: if inTenant(t); allow write: if canField(t); }
 
       // ---------- documents, folders and map layers: administrators only ----------
-      match /docs/{id}    { allow read: if inTenant(t); allow write: if canAdmin(t); }
+      // Exception: LogTech (the soil-logging app) may file a log PDF here. Such a
+      // document is tagged source == 'logtech' and may be created by field staff;
+      // editing or deleting any document stays with administrators.
+      match /docs/{id} {
+        allow read:   if inTenant(t);
+        allow create: if canAdmin(t) || (canField(t) && request.resource.data.source == 'logtech');
+        allow update, delete: if canAdmin(t);
+      }
       match /folders/{id} { allow read: if inTenant(t); allow write: if canAdmin(t); }
       match /layers/{id}  { allow read: if inTenant(t); allow write: if canAdmin(t); }
 

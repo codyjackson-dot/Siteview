@@ -30,6 +30,8 @@ service firebase.storage {
       // the form, not to document control. Without this a project manager
       // could not save a form that had a photo on it.
       function formAttachment() { return id.matches('form(img|file)_.*'); }
+      // LogTech files a soil-log PDF as logtech_*.pdf; field staff may upload those.
+      function logtechAttachment() { return id.matches('logtech_.*'); }
 
       allow read: if inTenant();
 
@@ -39,10 +41,10 @@ service firebase.storage {
       function mapLayer() { return id.matches('layer_.*'); }
 
       allow write: if inTenant()
-                   && (adminRole() || (editRole() && formAttachment()))
+                   && (adminRole() || (editRole() && (formAttachment() || logtechAttachment())))
                    && request.resource.size < (mapLayer() ? 60 : 25) * 1024 * 1024;
 
-      allow delete: if inTenant() && (adminRole() || (editRole() && formAttachment()));
+      allow delete: if inTenant() && (adminRole() || (editRole() && (formAttachment() || logtechAttachment())));
     }
 
     match /{path=**} { allow read, write: if false; }

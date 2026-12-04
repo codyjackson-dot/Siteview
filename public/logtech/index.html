@@ -1888,6 +1888,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
       <div class="spacer"></div>
       <button onclick="window.print()">Print</button>
       <button class="primary" onclick="exportPDF()">Export PDF</button>
+      <button onclick="openSendToSiteView()" title="File this log's PDF into a SiteView site's project files">⇪ Send to SiteView</button>
     </div>
 
     <div class="log-sheet" id="log-sheet">
@@ -2371,12 +2372,32 @@ svg.leaflet-image-layer.leaflet-interactive path {
   </div>
 </div>
 
+<!-- ============== SEND TO SITEVIEW MODAL ============== -->
+<div class="modal-overlay" id="sv-modal">
+  <div class="modal" style="max-width:480px;">
+    <h2>Send to SiteView Project Files</h2>
+    <p style="font-size:12px;color:#666;margin:-4px 0 12px;line-height:1.45;" id="sv-note">
+      The log PDF will be filed against a SiteView site so your team sees it there.
+    </p>
+    <div class="field"><label>SiteView Site</label><select id="sv-site"></select></div>
+    <div class="field-row">
+      <div class="field"><label>Folder</label><input id="sv-folder" value="Soil Logs"></div>
+      <div class="field"><label>File name</label><input id="sv-name" placeholder="BH-101.pdf"></div>
+    </div>
+    <div class="modal-actions">
+      <button onclick="closeModal('sv-modal')">Cancel</button>
+      <button class="primary" id="sv-send-btn" onclick="doSendToSiteView()">Send to SiteView</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <!-- Firebase (compat) — same backend as SiteView (siteview-cloud) -->
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-storage-compat.js"></script>
 
 <script>
 /* ===== Leaflet 1.9.4 (inlined) ===== */
@@ -3607,6 +3628,77 @@ async function exportPDF() {
     if (logoMark) { logoMark.style.transform = savedLogoTransform; logoMark.style.marginBottom = savedLogoMargin; }
     if (idBlock) { idBlock.style.transform = savedIdTransform; idBlock.style.marginBottom = savedIdMargin; }
   }
+}
+
+// Render the current log sheet to a PDF Blob (no download) for cloud upload.
+async function buildLogPdfBlob() {
+  const sheet = $('log-sheet');
+  document.querySelectorAll('.ib-edit-btn').forEach(b => b.style.visibility = 'hidden');
+  document.querySelectorAll('.bf-empty').forEach(b => b.style.visibility = 'hidden');
+  const logoMark = document.querySelector('.sheet-header .logo-mark');
+  const idBlock = document.querySelector('.sheet-header .id-block');
+  const sLT = logoMark ? logoMark.style.transform : '', sLM = logoMark ? logoMark.style.marginBottom : '';
+  const sIT = idBlock ? idBlock.style.transform : '', sIM = idBlock ? idBlock.style.marginBottom : '';
+  if (logoMark) { logoMark.style.transform = 'none'; logoMark.style.marginBottom = '0'; }
+  if (idBlock) { idBlock.style.transform = 'none'; idBlock.style.marginBottom = '0'; }
+  try {
+    const canvas = await html2canvas(sheet, { scale: 2, backgroundColor: '#fff', useCORS: true });
+    const imgData = canvas.toDataURL('image/png');
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF({ orientation: 'portrait', unit: 'in', format: 'letter' });
+    const pdfW = 8.5, pdfH = 11, imgRatio = canvas.height / canvas.width;
+    const h = pdfW * imgRatio;
+    if (h <= pdfH) pdf.addImage(imgData, 'PNG', 0, 0, pdfW, h);
+    else { const fitW = pdfH / imgRatio; pdf.addImage(imgData, 'PNG', (pdfW - fitW)/2, 0, fitW, pdfH); }
+    return pdf.output('blob');
+  } finally {
+    document.querySelectorAll('.ib-edit-btn').forEach(b => b.style.visibility = '');
+    document.querySelectorAll('.bf-empty').forEach(b => b.style.visibility = '');
+    if (logoMark) { logoMark.style.transform = sLT; logoMark.style.marginBottom = sLM; }
+    if (idBlock) { idBlock.style.transform = sIT; idBlock.style.marginBottom = sIM; }
+  }
+}
+
+// ---------- Send the current log to SiteView project files ----------
+async function openSendToSiteView() {
+  if (typeof Cloud === 'undefined' || !Cloud.on) { toast('Sign in to send to SiteView'); return; }
+  if (!state.header.holeno) { toast('Give the log a Hole / Pit No. first'); return; }
+  const sel = $('sv-site');
+  sel.innerHTML = '<option value="">Loading sites…</option>';
+  openModal('sv-modal');
+  const sites = await Cloud.loadSites();
+  if (!sites.length) {
+    sel.innerHTML = '<option value="">No SiteView sites found</option>';
+    $('sv-note').textContent = 'No sites exist in this SiteView workspace yet. Add a site in SiteView first, then send.';
+  } else {
+    sel.innerHTML = sites.map(s => `<option value="${s.id}">${escapeHTML(s.name || s.id)}</option>`).join('');
+    $('sv-note').textContent = 'The log PDF will appear in that site\'s project files under the folder below.';
+  }
+  $('sv-folder').value = 'Soil Logs';
+  $('sv-name').value = (state.header.holeno || 'soil-log') + '.pdf';
+}
+
+async function doSendToSiteView() {
+  const siteId = $('sv-site').value;
+  if (!siteId) { toast('Pick a SiteView site'); return; }
+  const folder = $('sv-folder').value.trim() || 'Soil Logs';
+  const name = $('sv-name').value.trim() || ((state.header.holeno || 'soil-log') + '.pdf');
+  const btn = $('sv-send-btn'); btn.disabled = true; btn.textContent = 'Sending…';
+  try {
+    // make sure the current log is saved so it is grouped/synced too
+    saveLog();
+    const blob = await buildLogPdfBlob();
+    await Cloud.sendDocToSiteView(state.header.holeno || ('log-' + Date.now()), siteId, folder, name, blob);
+    closeModal('sv-modal');
+    toast('Sent to SiteView project files');
+  } catch (e) {
+    console.error(e);
+    const code = (e && e.code) || '';
+    let why = (e && e.message) || 'send failed';
+    if (code === 'storage/unauthorized' || code === 'permission-denied')
+      why = 'the server refused it — your role may not allow publishing, or the rules are not deployed yet.';
+    toast('Could not send: ' + why);
+  } finally { btn.disabled = false; btn.textContent = 'Send to SiteView'; }
 }
 
 // =================================================================================
@@ -5386,7 +5478,7 @@ const FIREBASE_CONFIG = {
 const SETTINGS_KEY = 'des-soil-settings-v1';
 
 const Cloud = {
-  on: false, db: null, auth: null, uid: null, email: null,
+  on: false, db: null, auth: null, st: null, uid: null, email: null,
   profile: null, tid: null, role: null, name: null,
   available() { return !!(FIREBASE_CONFIG.apiKey && window.firebase && window.firebase.auth); },
   setDot(s) { const el = $('cloudDot'); if (el) el.className = 'cloud-dot ' + s; },
@@ -5396,6 +5488,7 @@ const Cloud = {
       firebase.initializeApp(FIREBASE_CONFIG);
       this.auth = firebase.auth();
       this.db = firebase.firestore();
+      try { this.st = firebase.storage(); } catch (e) { this.st = null; }
       await this.auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
       this.on = true;
       return true;
@@ -5448,7 +5541,34 @@ const Cloud = {
     try { const q = await this.db.collection('users').where('tid', '==', this.tid).get(); return q.docs.map(d => d.data()); }
     catch (e) { return []; }
   },
-  async signOut() { try { await this.auth.signOut(); } catch (e) {} }
+  async signOut() { try { await this.auth.signOut(); } catch (e) {} },
+
+  // ---------- SiteView integration (shared tenant, same backend) ----------
+  async loadSites() {
+    if (!this.on || !this.tid) return [];
+    try {
+      const q = await this.tenantRef().collection('sites').get();
+      return q.docs.map(d => Object.assign({ id: d.id }, d.data()))
+        .sort((a,b) => (a.name||'').localeCompare(b.name||''));
+    } catch (e) { console.warn('loadSites', e); return []; }
+  },
+  // Upload a log PDF into the SiteView document store, tagged to a site/folder,
+  // so it appears in that site's project files. docId is prefixed logtech_ so the
+  // storage + firestore rules allow field staff to publish, not just admins.
+  async sendDocToSiteView(logId, siteId, folder, name, blob) {
+    if (!this.on || !this.st) throw new Error('Cloud storage not available');
+    const docId = 'logtech_' + logId.replace(/[^\w-]/g, '_') + '_' + Date.now();
+    const ref = this.st.ref('tenants/' + this.tid + '/docs/' + docId);
+    await ref.put(blob, { contentType: 'application/pdf' });
+    await this.tenantRef().collection('docs').doc(docId).set({
+      id: docId, tenantId: this.tid, siteId: siteId, scopeId: null,
+      path: folder || 'Soil Logs', folder: folder || 'Soil Logs',
+      name: name, type: 'application/pdf', size: blob.size,
+      by: this.name || this.email || 'LogTech', at: Date.now(),
+      source: 'logtech'
+    });
+    return docId;
+  }
 };
 
 // ---------- Auth UI ----------
