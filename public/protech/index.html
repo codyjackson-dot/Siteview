@@ -1,0 +1,1809 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d6b45">
+<title>ProTech — Retired Environmental</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-storage-compat.js"></script>
+<style>
+:root{
+  --ink:#16241c; --soft:#6b7a70; --bg:#eef2ee; --panel:#fff; --line:#d3ddd6;
+  --forest:#1d6b45; --forest-d:#124a2e; --forest-l:#e8f1ec;
+  --red:#b42318; --red-l:#fdecea; --amber:#b58105; --amber-l:#fff4d6; --blue:#1f5f99; --blue-l:#e7f0f9;
+  --r:10px; --safe-b:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:15px;background:var(--bg);color:var(--ink);-webkit-tap-highlight-color:transparent}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--forest)}
+.hidden{display:none!important}
+
+/* ---------- top bar ---------- */
+.topbar{position:sticky;top:0;z-index:30;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:8px 14px}
+.topbar img{height:34px;width:auto}
+.topbar .tt{display:flex;flex-direction:column;line-height:1.1}
+.topbar .tt b{font-size:17px;color:var(--forest-d);letter-spacing:.3px}
+.topbar .tt span{font-size:11px;color:var(--soft)}
+.topbar .sp{flex:1}
+.cloud-dot{width:10px;height:10px;border-radius:50%;background:#bbb;display:inline-block}
+.cloud-dot.ok{background:#2e9d5b}.cloud-dot.syncing{background:#e3a008}.cloud-dot.error{background:var(--red)}.cloud-dot.local{background:#999}.cloud-dot.offline{background:#e3a008}
+.who{font-size:12px;color:var(--soft);text-align:right;line-height:1.2}
+.who b{color:var(--ink)}
+
+/* ---------- site bar ---------- */
+.sitebar{background:var(--forest);color:#fff;padding:9px 14px;display:flex;align-items:center;gap:10px;cursor:pointer}
+.sitebar .lbl{font-size:10.5px;text-transform:uppercase;letter-spacing:1.2px;opacity:.75}
+.sitebar .nm{font-weight:700;font-size:15px}
+.sitebar .loc{font-size:12px;opacity:.85}
+.sitebar .chg{margin-left:auto;font-size:12px;border:1px solid rgba(255,255,255,.5);border-radius:20px;padding:4px 10px;white-space:nowrap}
+
+main{max-width:860px;margin:0 auto;padding:14px 12px calc(90px + var(--safe-b))}
+
+/* ---------- bottom nav ---------- */
+.bnav{position:fixed;left:0;right:0;bottom:0;z-index:40;background:#fff;border-top:1px solid var(--line);display:flex;padding-bottom:var(--safe-b)}
+.bnav button{flex:1;background:none;border:0;padding:8px 2px 7px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--soft);cursor:pointer;position:relative}
+.bnav button svg{width:23px;height:23px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.bnav button.on{color:var(--forest)}
+.bnav button.new{color:#fff}
+.bnav button.new .plus{background:var(--forest);border-radius:50%;width:44px;height:44px;display:flex;align-items:center;justify-content:center;margin-top:-20px;box-shadow:0 3px 10px rgba(0,0,0,.2)}
+.bnav button.new span{color:var(--forest)}
+.badge{position:absolute;top:3px;left:calc(50% + 6px);background:var(--red);color:#fff;border-radius:10px;font-size:10px;padding:1px 5px;font-weight:700}
+
+/* ---------- cards ---------- */
+h1{font-size:20px;margin:4px 2px 10px;color:var(--forest-d)}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:1.1px;color:var(--soft);margin:18px 2px 8px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);margin-bottom:10px;overflow:hidden}
+.card-b{padding:12px 14px}
+.row{display:flex;align-items:center;gap:10px;padding:11px 14px;border-top:1px solid #edf1ee;cursor:pointer}
+.row:first-child{border-top:0}
+.row:active{background:var(--forest-l)}
+.row .ic{width:36px;height:36px;border-radius:9px;background:var(--forest-l);color:var(--forest);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex-shrink:0;letter-spacing:.3px}
+.row .mid{flex:1;min-width:0}
+.row .t1{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .t2{font-size:12.5px;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill{font-size:11px;font-weight:700;border-radius:20px;padding:3px 9px;white-space:nowrap;background:#eef0ee;color:#555}
+.pill.ok{background:#e3f4e9;color:#1d6b45}.pill.open{background:var(--blue-l);color:var(--blue)}.pill.draft{background:var(--amber-l);color:#8a6100}.pill.bad{background:var(--red-l);color:var(--red)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:6px}
+.stat{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:10px 8px;text-align:center;cursor:pointer}
+.stat .n{font-size:22px;font-weight:800;color:var(--forest-d)}
+.stat .l{font-size:11px;color:var(--soft)}
+.stat.warn .n{color:var(--red)}
+@media(max-width:420px){.stats{grid-template-columns:repeat(2,1fr)}}
+.req-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media(min-width:640px){.req-grid{grid-template-columns:repeat(3,1fr)}}
+.req{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:11px 12px;cursor:pointer;display:flex;gap:9px;align-items:center}
+.req .ck{width:24px;height:24px;border-radius:50%;border:2px solid #c7d2ca;flex-shrink:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px;font-weight:800}
+.req.done .ck{background:var(--forest);border-color:var(--forest)}
+.req .rt{font-weight:600;font-size:13.5px;line-height:1.2}
+.req .rs{font-size:11.5px;color:var(--soft)}
+.empty{padding:18px 14px;color:var(--soft);font-size:13.5px;text-align:center}
+.banner{border-radius:var(--r);padding:10px 12px;margin-bottom:10px;font-size:13.5px;line-height:1.4}
+.banner.warn{background:var(--amber-l);border:1px solid #f0d58a}
+.banner.bad{background:var(--red-l);border:1px solid #f3b5ae}
+.banner.info{background:var(--forest-l);border:1px solid #c6dccf}
+
+/* ---------- buttons ---------- */
+.btn{border:1px solid var(--line);background:#fff;border-radius:9px;padding:10px 14px;font-weight:600;cursor:pointer;font-size:14px;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn.pri{background:var(--forest);border-color:var(--forest);color:#fff}
+.btn.dgr{color:var(--red);border-color:#f0c0bb}
+.btn.sm{padding:6px 10px;font-size:12.5px}
+.btn.blk{width:100%}
+.btn:disabled{opacity:.5}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap}
+.btnrow .btn{flex:1}
+.actionbar{position:fixed;left:0;right:0;bottom:0;z-index:45;background:#fff;border-top:1px solid var(--line);padding:9px 12px calc(9px + var(--safe-b));display:flex;gap:8px}
+.actionbar .btn{flex:1}
+
+/* ---------- catalogue ---------- */
+.cat-sec{margin-bottom:6px}
+.search{width:100%;border:1px solid var(--line);border-radius:9px;padding:11px 12px;background:#fff;margin-bottom:8px}
+.ref{font-size:11px;color:var(--forest);background:var(--forest-l);border-radius:5px;padding:2px 6px;font-weight:600;white-space:nowrap}
+
+/* ---------- form editor ---------- */
+.fhead{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;margin-bottom:10px}
+.fhead .ft{font-size:18px;font-weight:800;color:var(--forest-d)}
+.fhead .fs{font-size:12.5px;color:var(--soft);margin-top:2px}
+.sec{background:#fff;border:1px solid var(--line);border-radius:var(--r);margin-bottom:10px}
+.sec>.sh{padding:10px 14px;font-weight:800;font-size:13px;text-transform:uppercase;letter-spacing:.8px;color:var(--forest-d);background:var(--forest-l);border-bottom:1px solid var(--line);border-radius:var(--r) var(--r) 0 0}
+.sec>.sb{padding:4px 14px 12px}
+.fld{margin-top:11px}
+.fld>label{display:block;font-size:12.5px;font-weight:700;color:#3a4a40;margin-bottom:5px}
+.fld>label .rq{color:var(--red)}
+.fld .help{font-size:12px;color:var(--soft);margin-top:4px;line-height:1.35}
+.inp{width:100%;border:1px solid #c9d4cc;border-radius:8px;padding:10px 11px;background:#fff;font-size:15px}
+.inp:focus{outline:2px solid #9cc7ad;border-color:var(--forest)}
+textarea.inp{min-height:76px;resize:vertical}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid #c9d4cc;border-radius:20px;padding:7px 12px;font-size:13.5px;background:#fff;cursor:pointer;user-select:none}
+.chip.on{background:var(--forest);color:#fff;border-color:var(--forest)}
+.seg{display:flex;border:1px solid #c9d4cc;border-radius:8px;overflow:hidden}
+.seg button{flex:1;border:0;background:#fff;padding:10px 6px;font-weight:700;cursor:pointer;border-left:1px solid #c9d4cc;font-size:13.5px}
+.seg button:first-child{border-left:0}
+.seg button.on{background:var(--forest);color:#fff}
+.seg button.on.bad{background:var(--red)}
+.yn{border-top:1px solid #edf1ee;padding:9px 0}
+.yn:first-child{border-top:0}
+.yn .q{font-size:14px;margin-bottom:6px;line-height:1.3}
+.yn .seg{max-width:260px}
+.yn .seg button{padding:8px 4px}
+.yn .note{margin-top:6px;display:none}
+.yn.def .note{display:block}
+.yn.def .q{color:var(--red);font-weight:600}
+.rows .ritem{border:1px solid #dfe7e1;border-radius:9px;padding:4px 10px 10px;margin-top:10px;position:relative;background:#fbfcfb}
+.rows .ritem .rn{position:absolute;top:-9px;left:10px;background:var(--forest);color:#fff;border-radius:10px;font-size:11px;padding:1px 8px;font-weight:700}
+.rows .ritem .rdel{position:absolute;top:4px;right:6px;border:0;background:none;color:var(--red);font-size:20px;cursor:pointer;line-height:1}
+.rgrid{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.rgrid .full{grid-column:1/-1}
+@media(max-width:480px){.rgrid{grid-template-columns:1fr}}
+.sigbox{border:1px dashed #9fb3a6;border-radius:9px;background:#fff;position:relative;height:110px;touch-action:none}
+.sigbox canvas{width:100%;height:100%;display:block;border-radius:9px}
+.sigbox .clr{position:absolute;right:6px;top:6px;font-size:11px}
+.sigbox .ph{position:absolute;left:12px;bottom:8px;font-size:11px;color:#9aa9a0;pointer-events:none}
+.sigimg{height:70px;border:1px solid #e1e8e3;border-radius:8px;background:#fff;padding:3px}
+.crew .ritem .sigbox{height:90px}
+.photos{display:flex;flex-wrap:wrap;gap:8px}
+.photos .ph{width:92px;height:92px;border-radius:8px;overflow:hidden;position:relative;border:1px solid var(--line)}
+.photos .ph img{width:100%;height:100%;object-fit:cover}
+.photos .ph button{position:absolute;top:2px;right:2px;background:rgba(0,0,0,.55);color:#fff;border:0;border-radius:50%;width:22px;height:22px;cursor:pointer}
+.photos label.add{width:92px;height:92px;border:1px dashed #9fb3a6;border-radius:8px;display:flex;align-items:center;justify-content:center;flex-direction:column;color:var(--forest);font-size:12px;cursor:pointer;background:#fff}
+.info{background:var(--blue-l);border:1px solid #c5d9ee;border-radius:9px;padding:10px 12px;font-size:13px;line-height:1.45;margin-top:11px}
+.info table{border-collapse:collapse;margin-top:6px;width:100%;font-size:12.5px}
+.info td,.info th{border:1px solid #c5d9ee;padding:4px 6px;text-align:left;background:#fff}
+.defs{border:1px solid #f3b5ae;background:#fffafa}
+.defs .sh{background:var(--red-l)!important;color:var(--red)!important}
+.def-item{border-top:1px solid #f6d6d2;padding:10px 0}
+.def-item:first-child{border-top:0}
+.def-item .dq{font-weight:600;color:var(--red);font-size:13.5px}
+.def-item .dsrc{font-size:11.5px;color:var(--soft)}
+.revlog{font-size:12.5px;color:var(--soft)}
+
+/* ---------- modal / toast ---------- */
+.modal{position:fixed;inset:0;z-index:80;background:rgba(10,25,15,.45);display:flex;align-items:flex-end;justify-content:center}
+.modal .mc{background:#fff;width:100%;max-width:620px;max-height:90vh;border-radius:14px 14px 0 0;display:flex;flex-direction:column}
+@media(min-width:700px){.modal{align-items:center}.modal .mc{border-radius:14px}}
+.modal .mh{padding:13px 16px;font-weight:800;font-size:16px;border-bottom:1px solid var(--line);display:flex;align-items:center}
+.modal .mh .x{margin-left:auto;border:0;background:none;font-size:24px;cursor:pointer;color:var(--soft)}
+.modal .mb{padding:4px 16px 14px;overflow:auto}
+.modal .mf{padding:10px 16px calc(10px + var(--safe-b));border-top:1px solid var(--line);display:flex;gap:8px}
+.modal .mf .btn{flex:1}
+.toast{position:fixed;left:50%;bottom:calc(84px + var(--safe-b));transform:translateX(-50%);background:#1f2d24;color:#fff;padding:10px 16px;border-radius:9px;font-size:14px;z-index:99;max-width:90vw;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.toast.bad{background:var(--red)}
+
+/* ---------- login ---------- */
+.gate{position:fixed;inset:0;z-index:100;background:linear-gradient(160deg,#f5f8f5,#e2ece5);display:flex;align-items:center;justify-content:center;padding:18px}
+.gate .gc{background:#fff;border:1px solid var(--line);border-radius:16px;padding:24px 22px;width:100%;max-width:380px;box-shadow:0 8px 30px rgba(20,60,35,.12)}
+.gate img{width:190px;display:block;margin:0 auto 6px}
+.gate h3{text-align:center;color:var(--forest-d);font-size:22px;margin-bottom:2px}
+.gate p{text-align:center;color:var(--soft);font-size:13px;margin-bottom:16px}
+.gate .err{background:var(--red-l);color:var(--red);border-radius:8px;padding:8px 10px;font-size:13px;margin-top:10px}
+
+/* ---------- printable sheet (PDF + print) ---------- */
+#sheetHost{position:fixed;left:-10000px;top:0;width:816px;background:#fff}
+.sheet{width:816px;padding:34px 38px;background:#fff;color:#000;font-family:Helvetica,Arial,sans-serif;font-size:11.5px;line-height:1.35}
+.sheet .sh-top{display:flex;align-items:center;border-bottom:3px solid #1d6b45;padding-bottom:10px;margin-bottom:10px}
+.sheet .sh-top img{height:58px}
+.sheet .sh-top .ttl{margin-left:auto;text-align:right}
+.sheet .sh-top .ttl b{font-size:17px;display:block;color:#124a2e}
+.sheet .sh-top .ttl span{font-size:10.5px;color:#444}
+.sheet table{width:100%;border-collapse:collapse;margin-bottom:8px}
+.sheet td,.sheet th{border:1px solid #333;padding:4px 6px;vertical-align:top;text-align:left}
+.sheet th{background:#e8f1ec;font-size:10.5px}
+.sheet .k{background:#f4f7f5;font-weight:700;width:22%;font-size:10.5px}
+.sheet .sec-t{background:#1d6b45;color:#fff;font-weight:700;padding:4px 8px;margin:10px 0 0;font-size:11px;letter-spacing:.6px;text-transform:uppercase}
+.sheet .box{display:inline-block;width:22px;text-align:center;border:1px solid #333;font-weight:700;font-size:10px;margin-right:2px}
+.sheet .box.x{background:#1d6b45;color:#fff}
+.sheet .box.bad{background:#b42318;color:#fff}
+.sheet .sig{height:42px}
+.sheet .chipl{display:inline-block;border:1px solid #888;border-radius:3px;padding:0 5px;margin:1px 3px 1px 0;font-size:10.5px}
+.sheet .foot{margin-top:14px;border-top:1px solid #999;padding-top:6px;font-size:9.5px;color:#444;display:flex;justify-content:space-between}
+.sheet .phs img{width:230px;height:172px;object-fit:cover;border:1px solid #333;margin:4px 6px 0 0}
+.sheet .defrow td{background:#fdecea}
+@media print{
+  body>*:not(#printArea){display:none!important}
+  #printArea{display:block!important}
+  #printArea .sheet{width:auto;padding:0}
+  @page{size:letter;margin:12mm}
+}
+#printArea{display:none}
+
+
+/* ---------- ProTech additions ---------- */
+.clock{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:10px;display:flex;align-items:center;gap:12px}
+.clock.on{border-color:#9cc7ad;background:linear-gradient(135deg,#f3f9f5,#e3f1e8)}
+.clock .big{font-size:26px;font-weight:800;color:var(--forest-d);font-variant-numeric:tabular-nums}
+.clock .sub{font-size:12.5px;color:var(--soft)}
+.clock .btn{margin-left:auto;min-width:118px;padding:13px 16px;font-size:15px}
+.clock .btn.out{background:var(--red);border-color:var(--red);color:#fff}
+.daycard{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;margin-bottom:10px;display:flex;align-items:center;gap:12px;cursor:pointer}
+.daycard .ic{width:40px;height:40px;border-radius:10px;background:var(--forest-l);color:var(--forest);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex-shrink:0}
+.daycard .mid{flex:1;min-width:0}
+.daycard .t1{font-weight:700}
+.daycard .t2{font-size:12.5px;color:var(--soft)}
+.line{border:1px solid #dfe7e1;border-radius:9px;padding:6px 10px 10px;margin-top:10px;position:relative;background:#fbfcfb}
+.line .ln{position:absolute;top:-9px;left:10px;background:var(--forest);color:#fff;border-radius:10px;font-size:11px;padding:1px 8px;font-weight:700}
+.line .rdel{position:absolute;top:2px;right:6px;border:0;background:none;color:var(--red);font-size:22px;cursor:pointer;line-height:1}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0 8px}
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:0 8px}
+.g2 .full,.g3 .full,.g4 .full{grid-column:1/-1}
+@media(max-width:420px){.g4{grid-template-columns:1fr 1fr}}
+.ck-l{display:flex;align-items:center;gap:8px;font-size:14px;margin-top:11px;cursor:pointer;user-select:none}
+.ck-l input{width:20px;height:20px;accent-color:var(--forest)}
+.tbl{width:100%;border-collapse:collapse;font-size:13px}
+.tbl th,.tbl td{padding:7px 8px;border-bottom:1px solid #edf1ee;text-align:left;white-space:nowrap}
+.tbl th{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--soft);background:#f7faf8}
+.tbl td.n,.tbl th.n{text-align:right;font-variant-numeric:tabular-nums}
+.tbl tr.tot td{font-weight:800;border-top:2px solid var(--line)}
+.tbl tr.click{cursor:pointer}
+.tbl tr.click:active{background:var(--forest-l)}
+.scroll-x{overflow-x:auto}
+.weekbar{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.weekbar .wk{flex:1;text-align:center;font-weight:700}
+.tabs{display:flex;border:1px solid #c9d4cc;border-radius:9px;overflow:hidden;margin-bottom:10px;background:#fff}
+.tabs button{flex:1;border:0;background:#fff;padding:10px 6px;font-weight:700;cursor:pointer;border-left:1px solid #c9d4cc;font-size:13.5px}
+.tabs button:first-child{border-left:0}
+.tabs button.on{background:var(--forest);color:#fff}
+.dayrow{background:#fff;border:1px solid var(--line);border-radius:var(--r);margin-bottom:8px;overflow:hidden}
+.dayrow .dh{display:flex;align-items:center;padding:8px 12px;background:#f7faf8;border-bottom:1px solid #edf1ee;font-weight:700;font-size:13px}
+.dayrow .dh span{margin-left:auto;color:var(--forest-d);font-variant-numeric:tabular-nums}
+.hrs{font-variant-numeric:tabular-nums;font-weight:700;color:var(--forest-d)}
+.calc{background:var(--forest-l);border-radius:8px;padding:9px 11px;margin-top:11px;font-size:13.5px}
+.sheet .ph-grid{display:flex;flex-wrap:wrap}
+.sheet .ph-grid div{width:236px;margin:4px 8px 4px 0;font-size:10px}
+.sheet .ph-grid img{width:236px;height:177px;object-fit:cover;border:1px solid #333}
+.sheet .note-s{font-size:9.5px;color:#444;margin-top:4px}
+.sheet .sigs{display:flex;gap:26px;margin-top:14px}
+.sheet .sigs>div{flex:1}
+.sheet .sigs .sl{border-bottom:1px solid #333;height:50px;display:flex;align-items:flex-end}
+.sheet .sigs .sl img{max-height:48px}
+.sheet .sigs .sn{font-size:10px;margin-top:3px}
+.sheet .num{text-align:right}
+</style>
+</head>
+<body>
+
+<div class="gate hidden" id="gate">
+  <div class="gc">
+    <img id="gLogo" alt="Retired Environmental">
+    <h3>ProTech</h3>
+    <p>Field tickets, hours and daily reports for Retired Environmental crews.<br>Sign in with your SiteView account.</p>
+    <div class="fld"><label>Email</label><input class="inp" id="gEmail" type="email" autocomplete="username"></div>
+    <div class="fld"><label>Password</label><input class="inp" id="gPw" type="password" autocomplete="current-password"></div>
+    <div style="margin-top:16px"><button class="btn pri blk" id="gGo">Sign in</button></div>
+    <div class="err hidden" id="gErr"></div>
+    <p style="margin:14px 0 0;font-size:12px">No account? Ask your administrator to invite you in SiteView — the same login works here.</p>
+  </div>
+</div>
+
+<div id="app" class="hidden">
+  <header class="topbar">
+    <img id="tLogo" alt="">
+    <div class="tt"><b>ProTech</b><span>Retired Environmental</span></div>
+    <div class="sp"></div>
+    <div class="who" id="who"></div>
+    <span class="cloud-dot" id="cloudDot" title="Sync status"></span>
+  </header>
+  <div class="sitebar" id="sitebar">
+    <div><div class="lbl">Working at</div><div class="nm" id="sbName">No site selected</div><div class="loc" id="sbLoc">Tap to pick a SiteView site</div></div>
+    <div class="chg">Change</div>
+  </div>
+  <main id="main"></main>
+  <nav class="bnav" id="bnav">
+    <button data-nav="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/></svg><span>Today</span></button>
+    <button data-nav="records"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4"/></svg><span>Tickets</span><b class="badge hidden" id="rejBadge"></b></button>
+    <button data-nav="new" class="new"><div class="plus"><svg viewBox="0 0 24 24" style="stroke:#fff;stroke-width:2.4"><path d="M12 5v14M5 12h14"/></svg></div><span>New</span></button>
+    <button data-nav="hours"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg><span>Hours</span><b class="badge hidden" id="apprBadge"></b></button>
+    <button data-nav="more"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.2"/><path d="M5 20c1.2-3.6 4-5 7-5s5.8 1.4 7 5"/></svg><span>More</span></button>
+  </nav>
+</div>
+
+<div id="sheetHost"></div>
+<div id="printArea"></div>
+<script>
+const LOGO_BIG = 'data:image/png;base64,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';
+const LOGO_SMALL = 'data:image/png;base64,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';
+
+</script>
+<script>
+'use strict';
+/* =====================================================================
+   ProTech — field tickets, hours and daily reports for Retired Environmental.
+   Same accounts and backend as SiteView (siteview-cloud):
+     • field tickets  → /tenants/{tid}/lems          (SiteView's own field-ticket list; office prices, approves, invoices)
+     • hours          → /tenants/{tid}/timesheets
+     • daily reports  → /tenants/{tid}/dailyReports
+   Finished tickets and reports are filed as PDFs into the site's project files
+   and noted in the site's activity log. Works offline after the first sign-in.
+   ===================================================================== */
+const BUILD = '2026-12-04a';
+const EQ_UNITS = ['hr', 'day', 'km', 'load'];
+const MAT_UNITS = ['ea', 'm3', 'tonne', 'm', 'L', 'bag', 'load'];
+const SKY = ['Clear', 'Cloudy', 'Rain', 'Snow', 'Fog'];
+const GROUND = ['Dry / firm', 'Wet', 'Muddy', 'Frozen', 'Snow covered'];
+const EDIT_ROLES = ['Provider admin', 'Admin', 'Project manager'];
+const FIELD_ROLES = EDIT_ROLES.concat(['Field lead']);
+const FIELD_STATUS = ['Draft', 'Field complete', 'Rejected'];
+const COLL = { tickets: 'lems', reports: 'dailyReports', hours: 'timesheets' };
+
+/* ===================================================================== utilities */
+const $  = (s, r) => (r || document).querySelector(s);
+const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = p => (p || 'x') + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const pad = n => (n < 10 ? '0' : '') + n;
+const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const today = () => iso(new Date());
+const nowTime = () => { const d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+const dOf = s => new Date(s + 'T12:00');
+const addDays = (s, n) => { const d = dOf(s); d.setDate(d.getDate() + n); return iso(d); };
+const fmtD = s => { if (!s) return ''; const d = dOf(s); return isNaN(d) ? s : d.toLocaleDateString('en-CA', { month: 'short', day: 'numeric', year: 'numeric' }); };
+const fmtDay = s => dOf(s).toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric' });
+const fmtTS = t => t ? new Date(t).toLocaleString('en-CA', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+const clone = o => JSON.parse(JSON.stringify(o == null ? null : o));
+const num = v => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
+const hh = v => { const n = Math.round(num(v) * 100) / 100; return n ? String(n) : '0'; };
+const getP = (o, p) => String(p).split('.').reduce((a, k) => (a == null ? undefined : a[k]), o);
+function setP(o, p, v) {
+  const k = String(p).split('.'); let c = o;
+  for (let i = 0; i < k.length - 1; i++) { if (c[k[i]] == null) c[k[i]] = /^\d+$/.test(k[i + 1]) ? [] : {}; c = c[k[i]]; }
+  c[k[k.length - 1]] = v;
+}
+function cleanTree(v) {
+  if (v === undefined || typeof v === 'function') return null;
+  if (v === null || typeof v !== 'object') return v;
+  if (Array.isArray(v)) return v.map(cleanTree);
+  const o = {}; Object.keys(v).forEach(k => { if (v[k] !== undefined) o[k] = cleanTree(v[k]); }); return o;
+}
+let toastT = null;
+function toast(msg, bad) {
+  let t = $('#toast'); if (!t) { t = document.createElement('div'); t.id = 'toast'; document.body.appendChild(t); }
+  t.className = 'toast' + (bad ? ' bad' : ''); t.textContent = msg; t.style.display = 'block';
+  clearTimeout(toastT); toastT = setTimeout(() => { t.style.display = 'none'; }, bad ? 4200 : 2600);
+}
+function modal(title, body, buttons) {
+  closeModal();
+  const m = document.createElement('div'); m.className = 'modal'; m.id = 'modal';
+  m.innerHTML = `<div class="mc"><div class="mh">${esc(title)}<button class="x" data-x>×</button></div>
+    <div class="mb" id="mBody">${body}</div>
+    ${buttons && buttons.length ? '<div class="mf">' + buttons.map((b, i) => `<button class="${b.cls || 'btn'}" data-mb="${i}">${esc(b.label)}</button>`).join('') + '</div>' : ''}</div>`;
+  document.body.appendChild(m);
+  m.addEventListener('click', e => {
+    if (e.target === m || e.target.closest('[data-x]')) return closeModal();
+    const b = e.target.closest('[data-mb]'); if (b) buttons[+b.dataset.mb].fn();
+  });
+}
+function closeModal() { const m = $('#modal'); if (m) m.remove(); }
+const opts = (list, v) => list.map(x => `<option${x === v ? ' selected' : ''}>${esc(x)}</option>`).join('');
+
+/* ===================================================================== local state */
+const LS = {
+  tickets: 'protech.v1.tickets', reports: 'protech.v1.reports', hours: 'protech.v1.hours',
+  sites: 'protech.v1.sites', users: 'protech.v1.users', set: 'protech.v1.settings', site: 'protech.v1.site', refs: 'protech.v1.refs'
+};
+const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { console.warn('localStorage full', e); } };
+
+const DEFAULT_SETTINGS = {
+  autoFile: true, tixFolder: 'Field Tickets', repFolder: 'Daily Reports',
+  otAfter: 8, weekOt: 44, round: 0.25, weekStart: 1, crewHours: true, gps: true, units: ''
+};
+const S = {
+  tickets: lsGet(LS.tickets, {}), reports: lsGet(LS.reports, {}), hours: lsGet(LS.hours, {}),
+  sites: lsGet(LS.sites, []), users: lsGet(LS.users, []), refs: lsGet(LS.refs, { rates: [], scopes: [], afes: [] }),
+  settings: Object.assign({}, DEFAULT_SETTINGS, lsGet(LS.set, {})),
+  site: lsGet(LS.site, null),
+  view: 'home', param: null,
+  filter: { scope: 'site', type: '', status: '', q: '' },
+  hv: { tab: 'mine', week: null }
+};
+const persist = kind => lsSet(LS[kind], S[kind]);
+const me = () => ({ uid: Cloud.uid || 'local', name: Cloud.name || 'Field worker' });
+const local = () => !Cloud.on || !Cloud.tid;
+const isField = () => local() || FIELD_ROLES.includes(Cloud.role);
+const isEdit = () => local() || EDIT_ROLES.includes(Cloud.role);
+const list = kind => Object.values(S[kind]).filter(r => !r._deleted);
+const siteOk = r => !S.site || (S.site.id ? r.siteId === S.site.id : r.siteName === S.site.name);
+/* a person pinned to one business unit sees only that unit's sites, and the paperwork for them */
+const visible = r => { if (!Cloud.profile || !Cloud.profile.unit) return true; return !r.siteId || S.sites.some(s => s.id === r.siteId); };
+const siteById = id => S.sites.find(s => s.id === id);
+
+/* ===================================================================== cloud (siteview-cloud) */
+const FIREBASE_CONFIG = {
+  apiKey: 'AIzaSyDiTbVWn-wukeWNnYkhZURj7zEAfs59DYI',
+  authDomain: 'siteview-cloud.firebaseapp.com',
+  projectId: 'siteview-cloud',
+  storageBucket: 'siteview-cloud.firebasestorage.app',
+  messagingSenderId: '456370746902',
+  appId: '1:456370746902:web:51fcacecb3d4bccb9da737'
+};
+
+const Cloud = {
+  on: false, db: null, auth: null, st: null, uid: null, email: null, name: null, role: null, tid: null, profile: null, unsub: [],
+  available() { return !!(window.firebase && firebase.initializeApp && FIREBASE_CONFIG.apiKey); },
+  dot(s) {
+    const el = $('#cloudDot'); if (!el) return;
+    el.className = 'cloud-dot ' + s;
+    el.title = ({ ok: 'Synced', syncing: 'Syncing…', error: 'Sync error — saved on this device', local: 'Local mode', offline: 'Offline — saved on this device, will sync' })[s] || s;
+  },
+  async init() {
+    if (!this.available()) return false;
+    try {
+      firebase.initializeApp(FIREBASE_CONFIG);
+      this.auth = firebase.auth(); this.db = firebase.firestore();
+      try { this.st = firebase.storage(); } catch (e) { this.st = null; }
+      try { await this.db.enablePersistence({ synchronizeTabs: true }); } catch (e) { /* another tab, or unsupported */ }
+      await this.auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+      this.on = true; return true;
+    } catch (e) { console.error('Firebase init', e); return false; }
+  },
+  async signIn(email, pw) {
+    try { await this.auth.signInWithEmailAndPassword(email.trim(), pw); return {}; }
+    catch (e) {
+      const c = e && e.code || '';
+      if (/invalid-credential|wrong-password|user-not-found|invalid-login/.test(c)) return { error: 'Email or password is not right.' };
+      if (/network/.test(c)) return { error: 'No connection. Sign in once with signal; after that ProTech works offline.' };
+      return { error: (e && e.message || 'Sign-in failed').replace('Firebase: ', '') };
+    }
+  },
+  async loadProfile(uid) {
+    try { const s = await this.db.collection('users').doc(uid).get(); return s.exists ? Object.assign({ id: uid }, s.data()) : null; }
+    catch (e) { console.warn('profile', e); return lsGet('protech.v1.profile.' + uid, null); }
+  },
+  T() { return this.db.collection('tenants').doc(this.tid); },
+
+  attach() {
+    this.unsub.forEach(u => { try { u(); } catch (e) {} }); this.unsub = [];
+    this.dot('syncing');
+    // Tickets: the whole year, so the LEM-YYYY-#### series carries on from SiteView's numbers.
+    const yr = new Date().getFullYear() + '-01-01'; const back = addDays(today(), -120);
+    const tCut = yr < back ? yr : back;
+    this.listen('tickets', this.T().collection('lems').where('date', '>=', tCut));
+    this.listen('reports', this.T().collection('dailyReports').orderBy('_ts', 'desc').limit(500));
+    // Field leads and up see the crew's hours; everyone else sees their own.
+    this.listen('hours', isField()
+      ? this.T().collection('timesheets').where('date', '>=', addDays(today(), -150))
+      : this.T().collection('timesheets').where('uid', '==', this.uid));
+  },
+  listen(kind, ref) {
+    this.unsub.push(ref.onSnapshot(q => {
+      const m = {};
+      q.docs.forEach(d => { const o = d.data(); delete o._ts; m[d.id] = Object.assign(o, { id: d.id }); });
+      // keep anything on this device the server has not seen yet
+      Object.values(S[kind]).forEach(r => { if (!m[r.id] && r._local) m[r.id] = r; });
+      S[kind] = m; persist(kind);
+      this.dot(navigator.onLine ? (q.metadata.hasPendingWrites ? 'syncing' : 'ok') : 'offline');
+      rerender();
+    }, e => {
+      console.warn(kind + ' listener', e); this.dot('error');
+      if (e && e.code === 'permission-denied') rulesBanner(true);
+    }));
+  },
+  async write(kind, r) {
+    if (local()) return;
+    const o = cleanTree(clone(r)); delete o._local; o.tenantId = this.tid; o._ts = Date.now();
+    try { await this.T().collection(COLL[kind]).doc(r.id).set(o); }
+    catch (e) { console.warn('write ' + kind, e); this.dot('error'); if (e && e.code === 'permission-denied') rulesBanner(true); throw e; }
+  },
+  async remove(kind, id) { if (!local()) { try { await this.T().collection(COLL[kind]).doc(id).delete(); } catch (e) { console.warn(e); toast('Could not delete on the server', true); } } },
+
+  async loadSites() {
+    if (local()) return null;
+    const map = d => Object.assign({ id: d.id }, d.data());
+    let docs = null;
+    try { docs = (await this.T().collection('sites').get()).docs.map(map); }
+    catch (e) {
+      if (this.profile && this.profile.unit) {
+        try { docs = (await this.T().collection('sites').where('clientId', '==', this.profile.unit).get()).docs.map(map); } catch (x) { console.warn('sites', x); }
+      } else console.warn('sites', e);
+    }
+    if (!docs) return null;
+    const clients = {};
+    try { (await this.T().collection('clients').get()).forEach(d => { clients[d.id] = d.data(); }); } catch (e) {}
+    return docs.filter(s => !s.archived).map(s => ({
+      id: s.id, name: s.name || s.uwi || 'Site', loc: s.lsd || s.surfaceLoc || s.uwi || '',
+      uwi: s.uwi || '', clientId: s.clientId || '', client: (clients[s.clientId] || {}).name || '', phase: s.phase || ''
+    })).sort((a, b) => a.name.localeCompare(b.name));
+  },
+  async loadUsers() {
+    if (local()) return null;
+    try {
+      return (await this.db.collection('users').where('tid', '==', this.tid).get()).docs
+        .map(d => Object.assign({ id: d.id }, d.data())).filter(u => u.active !== false)
+        .map(u => ({ id: u.id, name: u.name || u.email, role: u.role || '', title: u.title || '' })).sort((a, b) => a.name.localeCompare(b.name));
+    } catch (e) { return null; }
+  },
+  // rate book codes (never prices), scopes and AFEs — so field tickets line up with what the office bills against
+  async loadRefs() {
+    if (local()) return null;
+    const get = async n => { try { return (await this.T().collection(n).get()).docs.map(d => Object.assign({ id: d.id }, d.data())); } catch (e) { return null; } };
+    const [rates, scopes, afes] = await Promise.all([get('rates'), get('scopes'), get('afes')]);
+    return {
+      rates: (rates || S.refs.rates).filter(r => r.kind !== 'settings').map(r => ({
+        clientId: r.clientId || '', labour: (r.labour || []).map(x => x.code).filter(Boolean),
+        equip: (r.equip || []).map(x => x.desc).filter(Boolean)
+      })),
+      scopes: (scopes || S.refs.scopes).map(x => ({ id: x.id, siteId: x.siteId, name: x.name || '' })),
+      afes: (afes || S.refs.afes).map(x => ({ id: x.id, siteId: x.siteId, number: x.number || '' }))
+    };
+  },
+
+  /* ---- SiteView hand-off: PDF into the site's project files ---- */
+  async fileDoc(kind, rec, blob, name, path) {
+    const docId = 'protech_' + rec.id + '_r' + (rec.rev || 0) + '_' + Date.now().toString(36);
+    await this.st.ref('tenants/' + this.tid + '/docs/' + docId).put(blob, { contentType: 'application/pdf' });
+    await this.T().collection('docs').doc(docId).set({
+      id: docId, tenantId: this.tid, siteId: rec.siteId, scopeId: rec.scopeId || null, path, folder: path, name,
+      type: 'application/pdf', size: blob.size, by: this.name || this.email || 'ProTech', at: Date.now(),
+      source: 'protech', recordId: rec.id, kind: kind === 'tickets' ? 'Field ticket' : 'Daily report', _ts: Date.now()
+    });
+    return docId;
+  },
+  siteLog(siteId, text, docId) {
+    if (local() || !siteId) return;
+    const id = uid('lg');
+    this.T().collection('log').doc(id).set({
+      id, tenantId: this.tid, siteId, text, kind: 'field', ref: docId ? { t: 'doc', id: docId, siteId } : null,
+      user: this.name || 'ProTech', ts: Date.now(), _ts: Date.now()
+    }).catch(e => console.warn('site log', e));
+  },
+  async signOut() { try { await this.auth.signOut(); } catch (e) {} }
+};
+
+let rulesShown = false;
+function rulesBanner(on) { if (rulesShown === on) return; rulesShown = on; rerender(); }
+
+/* ===================================================================== saving */
+function saveRec(kind, r, quiet) {
+  r.updated = Date.now();
+  if (!Cloud.on || !Cloud.tid) r._local = true;
+  S[kind][r.id] = r; persist(kind);
+  if (!local()) {
+    r._local = true;
+    Cloud.write(kind, r).then(() => { if (S[kind][r.id]) { delete S[kind][r.id]._local; persist(kind); } }).catch(() => {});
+  }
+  if (!quiet) rerender();
+}
+function deleteRec(kind, r) {
+  delete S[kind][r.id]; persist(kind); Cloud.remove(kind, r.id);
+}
+
+/* ===================================================================== reference lists */
+function ratesFor(clientId) {
+  const rs = S.refs.rates || [];
+  return rs.find(r => r.clientId && r.clientId === clientId) || rs.find(r => !r.clientId) || { labour: [], equip: [] };
+}
+function fleet() {
+  const m = {};
+  (S.settings.units || '').split('\n').forEach(l => { const [u, ...d] = l.split(','); if (u && u.trim()) m[u.trim()] = d.join(',').trim(); });
+  list('tickets').forEach(t => (t.equip || []).forEach(e => { if (e.unit && !(e.unit in m)) m[e.unit] = e.desc || ''; }));
+  return m;
+}
+function datalists(clientId) {
+  const rb = ratesFor(clientId); const fl = fleet();
+  const eq = Array.from(new Set(rb.equip.concat(Object.values(fl).filter(Boolean))));
+  return `<datalist id="teamList">${S.users.map(u => `<option value="${esc(u.name)}">`).join('')}</datalist>
+    <datalist id="clsList">${rb.labour.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+    <datalist id="eqList">${eq.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+    <datalist id="unitList">${Object.keys(fl).map(u => `<option value="${esc(u)}">${esc(fl[u])}</option>`).join('')}</datalist>`;
+}
+const userByName = n => S.users.find(u => u.name.toLowerCase() === String(n || '').trim().toLowerCase());
+
+/* ===================================================================== tickets */
+function nextLem() {
+  const yr = new Date().getFullYear(); const pre = 'LEM-' + yr + '-';
+  const used = list('tickets').filter(t => (t.number || '').indexOf(pre) === 0).map(t => num(t.number.split('-').pop()));
+  return pre + String(Math.max(0, ...used) + 1).padStart(4, '0');
+}
+function newTicket() {
+  const s = S.site || {};
+  return {
+    id: uid('lem'), tenantId: Cloud.tid || '', number: nextLem(),
+    siteId: s.id || '', siteName: s.name || '', siteLoc: s.loc || '', client: s.client || '', clientId: s.clientId || '',
+    scopeId: '', afeId: '', date: today(), supervisor: me().name, workDesc: '', weather: '', notes: '', crewNotes: '',
+    labour: [], equip: [], material: [], third: [],
+    status: 'Draft', signedBy: '', signedAt: null, sig: '', approvedBy: '', approvedAt: null, invoiceId: null,
+    by: me().name, at: Date.now(), source: 'protech', byUid: me().uid,
+    fieldSig: '', fieldSignedBy: '', fieldSignedTitle: '', fieldSignedAt: null, sigKey: '', supSig: '',
+    fieldBy: '', fieldAt: null, rev: 0, filed: [], filePending: false, updated: Date.now()
+  };
+}
+const blankLine = {
+  labour: () => ({ name: '', cls: '', st: '', ot: '', rate: '', otRate: '', sub: '', travel: '', uid: '', tsId: '', travelHrs: '', subDay: false }),
+  equip: () => ({ unit: '', desc: '', qty: '', uom: 'hr', rate: '', standby: '', standbyRate: '' }),
+  material: () => ({ desc: '', qty: '', uom: 'ea', price: '' }),
+  third: () => ({ vendor: '', desc: '', amount: '', direct: false }),
+  crew: () => ({ name: '', company: 'Retired Environmental', hours: '' }),
+  units: () => ({ unit: '', desc: '', hours: '' }),
+  qty: () => ({ item: '', qty: '', uom: '' }),
+  delays: () => ({ cause: '', hrs: '', note: '' }),
+  visitors: () => ({ name: '', company: '', purpose: '' })
+};
+const ticketEditable = t => FIELD_STATUS.includes(t.status) && (isField() || t.source === 'protech');
+const contentKey = t => JSON.stringify([t.date, t.siteId, t.workDesc,
+  (t.labour || []).map(l => [l.name, l.cls, l.st, l.ot, l.travelHrs, !!l.subDay]),
+  (t.equip || []).map(e => [e.unit, e.desc, e.qty, e.uom, e.standby]),
+  (t.material || []).map(m => [m.desc, m.qty, m.uom]),
+  (t.third || []).map(x => [x.vendor, x.desc, x.amount, !!x.direct])]);
+const sigStale = t => !!t.fieldSig && t.sigKey !== contentKey(t);
+const STATUS_NOTE = {
+  'Draft': 'Draft — not sent yet',
+  'Field complete': 'With the office — rates being applied',
+  'Submitted': 'Office has sent it to the client for signature',
+  'Signed': 'Signed — waiting for office approval',
+  'Approved': 'Approved and posted to cost',
+  'Invoiced': 'Invoiced',
+  'Rejected': 'Sent back by the office — fix it and resend'
+};
+const TONE = { Draft: 'draft', 'Field complete': 'open', Submitted: 'open', Signed: 'open', Approved: 'ok', Invoiced: 'ok', Rejected: 'bad',
+  Complete: 'ok', Open: 'open', Submitted_h: 'open' };
+const tPill = s => `<span class="pill ${TONE[s] || ''}">${esc(s === 'Field complete' ? 'Sent' : s)}</span>`;
+
+function validateTicket(t) {
+  if (!t.siteId && !local()) return 'Pick the SiteView site this ticket is for';
+  if (!t.siteName && local()) return 'Pick a site';
+  if (!String(t.workDesc || '').trim()) return 'Describe the work performed';
+  const lab = (t.labour || []).filter(l => l.name || l.st || l.ot);
+  const eq = (t.equip || []).filter(e => e.unit || e.desc || e.qty);
+  if (!lab.length && !eq.length) return 'Add at least one labour or equipment line';
+  for (const l of lab) { if (!l.name) return 'Labour: every line needs a name'; if (!num(l.st) && !num(l.ot)) return 'Labour: hours for ' + l.name; }
+  for (const e of eq) { if (!e.desc && !e.unit) return 'Equipment: give each line a unit or description'; if (!num(e.qty) && !num(e.standby)) return 'Equipment: quantity for ' + (e.unit || e.desc); }
+  for (const m of (t.material || [])) if ((m.desc || m.qty) && (!m.desc || !num(m.qty))) return 'Material: description and quantity on every line';
+  return null;
+}
+function tidyTicket(t) {
+  t.labour = (t.labour || []).filter(l => l.name || l.st || l.ot);
+  t.equip = (t.equip || []).filter(e => e.unit || e.desc || e.qty || e.standby);
+  t.material = (t.material || []).filter(m => m.desc || m.qty);
+  t.third = (t.third || []).filter(x => x.vendor || x.desc || x.amount);
+}
+async function sendTicket() {
+  const t = ED.r; tidyTicket(t);
+  const err = validateTicket(t); if (err) { reEdit(); return toast(err, true); }
+  if (sigStale(t)) {
+    if (!confirm('The ticket changed after ' + (t.fieldSignedBy || 'the client') + ' signed. The signature will be removed — get it signed again, or send it unsigned for the office to collect. Continue?')) return;
+    t.fieldSig = ''; t.fieldSignedAt = null; t.sigKey = '';
+  }
+  if (!t.fieldSig && !confirm('Send without the client rep\'s signature? The office will collect it.')) return;
+  const resend = !!t.fieldAt;
+  t.status = 'Field complete'; t.fieldBy = me().name; t.fieldAt = Date.now();
+  if (resend) t.rev = (t.rev || 0) + 1;
+  if (t.labour.length && S.settings.crewHours) crewHoursFromTicket(t);
+  saveRec('tickets', t, true);
+  ED = null;
+  toast(resend ? 'Ticket resent to the office' : 'Ticket sent to the office');
+  go('tview', t.id);
+  if (S.settings.autoFile && t.siteId) fileToSiteView('tickets', t);
+}
+
+/* ===================================================================== hours */
+function weekStartOf(s) { const d = dOf(s); const diff = (d.getDay() - num(S.settings.weekStart) + 7) % 7; d.setDate(d.getDate() - diff); return iso(d); }
+function roundH(h) { const r = num(S.settings.round) || 0.25; return Math.round(h / r) * r; }
+function spanHours(start, end, brk) {
+  if (!start || !end) return 0;
+  const [a, b] = start.split(':').map(Number), [c, d] = end.split(':').map(Number);
+  let m = (c * 60 + d) - (a * 60 + b); if (m < 0) m += 1440;
+  m -= num(brk);
+  return Math.max(0, roundH(m / 60));
+}
+// ST up to the daily threshold across all of a person's entries that day, OT beyond it
+function splitOT(h) {
+  const total = num(h.hours);
+  const earlier = list('hours').filter(x => x.id !== h.id && x.uid === h.uid && x.date === h.date && x.status !== 'Rejected'
+    && ((x.start || '') < (h.start || '') || (!h.start && (x.at || 0) < (h.at || Date.now()))))
+    .reduce((s, x) => s + num(x.hours), 0);
+  const allow = Math.max(0, num(S.settings.otAfter) - earlier);
+  const st = Math.min(total, allow);
+  return { st: roundH(st), ot: roundH(total - st) };
+}
+function newHours(p) {
+  const s = S.site || {};
+  const h = Object.assign({
+    id: uid('ts'), tid: Cloud.tid || '', uid: me().uid, name: me().name, date: today(),
+    siteId: s.id || '', siteName: s.name || '', siteLoc: s.loc || '', cls: '', start: '', end: '', brk: '',
+    hours: '', st: '', ot: '', travel: '', sub: false, unit: '', notes: '', manualSplit: false,
+    status: 'Draft', ticketId: '', by: me().name, byUid: me().uid, at: Date.now(), updated: Date.now(),
+    approvedBy: '', approvedAt: null, rejectNote: '', clockIn: null, clockOut: null
+  }, p || {});
+  // carry the person's usual position forward
+  if (!h.cls) { const last = list('hours').filter(x => x.uid === h.uid && x.cls).sort((a, b) => b.at - a.at)[0]; if (last) h.cls = last.cls; }
+  return h;
+}
+const openEntry = () => list('hours').find(h => h.uid === me().uid && h.status === 'Open');
+const canEditHours = h => local() || (h.status === 'Approved' ? isEdit() : (h.uid === me().uid || h.byUid === me().uid || isField()));
+const canDeleteHours = h => local() || isEdit() || (['Open', 'Draft'].includes(h.status) && (h.uid === me().uid || h.byUid === me().uid));
+function sumHours(arr) {
+  const out = { st: 0, ot: 0, total: 0, travel: 0, sub: 0 }; const subDays = {};
+  arr.filter(h => h.status !== 'Rejected').forEach(h => {
+    out.st += num(h.st); out.ot += num(h.ot); out.total += num(h.st) + num(h.ot); out.travel += num(h.travel);
+    if (h.sub) subDays[h.uid + h.date] = 1;
+  });
+  out.sub = Object.keys(subDays).length; return out;
+}
+
+async function clockIn() {
+  if (openEntry()) return;
+  if (!S.site) return pickSite(clockIn);
+  const h = newHours({ start: nowTime(), status: 'Open', clockIn: { t: Date.now() } });
+  saveRec('hours', h);
+  toast('Clocked in at ' + h.start);
+  if (S.settings.gps && navigator.geolocation) navigator.geolocation.getCurrentPosition(p => {
+    const x = S.hours[h.id]; if (!x) return;
+    x.clockIn = Object.assign({}, x.clockIn, { lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6), acc: Math.round(p.coords.accuracy) });
+    saveRec('hours', x, true);
+  }, () => {}, { timeout: 8000, maximumAge: 120000, enableHighAccuracy: true });
+}
+function clockOut() {
+  const h = openEntry(); if (!h) return;
+  h.end = nowTime(); h.clockOut = { t: Date.now() }; h.status = 'Draft';
+  h.hours = spanHours(h.start, h.end, h.brk); Object.assign(h, splitOT(h));
+  saveRec('hours', h, true);
+  if (S.settings.gps && navigator.geolocation) navigator.geolocation.getCurrentPosition(p => {
+    const x = S.hours[h.id]; if (!x) return;
+    x.clockOut = Object.assign({}, x.clockOut, { lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6), acc: Math.round(p.coords.accuracy) });
+    saveRec('hours', x, true);
+  }, () => {}, { timeout: 8000, maximumAge: 120000, enableHighAccuracy: true });
+  hoursDialog(h.id, null, 'Clocked out — check your day and submit');
+}
+
+/* crew hours: the foreman's ticket becomes each person's timesheet line for the day */
+function crewHoursFromTicket(t) {
+  let made = 0;
+  (t.labour || []).forEach(l => {
+    const u = l.uid ? S.users.find(x => x.id === l.uid) : userByName(l.name);
+    if (!u) return;
+    l.uid = u.id;
+    if (l.tsId && S.hours[l.tsId]) {
+      // a line this ticket created follows the ticket when it is corrected and resent
+      const x = S.hours[l.tsId];
+      if (!x.ticketId && canEditHours(x) && x.status !== 'Approved') { x.ticketId = t.id; saveRec('hours', x, true); }
+      if (x.ticketId === t.id && x.byUid === me().uid && x.status === 'Submitted' && /^From field ticket/.test(x.notes || '')) {
+        Object.assign(x, { cls: l.cls, st: num(l.st), ot: num(l.ot), hours: num(l.st) + num(l.ot), travel: l.travelHrs || '', sub: !!l.subDay, date: t.date });
+        saveRec('hours', x, true);
+      }
+      return;
+    }
+    const ex = list('hours').find(h => h.uid === u.id && h.date === t.date && (h.siteId === t.siteId || h.ticketId === t.id) && h.status !== 'Rejected');
+    if (ex) {
+      l.tsId = ex.id;
+      if (!ex.ticketId) { ex.ticketId = t.id; saveRec('hours', ex, true); }
+      return;
+    }
+    if (u.id !== me().uid && !isField()) return;   // only field leads and up may enter someone else's hours
+    const h = newHours({
+      uid: u.id, name: u.name, date: t.date, siteId: t.siteId, siteName: t.siteName, siteLoc: t.siteLoc,
+      cls: l.cls, hours: num(l.st) + num(l.ot), st: num(l.st), ot: num(l.ot), travel: l.travelHrs || '', sub: !!l.subDay,
+      status: 'Submitted', ticketId: t.id, manualSplit: true, notes: 'From field ticket ' + t.number
+    });
+    l.tsId = h.id; saveRec('hours', h, true); made++;
+  });
+  if (made) toast(made + ' crew timesheet line' + (made > 1 ? 's' : '') + ' added');
+}
+function pullHours() {
+  const t = ED.r;
+  const onTicket = new Set((t.labour || []).map(l => l.tsId).filter(Boolean));
+  const names = new Set((t.labour || []).map(l => String(l.name).toLowerCase()));
+  const got = list('hours').filter(h => h.date === t.date && h.status !== 'Rejected' && h.status !== 'Open'
+    && (t.siteId ? h.siteId === t.siteId : h.siteName === t.siteName) && !onTicket.has(h.id) && !names.has(String(h.name).toLowerCase()));
+  if (!got.length) return toast('No submitted hours for this site and date that are not already on the ticket', true);
+  t.labour = (t.labour || []).filter(l => l.name || l.st || l.ot);
+  got.forEach(h => t.labour.push(Object.assign(blankLine.labour(), {
+    name: h.name, cls: h.cls, st: h.st, ot: h.ot, uid: h.uid, tsId: h.id, travelHrs: h.travel, subDay: !!h.sub
+  })));
+  toast(got.length + ' crew line' + (got.length > 1 ? 's' : '') + ' pulled from timesheets');
+  queueAutosave(); reEdit();
+}
+
+/* ===================================================================== daily reports */
+function newReport() {
+  const s = S.site || {};
+  const n = list('reports').filter(r => r.date === today()).length + 1;
+  return {
+    id: uid('dr'), tid: Cloud.tid || '', number: 'DR-' + today().replace(/-/g, '') + '-' + pad(n) + Math.random().toString(36).slice(2, 4).toUpperCase(),
+    siteId: s.id || '', siteName: s.name || '', siteLoc: s.loc || '', client: s.client || '', clientId: s.clientId || '', scopeId: '',
+    date: today(), start: '', end: '', supervisor: me().name,
+    wx: { sky: '', temp: '', wind: '', ground: '' },
+    crew: [], units: [], work: '', qty: [], delays: [], visitors: [],
+    safety: { tailgate: '', incident: '', nearMiss: '', notes: '' },
+    issues: '', instructions: '', tomorrow: '', photos: [], sig: '', ticketId: '',
+    status: 'Draft', rev: 0, by: me().name, byUid: me().uid, at: Date.now(), updated: Date.now(), filed: [], filePending: false
+  };
+}
+function fillFromTicket() {
+  const r = ED.r;
+  const t = list('tickets').filter(x => x.date === r.date && (r.siteId ? x.siteId === r.siteId : x.siteName === r.siteName)).sort((a, b) => b.updated - a.updated)[0];
+  if (!t) return toast('No field ticket for this site and date yet', true);
+  r.ticketId = t.id;
+  const has = new Set((r.crew || []).map(c => String(c.name).toLowerCase()));
+  (t.labour || []).forEach(l => { if (l.name && !has.has(l.name.toLowerCase())) r.crew.push({ name: l.name, company: 'Retired Environmental', hours: num(l.st) + num(l.ot) }); });
+  const hasU = new Set((r.units || []).map(u => String(u.unit || u.desc).toLowerCase()));
+  (t.equip || []).forEach(e => { const k = String(e.unit || e.desc).toLowerCase(); if (!hasU.has(k)) r.units.push({ unit: e.unit, desc: e.desc, hours: e.uom === 'hr' ? e.qty : '' }); });
+  if (!r.work && t.workDesc) r.work = t.workDesc;
+  if (!r.supervisor && t.supervisor) r.supervisor = t.supervisor;
+  r.crew = r.crew.filter(c => c.name); r.units = r.units.filter(u => u.unit || u.desc);
+  toast('Filled from ' + t.number); queueAutosave(); reEdit();
+}
+function validateReport(r) {
+  if (!r.siteId && !local()) return 'Pick the SiteView site this report is for';
+  if (!String(r.work || '').trim()) return 'Describe the work completed';
+  if (!(r.crew || []).some(c => c.name)) return 'List the crew on site';
+  if (!r.wx.sky) return 'Weather: pick the conditions';
+  if (!r.safety.tailgate) return 'Safety: was a tailgate meeting held?';
+  if (!r.sig) return 'Supervisor signature';
+  return null;
+}
+function completeReport() {
+  const r = ED.r;
+  ['crew', 'units', 'qty', 'delays', 'visitors'].forEach(k => { r[k] = (r[k] || []).filter(x => Object.keys(x).some(f => x[f] !== '' && x[f] != null && f !== 'company' && f !== 'uom')); });
+  const err = validateReport(r); if (err) { reEdit(); return toast(err, true); }
+  if (r.status === 'Complete') r.rev = (r.rev || 0) + 1;
+  r.status = 'Complete'; r.completedAt = Date.now();
+  saveRec('reports', r, true); ED = null;
+  toast('Daily report complete'); go('rview', r.id);
+  if (S.settings.autoFile && r.siteId) fileToSiteView('reports', r);
+}
+
+/* ===================================================================== filing to SiteView */
+let filing = false;
+async function fileToSiteView(kind, r, o) {
+  o = o || {};
+  if (!r.siteId) { if (!o.quiet) toast('Not linked to a SiteView site', true); return false; }
+  if (local() || !Cloud.st) { if (!o.quiet) toast('Sign in to file to SiteView', true); return false; }
+  if (!navigator.onLine) { r.filePending = true; saveRec(kind, r, true); if (!o.quiet) toast('Offline — will file to SiteView when you have signal'); return false; }
+  try {
+    if (!o.quiet) toast('Filing to SiteView…');
+    const blob = await buildPdf(kind === 'tickets' ? ticketSheet(r) : reportSheet(r), r.number);
+    const path = kind === 'tickets' ? (S.settings.tixFolder || 'Field Tickets') : (S.settings.repFolder || 'Daily Reports');
+    const name = r.number + (kind === 'tickets' ? ' Field ticket ' : ' Daily report ') + r.date + (r.rev ? ' rev ' + r.rev : '') + '.pdf';
+    const docId = await Cloud.fileDoc(kind, r, blob, name, path);
+    const cur = S[kind][r.id] || r;
+    cur.filed = (cur.filed || []).concat([{ docId, rev: cur.rev || 0, at: Date.now(), name }]);
+    cur.filePending = false;
+    saveRec(kind, cur, true);
+    Cloud.siteLog(r.siteId, (kind === 'tickets' ? 'Field ticket ' + r.number + ' sent from the field' : 'Daily report ' + fmtD(r.date))
+      + (r.rev ? ' (rev ' + r.rev + ')' : '') + ' — ' + Cloud.name, docId);
+    if (!o.quiet) toast('Filed to SiteView → ' + path);
+    rerender();
+    return true;
+  } catch (e) {
+    console.warn('file to SiteView', e);
+    const cur = S[kind][r.id] || r; cur.filePending = true; saveRec(kind, cur, true);
+    if (!o.quiet) toast(e && (e.code === 'storage/unauthorized' || /permission/i.test(e.message || '')) ? 'SiteView refused the file — publish the updated rules' : 'Could not file yet — will retry', true);
+    return false;
+  }
+}
+async function retryPending() {
+  if (filing || local() || !navigator.onLine) return;
+  filing = true;
+  try {
+    for (const k of ['tickets', 'reports']) for (const r of list(k).filter(x => x.filePending && x.byUid === Cloud.uid)) await fileToSiteView(k, r, { quiet: true });
+  } finally { filing = false; }
+}
+
+/* ===================================================================== router */
+let ED = null;   // { kind, r } being edited
+function go(view, param) {
+  if (ED && view !== 'edit') ED = null;
+  S.view = view; S.param = param == null ? null : param;
+  $$('#bnav [data-nav]').forEach(b => b.classList.toggle('on', b.dataset.nav === view || ((view === 'tview' || view === 'rview') && b.dataset.nav === 'records')));
+  $('#bnav').classList.toggle('hidden', view === 'edit');
+  render(); window.scrollTo(0, 0);
+}
+function render() {
+  renderSitebar(); renderBadges();
+  const v = S.view;
+  const html = v === 'home' ? vHome() : v === 'new' ? vNew() : v === 'records' ? vRecords() : v === 'hours' ? vHours()
+    : v === 'more' ? vMore() : v === 'tview' ? vTicket(S.param) : v === 'rview' ? vReport(S.param) : v === 'edit' ? vEdit() : vHome();
+  $('#main').innerHTML = html;
+  if (v === 'edit') afterEditRender();
+  if (v === 'tview' || v === 'rview') fitSheet();
+}
+// redraw on data changes, but never under someone's thumb while they are filling something in
+function rerender() { renderBadges(); renderSitebar(); if (S.view !== 'edit' && !$('#modal')) render(); }
+function reEdit() { const y = window.scrollY; render(); window.scrollTo(0, y); }
+function renderBadges() {
+  const rej = list('tickets').filter(t => t.status === 'Rejected' && (t.byUid === me().uid || (isField() && siteOk(t)))).length;
+  const b = $('#rejBadge'); if (b) { b.textContent = rej; b.classList.toggle('hidden', !rej); }
+  const pend = isEdit() && !local() ? list('hours').filter(h => h.status === 'Submitted').length : 0;
+  const a = $('#apprBadge'); if (a) { a.textContent = pend; a.classList.toggle('hidden', !pend); }
+}
+function renderSitebar() {
+  const s = S.site;
+  $('#sbName').textContent = s ? s.name : 'No site selected';
+  $('#sbLoc').textContent = s ? [s.loc, s.client].filter(Boolean).join(' · ') || (s.id ? 'SiteView site' : 'Entered by hand') : 'Tap to pick a SiteView site';
+}
+
+function tRow(t) {
+  const crew = (t.labour || []).length, units = (t.equip || []).length;
+  return `<div class="row" data-tick="${t.id}"><div class="ic">FT</div><div class="mid">
+    <div class="t1">${esc(t.number)} · ${esc(t.siteName || (siteById(t.siteId) || {}).name || 'Site')}</div>
+    <div class="t2">${esc([fmtD(t.date), t.supervisor, crew ? crew + ' crew' : '', units ? units + ' unit' + (units > 1 ? 's' : '') : ''].filter(Boolean).join(' · '))}</div></div>
+    ${t.filePending ? '<span class="pill draft" title="Waiting for signal to file to SiteView">⇪</span>' : ''}${tPill(t.status)}</div>`;
+}
+function rRow(r) {
+  return `<div class="row" data-rep="${r.id}"><div class="ic">DR</div><div class="mid">
+    <div class="t1">Daily report · ${esc(r.siteName || 'Site')}</div>
+    <div class="t2">${esc([fmtD(r.date), r.supervisor, (r.crew || []).length ? r.crew.length + ' crew' : ''].filter(Boolean).join(' · '))}</div></div>
+    ${r.filePending ? '<span class="pill draft">⇪</span>' : ''}${tPill(r.status)}</div>`;
+}
+
+/* ===================================================================== TODAY */
+function clockCard() {
+  const o = openEntry();
+  if (o) {
+    const since = o.clockIn && o.clockIn.t ? o.clockIn.t : Date.now();
+    return `<div class="clock on"><div><div class="sub">On the clock since ${esc(o.start)} · ${esc(o.siteName || '')}</div>
+      <div class="big" id="clkElapsed" data-since="${since}">${elapsed(since)}</div></div>
+      <button class="btn out" data-act="clock-out">Clock out</button></div>`;
+  }
+  const wk = sumHours(list('hours').filter(h => h.uid === me().uid && h.date >= weekStartOf(today())));
+  return `<div class="clock"><div><div class="sub">This week</div><div class="big">${hh(wk.total)} h</div>
+    <div class="sub">${hh(wk.st)} ST · ${hh(wk.ot)} OT</div></div>
+    <button class="btn pri" data-act="clock-in">Clock in</button></div>`;
+}
+function elapsed(t) { const m = Math.max(0, Math.floor((Date.now() - t) / 60000)); return Math.floor(m / 60) + ':' + pad(m % 60); }
+function vHome() {
+  const td = today();
+  const tix = list('tickets').filter(visible), reps = list('reports').filter(visible);
+  const tToday = tix.filter(t => t.date === td && siteOk(t)).sort((a, b) => b.updated - a.updated);
+  const rToday = reps.filter(r => r.date === td && siteOk(r)).sort((a, b) => b.updated - a.updated);
+  const mineDraft = tix.filter(t => t.status === 'Draft' && t.byUid === me().uid).length + reps.filter(r => r.status === 'Draft' && r.byUid === me().uid).length;
+  const rejected = tix.filter(t => t.status === 'Rejected' && (t.byUid === me().uid || (isField() && siteOk(t))));
+  const withOffice = tix.filter(t => t.status === 'Field complete' && siteOk(t)).length;
+  const myTs = list('hours').filter(h => h.uid === me().uid && ['Draft', 'Rejected'].includes(h.status));
+  let h = '';
+  if (rulesShown) h += `<div class="banner bad"><b>SiteView refused ProTech's records.</b> The updated Firestore and Storage rules need publishing in the siteview-cloud console. Everything is saved on this device until then.</div>`;
+  if (!S.site) h += `<div class="banner warn">Pick the site you're working at so tickets and reports go to the right SiteView site. <a href="#" data-act="pick-site"><b>Pick site</b></a></div>`;
+  rejected.forEach(t => { h += `<div class="banner bad" data-tick="${t.id}" style="cursor:pointer"><b>${esc(t.number)} was sent back by the office.</b> ${esc(t.notes || 'Tap to fix and resend.')}</div>`; });
+  if (myTs.length) h += `<div class="banner warn" data-nav="hours" style="cursor:pointer">You have ${myTs.length} timesheet line${myTs.length > 1 ? 's' : ''} not submitted. <b>Review hours</b></div>`;
+  h += `<h1>${new Date().toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric' })}</h1>` + clockCard();
+  h += `<h2>Today${S.site ? ' at ' + esc(S.site.name) : ''}</h2>`;
+  if (tToday.length) tToday.forEach(t => { h += `<div class="daycard" data-tick="${t.id}"><div class="ic">FT</div><div class="mid"><div class="t1">Field ticket ${esc(t.number)}</div>
+      <div class="t2">${esc(STATUS_NOTE[t.status] || t.status)}${t.fieldSig ? ' · client signed' : ''}</div></div>${tPill(t.status)}</div>`; });
+  else h += `<div class="daycard" data-act="new-ticket"><div class="ic">FT</div><div class="mid"><div class="t1">Start today's field ticket</div><div class="t2">Labour, equipment, material — client signs on site</div></div><span class="pill draft">Not started</span></div>`;
+  if (rToday.length) rToday.forEach(r => { h += `<div class="daycard" data-rep="${r.id}"><div class="ic">DR</div><div class="mid"><div class="t1">Daily report</div>
+      <div class="t2">${r.status === 'Complete' ? 'Complete' + ((r.filed || []).length ? ' · filed to SiteView' : '') : 'Draft — tap to finish'}</div></div>${tPill(r.status)}</div>`; });
+  else h += `<div class="daycard" data-act="new-report"><div class="ic">DR</div><div class="mid"><div class="t1">Start today's daily report</div><div class="t2">Weather, crew, work done, delays, photos</div></div><span class="pill draft">Not started</span></div>`;
+  h += `<div class="stats">
+    <div class="stat" data-nav="hours"><div class="n">${hh(sumHours(list('hours').filter(x => x.uid === me().uid && x.date === td)).total)}</div><div class="l">My hours today</div></div>
+    <div class="stat" data-nav="records"><div class="n">${withOffice}</div><div class="l">With office</div></div>
+    <div class="stat${mineDraft ? ' warn' : ''}" data-nav="records"><div class="n">${mineDraft}</div><div class="l">My drafts</div></div>
+    <div class="stat${rejected.length ? ' warn' : ''}" data-nav="records"><div class="n">${rejected.length}</div><div class="l">Sent back</div></div></div>`;
+  const recent = tix.filter(t => siteOk(t) && t.date !== td).map(t => ({ k: 't', r: t })).concat(reps.filter(r => siteOk(r) && r.date !== td).map(r => ({ k: 'r', r })))
+    .sort((a, b) => (b.r.date + b.r.updated).localeCompare(a.r.date + a.r.updated)).slice(0, 8);
+  h += `<h2>Recent on this site</h2><div class="card">${recent.length ? recent.map(x => x.k === 't' ? tRow(x.r) : rRow(x.r)).join('') : '<div class="empty">Nothing yet on this site.</div>'}</div>`;
+  return h;
+}
+
+/* ===================================================================== NEW */
+function vNew() {
+  return `<h1>New</h1><div class="card">
+    <div class="row" data-act="new-ticket"><div class="ic">FT</div><div class="mid"><div class="t1">Daily field ticket</div><div class="t2">Labour, equipment, material and third party — client rep signs on site, office applies rates</div></div></div>
+    <div class="row" data-act="new-report"><div class="ic">DR</div><div class="mid"><div class="t1">Daily report</div><div class="t2">Weather, crew, work completed, quantities, delays, safety, photos</div></div></div>
+    <div class="row" data-act="new-hours"><div class="ic">HR</div><div class="mid"><div class="t1">Hours</div><div class="t2">Add a timesheet line${isField() ? ' for yourself or a crew member' : ''}</div></div></div>
+  </div>
+  ${openEntry() ? '' : '<button class="btn pri blk" data-act="clock-in" style="margin-top:6px">Clock in now</button>'}`;
+}
+
+/* ===================================================================== TICKETS & REPORTS LIST */
+function vRecords() {
+  const f = S.filter, q = (f.q || '').toLowerCase();
+  let rows = [];
+  if (f.type !== 'reports') rows = rows.concat(list('tickets').filter(visible).map(t => ({ k: 't', r: t })));
+  if (f.type !== 'tickets') rows = rows.concat(list('reports').filter(visible).map(r => ({ k: 'r', r })));
+  rows = rows.filter(x => (f.scope === 'all' || siteOk(x.r)) && (f.scope !== 'mine' || x.r.byUid === me().uid)
+    && (!f.status || x.r.status === f.status)
+    && (!q || JSON.stringify([x.r.number, x.r.siteName, x.r.supervisor, x.r.workDesc, x.r.work, (x.r.labour || []).map(l => l.name)]).toLowerCase().includes(q)))
+    .sort((a, b) => (b.r.date + String(b.r.updated)).localeCompare(a.r.date + String(a.r.updated)));
+  const statuses = ['Draft', 'Field complete', 'Submitted', 'Signed', 'Approved', 'Invoiced', 'Rejected', 'Complete'];
+  return `<h1>Tickets &amp; reports</h1>
+    <input class="search" id="recSearch" placeholder="Search number, site, crew, work…" value="${esc(f.q || '')}">
+    <div class="g3" style="margin-bottom:10px">
+      <select class="inp" id="fScope"><option value="site"${f.scope === 'site' ? ' selected' : ''}>This site</option><option value="all"${f.scope === 'all' ? ' selected' : ''}>All sites</option><option value="mine"${f.scope === 'mine' ? ' selected' : ''}>Mine</option></select>
+      <select class="inp" id="fType"><option value="">All types</option><option value="tickets"${f.type === 'tickets' ? ' selected' : ''}>Field tickets</option><option value="reports"${f.type === 'reports' ? ' selected' : ''}>Daily reports</option></select>
+      <select class="inp" id="fStatus"><option value="">Any status</option>${statuses.map(s => `<option value="${s}"${f.status === s ? ' selected' : ''}>${s === 'Field complete' ? 'Sent to office' : s}</option>`).join('')}</select>
+    </div>
+    <div class="card">${rows.length ? rows.slice(0, 300).map(x => x.k === 't' ? tRow(x.r) : rRow(x.r)).join('') : '<div class="empty">Nothing matches.</div>'}</div>`;
+}
+
+/* ===================================================================== HOURS */
+function vHours() {
+  const hv = S.hv; if (!hv.week) hv.week = weekStartOf(today());
+  const wkEnd = addDays(hv.week, 6);
+  const pend = list('hours').filter(h => h.status === 'Submitted');
+  let tabs = [['mine', 'My hours']];
+  if (isField() && !local()) tabs.push(['crew', 'Crew']);
+  if (isEdit() && !local()) tabs.push(['approve', 'Approve' + (pend.length ? ' (' + pend.length + ')' : '')]);
+  if (!tabs.find(t => t[0] === hv.tab)) hv.tab = 'mine';
+  let h = `<h1>Hours</h1>${tabs.length > 1 ? `<div class="tabs">${tabs.map(t => `<button data-htab="${t[0]}" class="${hv.tab === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>` : ''}`;
+  if (hv.tab !== 'approve') h += `<div class="weekbar"><button class="btn sm" data-wk="-7">‹</button><div class="wk">${fmtD(hv.week)} – ${fmtD(wkEnd)}</div><button class="btn sm" data-wk="7">›</button></div>`;
+  const inWeek = x => x.date >= hv.week && x.date <= wkEnd;
+
+  if (hv.tab === 'mine') {
+    const mine = list('hours').filter(x => x.uid === me().uid && inWeek(x));
+    const tot = sumHours(mine);
+    h += clockCard();
+    for (let i = 0; i < 7; i++) {
+      const d = addDays(hv.week, i); const day = mine.filter(x => x.date === d).sort((a, b) => (a.start || '').localeCompare(b.start || ''));
+      if (!day.length && d > today()) continue;
+      h += `<div class="dayrow"><div class="dh">${fmtDay(d)}<span>${day.length ? hh(sumHours(day).total) + ' h' : ''}</span></div>
+        ${day.map(x => hoursRow(x)).join('') || `<div class="row" data-act="new-hours" data-date="${d}"><div class="mid"><div class="t2">No hours — tap to add</div></div></div>`}</div>`;
+    }
+    h += `<div class="card"><div class="card-b"><table class="tbl"><tbody>
+      <tr><td>Straight time</td><td class="n">${hh(tot.st)} h</td></tr><tr><td>Overtime</td><td class="n">${hh(tot.ot)} h</td></tr>
+      <tr><td>Travel</td><td class="n">${hh(tot.travel)} h</td></tr><tr><td>Subsistence days</td><td class="n">${tot.sub}</td></tr>
+      <tr class="tot"><td>Total worked</td><td class="n">${hh(tot.total)} h</td></tr></tbody></table>
+      ${tot.st > num(S.settings.weekOt) ? `<div class="banner warn" style="margin:10px 0 0">${hh(tot.st - num(S.settings.weekOt))} h of straight time is over ${S.settings.weekOt} h this week — weekly overtime may apply. The office will check it.</div>` : ''}
+      </div></div>
+      <div class="btnrow"><button class="btn" data-act="new-hours">Add hours</button>
+      ${mine.some(x => ['Draft', 'Rejected'].includes(x.status)) ? `<button class="btn pri" data-act="submit-week">Submit week (${mine.filter(x => ['Draft', 'Rejected'].includes(x.status)).length})</button>` : ''}</div>`;
+  }
+
+  if (hv.tab === 'crew') {
+    const wk = list('hours').filter(inWeek).filter(x => !Cloud.profile || !Cloud.profile.unit || visible(x));
+    const people = {};
+    wk.forEach(x => { (people[x.uid] = people[x.uid] || { name: x.name, rows: [] }).rows.push(x); });
+    const ppl = Object.entries(people).sort((a, b) => a[1].name.localeCompare(b[1].name));
+    const all = sumHours(wk);
+    h += `<div class="card"><div class="scroll-x"><table class="tbl"><thead><tr><th>Person</th><th class="n">ST</th><th class="n">OT</th><th class="n">Total</th><th class="n">Travel</th><th class="n">Sub</th><th>Status</th></tr></thead><tbody>
+      ${ppl.map(([id, p]) => { const t = sumHours(p.rows); const open = p.rows.filter(x => x.status === 'Submitted').length; const dr = p.rows.filter(x => ['Draft', 'Open'].includes(x.status)).length;
+        return `<tr class="click" data-person="${esc(id)}"><td>${esc(p.name)}</td><td class="n">${hh(t.st)}</td><td class="n">${hh(t.ot)}</td><td class="n"><b>${hh(t.total)}</b></td><td class="n">${hh(t.travel)}</td><td class="n">${t.sub}</td>
+          <td>${open ? '<span class="pill open">' + open + ' to approve</span>' : dr ? '<span class="pill draft">' + dr + ' draft</span>' : '<span class="pill ok">✓</span>'}</td></tr>`; }).join('') || '<tr><td colspan="7" class="note">No hours this week.</td></tr>'}
+      ${ppl.length ? `<tr class="tot"><td>Crew total</td><td class="n">${hh(all.st)}</td><td class="n">${hh(all.ot)}</td><td class="n">${hh(all.total)}</td><td class="n">${hh(all.travel)}</td><td class="n">${all.sub}</td><td></td></tr>` : ''}
+      </tbody></table></div></div>
+      <h2>By site</h2><div class="card"><div class="scroll-x"><table class="tbl"><thead><tr><th>Site</th><th class="n">People</th><th class="n">ST</th><th class="n">OT</th><th class="n">Total</th></tr></thead><tbody>
+      ${Object.entries(wk.reduce((m, x) => { const k = x.siteName || '—'; (m[k] = m[k] || []).push(x); return m; }, {})).sort().map(([s, rows]) => { const t = sumHours(rows);
+        return `<tr><td>${esc(s)}</td><td class="n">${new Set(rows.map(r => r.uid)).size}</td><td class="n">${hh(t.st)}</td><td class="n">${hh(t.ot)}</td><td class="n"><b>${hh(t.total)}</b></td></tr>`; }).join('') || '<tr><td colspan="5" class="note">—</td></tr>'}
+      </tbody></table></div></div>
+      <div class="btnrow"><button class="btn" data-act="new-hours">Add crew hours</button><button class="btn" data-act="csv">Export CSV</button><button class="btn" data-act="print-hours">Print</button></div>`;
+  }
+
+  if (hv.tab === 'approve') {
+    const byP = {};
+    pend.filter(visible).sort((a, b) => a.date.localeCompare(b.date)).forEach(x => { (byP[x.name] = byP[x.name] || []).push(x); });
+    const names = Object.keys(byP).sort();
+    h += names.length ? names.map(n => `<div class="dayrow"><div class="dh">${esc(n)}<span>${hh(sumHours(byP[n]).total)} h</span></div>${byP[n].map(x => hoursRow(x, true)).join('')}</div>`).join('')
+      + `<button class="btn pri blk" data-act="approve-all">Approve all ${pend.filter(visible).length}</button>`
+      : '<div class="card"><div class="empty">Nothing waiting for approval.</div></div>';
+  }
+  return h;
+}
+function hoursRow(x, approve) {
+  const pill = x.status === 'Open' ? '<span class="pill open">On clock</span>' : x.status === 'Submitted' ? '<span class="pill open">Submitted</span>'
+    : x.status === 'Approved' ? '<span class="pill ok">Approved</span>' : x.status === 'Rejected' ? '<span class="pill bad">Rejected</span>' : '<span class="pill draft">Draft</span>';
+  const t2 = [approve ? fmtDay(x.date) : '', x.siteName, x.start && x.end ? x.start + '–' + x.end : x.start ? 'from ' + x.start : '', x.cls,
+    num(x.ot) ? hh(x.st) + ' ST + ' + hh(x.ot) + ' OT' : '', x.sub ? 'sub' : '', x.ticketId ? 'on ticket' : ''].filter(Boolean).join(' · ');
+  return `<div class="row" data-hrs="${x.id}"><div class="mid"><div class="t1">${x.status === 'Open' ? 'Clocked in' : '<span class="hrs">' + hh(num(x.st) + num(x.ot)) + ' h</span>'}${approve ? '' : ''}</div>
+    <div class="t2">${esc(t2)}</div>${x.status === 'Rejected' && x.rejectNote ? `<div class="t2" style="color:var(--red)">${esc(x.rejectNote)}</div>` : ''}</div>
+    ${approve ? `<button class="btn sm dgr" data-rej="${x.id}">✕</button><button class="btn sm pri" data-appr="${x.id}">Approve</button>` : pill}</div>`;
+}
+
+function hoursDialog(id, preset, title) {
+  const ex = id && S.hours[id];
+  const h = ex ? clone(ex) : newHours(preset);
+  const ro = !canEditHours(h);
+  const d = ro ? ' disabled' : '';
+  const pickPerson = !ex && isField() && !local() && S.users.length;
+  const siteOpts = S.sites.map(s => `<option value="${s.id}"${h.siteId === s.id ? ' selected' : ''}>${esc(s.name)}</option>`).join('');
+  const body = datalists(h.siteId ? (siteById(h.siteId) || {}).clientId : (S.site || {}).clientId) + `
+    ${h.status === 'Rejected' ? `<div class="banner bad" style="margin-top:10px">Rejected${h.rejectNote ? ': ' + esc(h.rejectNote) : ''}. Fix it and submit again.</div>` : ''}
+    ${h.status === 'Approved' ? `<div class="banner info" style="margin-top:10px">Approved by ${esc(h.approvedBy)} ${esc(fmtTS(h.approvedAt))}</div>` : ''}
+    <div class="g2">
+      <div class="fld full"><label>Person</label>${pickPerson ? `<select class="inp" id="hU">${S.users.map(u => `<option value="${u.id}"${u.id === h.uid ? ' selected' : ''}>${esc(u.name)}</option>`).join('')}</select>` : `<input class="inp" value="${esc(h.name)}" disabled>`}</div>
+      <div class="fld"><label>Date</label><input class="inp" type="date" id="hDate" value="${esc(h.date)}"${d}></div>
+      <div class="fld"><label>Site</label>${S.sites.length ? `<select class="inp" id="hSite"${d}><option value="">—</option>${siteOpts}${h.siteId || !h.siteName ? '' : `<option value="" selected>${esc(h.siteName)}</option>`}</select>` : `<input class="inp" id="hSiteName" value="${esc(h.siteName)}"${d}>`}</div>
+      <div class="fld"><label>Start</label><input class="inp" type="time" id="hStart" value="${esc(h.start)}"${d}></div>
+      <div class="fld"><label>Finish</label><input class="inp" type="time" id="hEnd" value="${esc(h.end)}"${d}></div>
+      <div class="fld"><label>Unpaid break (min)</label><input class="inp" type="number" inputmode="numeric" id="hBrk" value="${esc(h.brk)}"${d}></div>
+      <div class="fld"><label>Hours worked</label><input class="inp" type="number" step="0.25" inputmode="decimal" id="hHours" value="${esc(h.hours)}"${d}></div>
+      <div class="fld"><label>Straight time</label><input class="inp" type="number" step="0.25" inputmode="decimal" id="hSt" value="${esc(h.st)}"${d}></div>
+      <div class="fld"><label>Overtime</label><input class="inp" type="number" step="0.25" inputmode="decimal" id="hOt" value="${esc(h.ot)}"${d}></div>
+      <div class="fld"><label>Position</label><input class="inp" id="hCls" list="clsList" value="${esc(h.cls)}" placeholder="Operator, Labourer…"${d}></div>
+      <div class="fld"><label>Unit operated</label><input class="inp" id="hUnit" list="unitList" value="${esc(h.unit)}"${d}></div>
+      <div class="fld"><label>Travel (h)</label><input class="inp" type="number" step="0.25" inputmode="decimal" id="hTravel" value="${esc(h.travel)}"${d}></div>
+      <div class="fld"><label class="ck-l" style="margin-top:24px"><input type="checkbox" id="hSub"${h.sub ? ' checked' : ''}${d}> Subsistence</label></div>
+      <div class="fld full"><label>Notes</label><input class="inp" id="hNotes" value="${esc(h.notes)}"${d}></div>
+    </div>
+    <div class="calc" id="hCalc"></div>
+    ${h.clockIn && h.clockIn.lat ? `<div class="help" style="font-size:12px;color:var(--soft);margin-top:6px">Clock-in location ${h.clockIn.lat}, ${h.clockIn.lng} (±${h.clockIn.acc} m)</div>` : ''}`;
+  const buttons = [];
+  if (ex && canDeleteHours(h)) buttons.push({ label: 'Delete', cls: 'btn dgr', fn: () => { if (confirm('Delete this timesheet line?')) { deleteRec('hours', h); closeModal(); rerender(); } } });
+  if (!ro && h.status !== 'Approved') {
+    buttons.push({ label: 'Save draft', cls: 'btn', fn: () => saveHours(h, 'Draft') });
+    buttons.push({ label: 'Submit', cls: 'btn pri', fn: () => saveHours(h, 'Submitted') });
+  }
+  if (ex && isEdit() && !local() && h.status === 'Submitted') {
+    buttons.splice(0, buttons.length,
+      { label: 'Reject', cls: 'btn dgr', fn: () => { closeModal(); rejectHours(h.id); } },
+      { label: 'Save', cls: 'btn', fn: () => saveHours(h, 'Submitted') },
+      { label: 'Approve', cls: 'btn pri', fn: () => saveHours(h, 'Approved') });
+  }
+  if (ex && isEdit() && h.status === 'Approved') buttons.push({ label: 'Reopen', cls: 'btn', fn: () => saveHours(h, 'Submitted') });
+  if (!buttons.length) buttons.push({ label: 'Close', cls: 'btn', fn: closeModal });
+  modal(title || (ex ? 'Hours' : 'Add hours'), body, buttons);
+
+  const calc = () => {
+    const tot = num($('#hHours').value);
+    $('#hCalc').innerHTML = `<b>${hh(tot)} h</b> = ${hh($('#hSt').value)} straight + ${hh($('#hOt').value)} overtime
+      <span style="color:var(--soft)"> · OT after ${S.settings.otAfter} h a day</span>`;
+  };
+  const resplit = () => {
+    const tmp = Object.assign({}, h, { uid: pickPerson ? $('#hU').value : h.uid, date: $('#hDate').value, start: $('#hStart').value, hours: num($('#hHours').value) });
+    const sp = splitOT(tmp); $('#hSt').value = sp.st; $('#hOt').value = sp.ot; h.manualSplit = false; calc();
+  };
+  const fromTimes = () => { const s = $('#hStart').value, e = $('#hEnd').value; if (s && e) { $('#hHours').value = spanHours(s, e, $('#hBrk').value); resplit(); } };
+  if (!ro) {
+    ['#hStart', '#hEnd', '#hBrk'].forEach(k => $(k).addEventListener('input', fromTimes));
+    $('#hHours').addEventListener('input', resplit);
+    $('#hDate').addEventListener('change', resplit);
+    ['#hSt', '#hOt'].forEach(k => $(k).addEventListener('input', () => { h.manualSplit = true; $('#hHours').value = roundH(num($('#hSt').value) + num($('#hOt').value)); calc(); }));
+    if (pickPerson) $('#hU').addEventListener('change', resplit);
+  }
+  if (!ex && !h.hours && h.start && h.end) fromTimes();
+  calc();
+}
+function saveHours(h, status) {
+  const v = k => { const el = $(k); return el ? el.value : ''; };
+  if ($('#hU')) { const u = S.users.find(x => x.id === $('#hU').value); if (u) { h.uid = u.id; h.name = u.name; } }
+  h.date = v('#hDate') || h.date;
+  if ($('#hSite')) { const s = siteById(v('#hSite')); if (s) { h.siteId = s.id; h.siteName = s.name; h.siteLoc = s.loc; } else if (v('#hSite') === '' && !h.siteName) { h.siteId = ''; } }
+  if ($('#hSiteName')) { h.siteName = v('#hSiteName'); h.siteId = ''; }
+  h.start = v('#hStart'); h.end = v('#hEnd'); h.brk = v('#hBrk');
+  h.hours = num(v('#hHours')); h.st = num(v('#hSt')); h.ot = num(v('#hOt'));
+  h.cls = v('#hCls').trim(); h.unit = v('#hUnit').trim(); h.travel = v('#hTravel'); h.sub = !!($('#hSub') && $('#hSub').checked); h.notes = v('#hNotes');
+  if (status !== 'Draft' && status !== 'Approved') {
+    if (!h.hours) return toast('Enter the hours worked', true);
+    if (!h.siteName && !h.siteId) return toast('Which site?', true);
+    if (Math.abs(h.st + h.ot - h.hours) > 0.01) return toast('Straight time + overtime must equal hours worked', true);
+  }
+  if (h.status === 'Open' && !h.end) { if (status !== 'Draft') return toast('Still clocked in — add a finish time, or clock out', true); status = 'Open'; }
+  h.status = status;
+  if (status === 'Approved') { h.approvedBy = me().name; h.approvedAt = Date.now(); }
+  if (status === 'Submitted') { h.submittedAt = Date.now(); h.rejectNote = ''; h.approvedBy = ''; h.approvedAt = null; }
+  saveRec('hours', h); closeModal();
+  toast(status === 'Approved' ? 'Approved' : status === 'Submitted' ? 'Hours submitted' : 'Saved');
+}
+function rejectHours(id) {
+  const h = S.hours[id]; if (!h) return;
+  const why = prompt('Why is ' + h.name + '\'s ' + fmtDay(h.date) + ' line being sent back?', ''); if (why === null) return;
+  h.status = 'Rejected'; h.rejectNote = why; h.approvedBy = ''; h.approvedAt = null;
+  saveRec('hours', h); toast('Sent back to ' + h.name);
+}
+function personDialog(pid) {
+  const hv = S.hv; const wkEnd = addDays(hv.week, 6);
+  const rows = list('hours').filter(x => x.uid === pid && x.date >= hv.week && x.date <= wkEnd).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+  if (!rows.length) return;
+  const t = sumHours(rows);
+  modal(rows[0].name + ' — week of ' + fmtD(hv.week), `<div class="card" style="margin-top:10px">${rows.map(x => hoursRow(Object.assign({}, x), false).replace('class="row"', 'class="row" data-close="1"')).join('')}</div>
+    <div class="calc">${hh(t.total)} h · ${hh(t.st)} ST · ${hh(t.ot)} OT · ${hh(t.travel)} travel · ${t.sub} sub day${t.sub === 1 ? '' : 's'}</div>`,
+    [{ label: 'Close', cls: 'btn', fn: closeModal }].concat(isEdit() && rows.some(x => x.status === 'Submitted') ? [{
+      label: 'Approve week', cls: 'btn pri', fn: () => { rows.filter(x => x.status === 'Submitted').forEach(x => { const r = S.hours[x.id]; r.status = 'Approved'; r.approvedBy = me().name; r.approvedAt = Date.now(); saveRec('hours', r, true); }); closeModal(); rerender(); toast('Week approved'); }
+    }] : []));
+  $('#mBody').addEventListener('click', e => { const r = e.target.closest('[data-hrs]'); if (r) { closeModal(); hoursDialog(r.dataset.hrs); } });
+}
+function exportCsv() {
+  const hv = S.hv; const wkEnd = addDays(hv.week, 6);
+  const rows = list('hours').filter(x => x.date >= hv.week && x.date <= wkEnd && (isField() || x.uid === me().uid)).sort((a, b) => (a.name + a.date + a.start).localeCompare(b.name + b.date + b.start));
+  const head = ['Date', 'Name', 'Site', 'Location', 'Position', 'Start', 'Finish', 'Break min', 'Hours', 'ST', 'OT', 'Travel h', 'Subsistence', 'Unit', 'Ticket', 'Status', 'Approved by', 'Notes'];
+  const q = v => { const s = String(v == null ? '' : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const lines = [head.join(',')].concat(rows.map(x => [x.date, x.name, x.siteName, x.siteLoc, x.cls, x.start, x.end, x.brk, num(x.hours) || num(x.st) + num(x.ot), num(x.st), num(x.ot), num(x.travel),
+    x.sub ? 'Y' : '', x.unit, x.ticketId ? ((S.tickets[x.ticketId] || {}).number || '') : '', x.status, x.approvedBy, x.notes].map(q).join(',')));
+  const blob = new Blob([lines.join('\r\n')], { type: 'text/csv' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'ProTech hours ' + hv.week + ' to ' + wkEnd + '.csv';
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+function printHours() {
+  const hv = S.hv; const wkEnd = addDays(hv.week, 6);
+  const wk = list('hours').filter(x => x.date >= hv.week && x.date <= wkEnd && x.status !== 'Rejected');
+  const days = Array.from({ length: 7 }, (_, i) => addDays(hv.week, i));
+  const people = {}; wk.forEach(x => { (people[x.uid] = people[x.uid] || { name: x.name, rows: [] }).rows.push(x); });
+  const ppl = Object.values(people).sort((a, b) => a.name.localeCompare(b.name));
+  const all = sumHours(wk);
+  $('#printArea').innerHTML = `<div class="sheet">${sheetTop('CREW HOURS', fmtD(hv.week) + ' – ' + fmtD(wkEnd))}
+    <table><thead><tr><th>Person</th>${days.map(d => `<th class="num">${dOf(d).toLocaleDateString('en-CA', { weekday: 'short', day: 'numeric' })}</th>`).join('')}<th class="num">ST</th><th class="num">OT</th><th class="num">Total</th><th class="num">Trav</th><th class="num">Sub</th></tr></thead>
+    <tbody>${ppl.map(p => { const t = sumHours(p.rows); return `<tr><td>${esc(p.name)}</td>${days.map(d => { const v = sumHours(p.rows.filter(x => x.date === d)).total; return `<td class="num">${v ? hh(v) : ''}</td>`; }).join('')}
+      <td class="num">${hh(t.st)}</td><td class="num">${hh(t.ot)}</td><td class="num"><b>${hh(t.total)}</b></td><td class="num">${hh(t.travel)}</td><td class="num">${t.sub}</td></tr>`; }).join('')}
+      <tr><td><b>Total</b></td>${days.map(d => `<td class="num">${hh(sumHours(wk.filter(x => x.date === d)).total)}</td>`).join('')}<td class="num">${hh(all.st)}</td><td class="num">${hh(all.ot)}</td><td class="num"><b>${hh(all.total)}</b></td><td class="num">${hh(all.travel)}</td><td class="num">${all.sub}</td></tr></tbody></table>
+    <div class="note-s">Includes draft, submitted and approved lines. ${wk.filter(x => x.status !== 'Approved').length} line(s) not yet approved.</div>${sheetFoot()}</div>`;
+  setTimeout(() => window.print(), 150);
+}
+
+/* ===================================================================== MORE */
+function vMore() {
+  const st = S.settings;
+  return `<h1>More</h1>
+  <div class="card"><div class="card-b">
+    <div style="font-weight:700">${esc(me().name)}</div><div class="t2" style="font-size:13px;color:var(--soft)">${esc(local() ? 'Local mode — this device only' : (Cloud.email || '') + ' · ' + (Cloud.role || ''))}</div>
+    <div class="btnrow" style="margin-top:10px"><a class="btn" href="../" target="_blank" rel="noopener">Open SiteView</a><button class="btn" data-act="refresh">Refresh sites &amp; team</button></div>
+  </div></div>
+  <h2>Filing to SiteView</h2><div class="card"><div class="card-b">
+    <label class="ck-l"><input type="checkbox" id="setAutoFile"${st.autoFile ? ' checked' : ''}> File a PDF to the site's project files when a ticket is sent or a report is completed</label>
+    <div class="g2"><div class="fld"><label>Ticket folder</label><input class="inp" id="setTix" value="${esc(st.tixFolder)}"></div>
+    <div class="fld"><label>Report folder</label><input class="inp" id="setRep" value="${esc(st.repFolder)}"></div></div>
+  </div></div>
+  <h2>Hours</h2><div class="card"><div class="card-b">
+    <div class="g2">
+      <div class="fld"><label>Daily OT after (h)</label><input class="inp" type="number" step="0.5" id="setOt" value="${esc(st.otAfter)}"></div>
+      <div class="fld"><label>Weekly OT after (h)</label><input class="inp" type="number" step="0.5" id="setWot" value="${esc(st.weekOt)}"></div>
+      <div class="fld"><label>Round to (h)</label><select class="inp" id="setRound">${[['0.25', '15 min'], ['0.5', '30 min'], ['0.1', '6 min'], ['0.01', 'Exact']].map(o => `<option value="${o[0]}"${String(st.round) === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select></div>
+      <div class="fld"><label>Week starts</label><select class="inp" id="setWs"><option value="1"${+st.weekStart === 1 ? ' selected' : ''}>Monday</option><option value="0"${+st.weekStart === 0 ? ' selected' : ''}>Sunday</option></select></div>
+    </div>
+    <label class="ck-l"><input type="checkbox" id="setCrew"${st.crewHours ? ' checked' : ''}> When a ticket is sent, add each crew member's hours to their timesheet</label>
+    <label class="ck-l"><input type="checkbox" id="setGps"${st.gps ? ' checked' : ''}> Record location on clock in / out</label>
+    <div class="help" style="font-size:12px;color:var(--soft);margin-top:8px">Alberta Employment Standards: overtime is hours over 8 a day or 44 a week, whichever is greater, unless an averaging agreement applies.</div>
+  </div></div>
+  <h2>Fleet units</h2><div class="card"><div class="card-b">
+    <div class="fld" style="margin-top:0"><label>One per line: unit #, description</label><textarea class="inp" id="setUnits" placeholder="EX-07, CAT 320 excavator&#10;DZ-02, D6 dozer">${esc(st.units)}</textarea></div>
+    <div class="help" style="font-size:12px;color:var(--soft);margin-top:4px">Picking a unit on a ticket fills its description. Units used on past tickets are remembered too.</div>
+  </div></div>
+  <div class="btnrow">${local() ? '' : '<button class="btn dgr" data-act="signout">Sign out</button>'}</div>
+  <p style="text-align:center;font-size:11px;color:var(--soft);margin-top:16px">ProTech ${BUILD} · Retired Environmental · tickets feed SiteView Field Operations</p>`;
+}
+function saveSettings() {
+  const st = S.settings, v = id => $('#' + id);
+  st.autoFile = v('setAutoFile').checked; st.tixFolder = v('setTix').value.trim() || 'Field Tickets'; st.repFolder = v('setRep').value.trim() || 'Daily Reports';
+  st.otAfter = num(v('setOt').value) || 8; st.weekOt = num(v('setWot').value) || 44; st.round = num(v('setRound').value) || 0.25; st.weekStart = +v('setWs').value;
+  st.crewHours = v('setCrew').checked; st.gps = v('setGps').checked; st.units = v('setUnits').value;
+  lsSet(LS.set, st);
+}
+
+/* ===================================================================== SITE PICKER */
+function pickSite(after, onPick) {
+  const sl = S.sites;
+  const body = `<input class="search" id="spQ" placeholder="Search sites…" style="margin-top:10px">
+    <div class="card" id="spList" style="max-height:52vh;overflow:auto">${siteRows(sl, '')}</div>
+    ${local() ? `<details style="margin-top:6px" open><summary style="cursor:pointer;color:var(--forest);font-weight:600;padding:6px 0">Enter a site by hand</summary>
+      <div class="fld"><label>Site name</label><input class="inp" id="spName"></div>
+      <div class="fld"><label>LSD / location</label><input class="inp" id="spLoc"></div>
+      <div class="fld"><label>Client</label><input class="inp" id="spClient"></div>
+      <div style="margin-top:10px"><button class="btn pri blk" id="spManual">Use this site</button></div></details>` : ''}`;
+  modal('Pick your site', body, []);
+  const setSite = s => {
+    closeModal();
+    if (onPick) return onPick(s);
+    S.site = s; lsSet(LS.site, s); render(); if (after) after();
+  };
+  $('#spQ').oninput = e => { $('#spList').innerHTML = siteRows(sl, e.target.value); };
+  $('#spList').onclick = e => { const el = e.target.closest('[data-site]'); if (el) setSite(sl.find(s => s.id === el.dataset.site)); };
+  if ($('#spManual')) $('#spManual').onclick = () => {
+    const n = $('#spName').value.trim(); if (!n) return toast('Give the site a name', true);
+    setSite({ id: null, name: n, loc: $('#spLoc').value.trim(), client: $('#spClient').value.trim(), clientId: '' });
+  };
+}
+function siteRows(sl, q) {
+  q = (q || '').toLowerCase();
+  if (!sl.length) return `<div class="empty">${local() ? 'No sites yet — enter one below.' : 'No SiteView sites found. Add them in SiteView, then Refresh under More.'}</div>`;
+  const l = sl.filter(s => !q || (s.name + ' ' + s.loc + ' ' + s.uwi + ' ' + s.client).toLowerCase().includes(q));
+  return l.map(s => `<div class="row" data-site="${s.id}"><div class="ic">⌖</div><div class="mid"><div class="t1">${esc(s.name)}</div>
+    <div class="t2">${esc([s.loc, s.client, s.phase].filter(Boolean).join(' · '))}</div></div>${S.site && S.site.id === s.id ? '<span class="pill ok">Current</span>' : ''}</div>`).join('') || '<div class="empty">No match.</div>';
+}
+function setRecSite(r, s) {
+  r.siteId = s.id || ''; r.siteName = s.name; r.siteLoc = s.loc || ''; r.client = s.client || ''; r.clientId = s.clientId || '';
+  r.scopeId = ''; if ('afeId' in r) r.afeId = '';
+}
+
+/* ===================================================================== VIEW A TICKET / REPORT */
+function filedNote(r) {
+  if (!(r.filed || []).length) return r.filePending ? '<div class="banner warn">Waiting for signal to file to SiteView.</div>' : '';
+  const f = r.filed[r.filed.length - 1];
+  return `<div class="banner info">Filed to SiteView · ${esc(f.name)} · ${esc(fmtTS(f.at))}</div>`;
+}
+function vTicket(id) {
+  const t = S.tickets[id]; if (!t) return '<div class="empty">Ticket not found.</div>';
+  const ed = ticketEditable(t);
+  const canDel = t.status === 'Draft' && (t.byUid === me().uid || isEdit());
+  return `<div class="fhead"><div class="ft">Field ticket ${esc(t.number)} ${tPill(t.status)}</div>
+      <div class="fs">${esc([t.siteName, fmtD(t.date), t.supervisor].filter(Boolean).join(' · '))}</div>
+      <div class="fs" style="margin-top:4px"><b>${esc(STATUS_NOTE[t.status] || '')}</b>${t.fieldAt ? ' · sent ' + esc(fmtTS(t.fieldAt)) + ' by ' + esc(t.fieldBy) : ''}</div></div>
+    ${t.status === 'Rejected' && t.notes ? `<div class="banner bad"><b>Office note:</b> ${esc(t.notes)}</div>` : ''}
+    ${sigStale(t) ? '<div class="banner warn">Changed after the client signed — get it signed again before sending.</div>' : ''}
+    ${filedNote(t)}
+    <div class="btnrow" style="margin-bottom:10px">
+      ${ed ? `<button class="btn pri" data-act="edit-ticket" data-id="${t.id}">${t.status === 'Draft' ? 'Continue' : 'Edit'}</button>` : ''}
+      <button class="btn" data-act="pdf" data-kind="tickets" data-id="${t.id}">PDF</button>
+      <button class="btn" data-act="print" data-kind="tickets" data-id="${t.id}">Print</button>
+      ${t.siteId && t.status !== 'Draft' ? `<button class="btn" data-act="file" data-kind="tickets" data-id="${t.id}">File to SiteView</button>` : ''}
+      ${canDel ? `<button class="btn dgr" data-act="delete" data-kind="tickets" data-id="${t.id}">Delete</button>` : ''}
+    </div>
+    <div id="sheetWrap" style="overflow:hidden;background:#fff;border:1px solid var(--line);border-radius:var(--r)">${ticketSheet(t)}</div>`;
+}
+function vReport(id) {
+  const r = S.reports[id]; if (!r) return '<div class="empty">Report not found.</div>';
+  const own = r.byUid === me().uid || isField();
+  return `<div class="fhead"><div class="ft">Daily report ${tPill(r.status)}</div>
+      <div class="fs">${esc([r.siteName, fmtD(r.date), r.supervisor, r.number].filter(Boolean).join(' · '))}</div></div>
+    ${filedNote(r)}
+    <div class="btnrow" style="margin-bottom:10px">
+      ${own ? `<button class="btn pri" data-act="edit-report" data-id="${r.id}">${r.status === 'Draft' ? 'Continue' : 'Edit'}</button>` : ''}
+      <button class="btn" data-act="pdf" data-kind="reports" data-id="${r.id}">PDF</button>
+      <button class="btn" data-act="print" data-kind="reports" data-id="${r.id}">Print</button>
+      ${r.siteId && r.status === 'Complete' ? `<button class="btn" data-act="file" data-kind="reports" data-id="${r.id}">File to SiteView</button>` : ''}
+      ${r.status === 'Draft' && (r.byUid === me().uid || isEdit()) ? `<button class="btn dgr" data-act="delete" data-kind="reports" data-id="${r.id}">Delete</button>` : ''}
+    </div>
+    <div id="sheetWrap" style="overflow:hidden;background:#fff;border:1px solid var(--line);border-radius:var(--r)">${reportSheet(r)}</div>`;
+}
+function fitSheet() {
+  const w = $('#sheetWrap'); if (!w) return; const sh = w.firstElementChild; if (!sh) return;
+  const s = Math.min(1, w.clientWidth / 816);
+  sh.style.transform = 'scale(' + s + ')'; sh.style.transformOrigin = '0 0';
+  w.style.height = Math.ceil(sh.offsetHeight * s) + 'px';
+}
+
+/* ===================================================================== EDITORS */
+function startTicket(id) {
+  if (id) { const t = S.tickets[id]; if (!t || !ticketEditable(t)) return go('tview', id); ED = { kind: 'tickets', r: clone(t) }; return go('edit'); }
+  if (!S.site) return pickSite(() => startTicket());
+  if (!local() && !S.site.id) return toast('Pick a SiteView site for field tickets', true);
+  const ex = list('tickets').find(t => t.date === today() && t.siteId === S.site.id && t.byUid === me().uid && t.status === 'Draft');
+  if (ex) { toast('Continuing your draft for today'); return startTicket(ex.id); }
+  const t = newTicket();
+  t.labour.push(Object.assign(blankLine.labour(), { name: me().name, uid: Cloud.uid || '' }));
+  // bring my open or finished hours for today onto the ticket
+  const mine = list('hours').find(h => h.uid === me().uid && h.date === t.date && h.siteId === t.siteId && h.status !== 'Rejected' && h.status !== 'Open');
+  if (mine) Object.assign(t.labour[0], { cls: mine.cls, st: mine.st, ot: mine.ot, tsId: mine.id, travelHrs: mine.travel, subDay: !!mine.sub });
+  else { const last = list('hours').filter(h => h.uid === me().uid && h.cls).sort((a, b) => b.at - a.at)[0]; if (last) t.labour[0].cls = last.cls; }
+  ED = { kind: 'tickets', r: t }; go('edit');
+}
+function startReport(id) {
+  if (id) { const r = S.reports[id]; if (!r) return; ED = { kind: 'reports', r: clone(r) }; return go('edit'); }
+  if (!S.site) return pickSite(() => startReport());
+  const ex = list('reports').find(r => r.date === today() && siteOk(r) && r.byUid === me().uid && r.status === 'Draft');
+  if (ex) { toast('Continuing your draft for today'); return startReport(ex.id); }
+  ED = { kind: 'reports', r: newReport() }; go('edit');
+  setTimeout(() => { if (ED && ED.kind === 'reports' && list('tickets').some(x => x.date === ED.r.date && x.siteId === ED.r.siteId)) fillFromTicket(); }, 50);
+}
+function vEdit() { if (!ED) return vHome(); return ED.kind === 'tickets' ? edTicket(ED.r) : edReport(ED.r); }
+
+const inp = (k, v, x) => `<input class="inp" data-k="${k}" value="${esc(v == null ? '' : v)}"${x || ''}>`;
+const numI = (k, v, x) => `<input class="inp" type="number" step="0.25" inputmode="decimal" data-k="${k}" value="${esc(v == null ? '' : v)}"${x || ''}>`;
+const fld = (label, html, cls) => `<div class="fld${cls ? ' ' + cls : ''}"><label>${label}</label>${html}</div>`;
+const sec = (title, inner, extra) => `<div class="sec"${extra || ''}><div class="sh">${title}</div><div class="sb">${inner}</div></div>`;
+const lineWrap = (k, i, inner) => `<div class="line"><span class="ln">${i + 1}</span><button type="button" class="rdel" data-rm="${k}.${i}">×</button>${inner}</div>`;
+const siteSelect = r => S.sites.length
+  ? `<select class="inp" data-site-of="1"><option value="">—</option>${S.sites.map(s => `<option value="${s.id}"${r.siteId === s.id ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}${!r.siteId && r.siteName ? `<option selected value="">${esc(r.siteName)}</option>` : ''}</select>`
+  : `<input class="inp" data-k="siteName" value="${esc(r.siteName)}">`;
+function sigBlock(path, v, ph) {
+  if (v) return `<div style="display:flex;align-items:center;gap:10px"><img class="sigimg" src="${v}"><button type="button" class="btn sm" data-resign="${path}">Sign again</button></div>`;
+  return `<div class="sigbox"><canvas data-sig="${path}"></canvas><button type="button" class="btn sm clr" data-clrsig="${path}">Clear</button><span class="ph">${ph || 'Sign here'}</span></div>`;
+}
+
+function edTicket(t) {
+  const site = siteById(t.siteId);
+  const scopes = (S.refs.scopes || []).filter(x => x.siteId === t.siteId);
+  const afes = (S.refs.afes || []).filter(x => x.siteId === t.siteId);
+  const stale = sigStale(t);
+  let h = datalists(t.clientId || (site || {}).clientId) + `
+  <div class="fhead"><div class="ft">Field ticket ${esc(t.number)} ${tPill(t.status)}</div>
+    <div class="fs">Hours and quantities only — the office applies rates before it goes to the client.</div></div>
+  ${t.status === 'Rejected' ? `<div class="banner bad"><b>Sent back by the office.</b> ${esc(t.notes || '')}</div>` : ''}`;
+  h += sec('Job', `<div class="g2">
+      ${fld('Site <span class="rq">*</span>', siteSelect(t), 'full')}
+      ${fld('Date', `<input class="inp" type="date" data-k="date" value="${esc(t.date)}">`)}
+      ${fld('Supervisor', inp('supervisor', t.supervisor, ' list="teamList"'))}
+      ${scopes.length ? fld('Scope', `<select class="inp" data-k="scopeId"><option value="">Not scope specific</option>${scopes.map(x => `<option value="${x.id}"${t.scopeId === x.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`) : ''}
+      ${afes.length ? fld('AFE', `<select class="inp" data-k="afeId"><option value="">—</option>${afes.map(x => `<option value="${x.id}"${t.afeId === x.id ? ' selected' : ''}>${esc(x.number)}</option>`).join('')}</select>`) : ''}
+      ${fld('Conditions', inp('weather', t.weather, ' placeholder="Overcast, 8 C, ground firm"'), 'full')}
+    </div>`);
+  h += sec('Work performed <span class="rq">*</span>', `<div class="fld"><textarea class="inp" data-k="workDesc" placeholder="What the crew did today, where, and how much">${esc(t.workDesc)}</textarea></div>`);
+  h += sec('Labour', (t.labour || []).map((l, i) => lineWrap('labour', i, `<div class="g4">
+      ${fld('Name', inp('labour.' + i + '.name', l.name, ' list="teamList"'), 'full')}
+      ${fld('Position', inp('labour.' + i + '.cls', l.cls, ' list="clsList"'), 'full')}
+      ${fld('ST h', numI('labour.' + i + '.st', l.st))}${fld('OT h', numI('labour.' + i + '.ot', l.ot))}
+      ${fld('Travel h', numI('labour.' + i + '.travelHrs', l.travelHrs))}
+      <div class="fld"><label>&nbsp;</label><label class="ck-l" style="margin-top:6px"><input type="checkbox" data-k="labour.${i}.subDay"${l.subDay ? ' checked' : ''}> Sub</label></div>
+    </div>${l.tsId ? '<div class="help" style="font-size:11.5px;color:var(--soft)">Linked to timesheet</div>' : ''}`)).join('')
+    + `<div class="btnrow" style="margin-top:10px"><button type="button" class="btn sm" data-add="labour">+ Labour</button><button type="button" class="btn sm" data-act="pull-hours">Pull crew hours</button></div>`);
+  h += sec('Equipment', (t.equip || []).map((e, i) => lineWrap('equip', i, `<div class="g4">
+      ${fld('Unit #', inp('equip.' + i + '.unit', e.unit, ' list="unitList"'))}
+      ${fld('Qty', numI('equip.' + i + '.qty', e.qty))}
+      ${fld('Per', `<select class="inp" data-k="equip.${i}.uom">${opts(EQ_UNITS, e.uom || 'hr')}</select>`)}
+      ${fld('Standby h', numI('equip.' + i + '.standby', e.standby))}
+      ${fld('Description', inp('equip.' + i + '.desc', e.desc, ' list="eqList"'), 'full')}
+    </div>`)).join('') + `<div style="margin-top:10px"><button type="button" class="btn sm" data-add="equip">+ Equipment</button></div>`);
+  h += sec('Material', (t.material || []).map((m, i) => lineWrap('material', i, `<div class="g4">
+      ${fld('Description', inp('material.' + i + '.desc', m.desc), 'full')}
+      ${fld('Qty', `<input class="inp" type="number" step="0.01" inputmode="decimal" data-k="material.${i}.qty" value="${esc(m.qty)}">`)}
+      ${fld('Unit', `<select class="inp" data-k="material.${i}.uom">${opts(MAT_UNITS, m.uom || 'ea')}</select>`)}
+    </div>`)).join('') + `<div style="margin-top:10px"><button type="button" class="btn sm" data-add="material">+ Material</button></div>`);
+  h += sec('Third party', (t.third || []).map((x, i) => lineWrap('third', i, `<div class="g2">
+      ${fld('Vendor', inp('third.' + i + '.vendor', x.vendor))}${fld('Amount $ (if known)', `<input class="inp" type="number" step="0.01" inputmode="decimal" data-k="third.${i}.amount" value="${esc(x.amount)}">`)}
+      ${fld('Description', inp('third.' + i + '.desc', x.desc, ' placeholder="Vac truck, 6 h, ticket #…"'), 'full')}
+    </div><label class="ck-l"><input type="checkbox" data-k="third.${i}.direct"${x.direct ? ' checked' : ''}> Vendor bills the client directly</label>`)).join('')
+    + `<div style="margin-top:10px"><button type="button" class="btn sm" data-add="third">+ Third party</button></div>`);
+  h += sec('Notes for the office', `<div class="fld"><textarea class="inp" data-k="crewNotes" placeholder="Anything the office should know before pricing — standby reasons, extra work requested, etc.">${esc(t.crewNotes)}</textarea></div>`);
+  h += sec('Client sign-off', `${stale ? '<div class="banner warn" style="margin-top:10px">The ticket changed after it was signed. Have the client sign again.</div>' : ''}
+    <div class="g2">${fld('Client representative', inp('fieldSignedBy', t.fieldSignedBy, ' placeholder="Name"'))}${fld('Company / title', inp('fieldSignedTitle', t.fieldSignedTitle, ' placeholder="Consultant, Petrus Resources"'))}</div>
+    <div class="fld"><label>Client signature</label>${sigBlock('fieldSig', stale ? '' : t.fieldSig, 'Client signs here')}</div>
+    <div class="help" style="font-size:12px;color:var(--soft);margin-top:4px">By signing, the client representative confirms the labour, equipment and material listed were supplied on this date. Rates are applied by Retired Environmental.</div>
+    <div class="fld"><label>Supervisor signature</label>${sigBlock('supSig', t.supSig)}</div>`);
+  h += `<div class="actionbar"><button class="btn" data-act="cancel">Close</button><button class="btn" data-act="save">Save</button>
+    <button class="btn pri" data-act="send">${t.fieldAt ? 'Resend to office' : 'Send to office'}</button></div>`;
+  return h;
+}
+
+function edReport(r) {
+  const seg = (path, list, v) => `<div class="seg">${list.map(x => `<button type="button" data-seg="${path}" data-v="${esc(x)}" class="${v === x ? 'on' + ((x === 'Yes' && /incident|nearMiss/.test(path)) ? ' bad' : '') : ''}">${esc(x)}</button>`).join('')}</div>`;
+  const scopes = (S.refs.scopes || []).filter(x => x.siteId === r.siteId);
+  let h = datalists(r.clientId) + `<div class="fhead"><div class="ft">Daily report ${tPill(r.status)}</div><div class="fs">${esc(r.number)}</div></div>`;
+  h += sec('Job', `<div class="g2">
+      ${fld('Site <span class="rq">*</span>', siteSelect(r), 'full')}
+      ${fld('Date', `<input class="inp" type="date" data-k="date" value="${esc(r.date)}">`)}
+      ${fld('Supervisor', inp('supervisor', r.supervisor, ' list="teamList"'))}
+      ${fld('On site', `<input class="inp" type="time" data-k="start" value="${esc(r.start)}">`)}
+      ${fld('Off site', `<input class="inp" type="time" data-k="end" value="${esc(r.end)}">`)}
+      ${scopes.length ? fld('Scope', `<select class="inp" data-k="scopeId"><option value="">—</option>${scopes.map(x => `<option value="${x.id}"${r.scopeId === x.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`, 'full') : ''}
+    </div>`);
+  h += sec('Weather <span class="rq">*</span>', `<div class="fld">${seg('wx.sky', SKY, r.wx.sky)}</div><div class="g3">
+      ${fld('Temp °C', `<input class="inp" type="number" inputmode="decimal" data-k="wx.temp" value="${esc(r.wx.temp)}">`)}
+      ${fld('Wind', inp('wx.wind', r.wx.wind, ' placeholder="Light NW"'))}
+      ${fld('Ground', `<select class="inp" data-k="wx.ground"><option value=""></option>${opts(GROUND, r.wx.ground)}</select>`)}</div>`);
+  h += sec('Crew on site <span class="rq">*</span>', (r.crew || []).map((c, i) => lineWrap('crew', i, `<div class="g3">
+      ${fld('Name', inp('crew.' + i + '.name', c.name, ' list="teamList"'))}${fld('Company', inp('crew.' + i + '.company', c.company))}${fld('Hours', numI('crew.' + i + '.hours', c.hours))}</div>`)).join('')
+    + `<div class="btnrow" style="margin-top:10px"><button type="button" class="btn sm" data-add="crew">+ Person</button><button type="button" class="btn sm" data-act="fill-ticket">Fill from today's ticket</button></div>`);
+  h += sec('Equipment on site', (r.units || []).map((u, i) => lineWrap('units', i, `<div class="g3">
+      ${fld('Unit #', inp('units.' + i + '.unit', u.unit, ' list="unitList"'))}${fld('Description', inp('units.' + i + '.desc', u.desc, ' list="eqList"'))}${fld('Hours', numI('units.' + i + '.hours', u.hours))}</div>`)).join('')
+    + `<div style="margin-top:10px"><button type="button" class="btn sm" data-add="units">+ Unit</button></div>`);
+  h += sec('Work completed <span class="rq">*</span>', `<div class="fld"><textarea class="inp" data-k="work" style="min-height:110px">${esc(r.work)}</textarea></div>`);
+  h += sec('Quantities', (r.qty || []).map((q, i) => lineWrap('qty', i, `<div class="g3">
+      ${fld('Item', inp('qty.' + i + '.item', q.item, ' placeholder="Soil excavated"'))}${fld('Qty', `<input class="inp" type="number" step="0.01" inputmode="decimal" data-k="qty.${i}.qty" value="${esc(q.qty)}">`)}${fld('Unit', inp('qty.' + i + '.uom', q.uom, ' placeholder="m3, loads, m"'))}</div>`)).join('')
+    + `<div style="margin-top:10px"><button type="button" class="btn sm" data-add="qty">+ Quantity</button></div>`);
+  h += sec('Delays &amp; downtime', (r.delays || []).map((d, i) => lineWrap('delays', i, `<div class="g3">
+      ${fld('Cause', inp('delays.' + i + '.cause', d.cause, ' placeholder="Weather, waiting on vac truck…"'))}${fld('Hours', numI('delays.' + i + '.hrs', d.hrs))}${fld('Note', inp('delays.' + i + '.note', d.note))}</div>`)).join('')
+    + `<div style="margin-top:10px"><button type="button" class="btn sm" data-add="delays">+ Delay</button></div>`);
+  h += sec('Safety', `<div class="g3">
+      ${fld('Tailgate held <span class="rq">*</span>', seg('safety.tailgate', ['Yes', 'No'], r.safety.tailgate))}
+      ${fld('Incident', seg('safety.incident', ['No', 'Yes'], r.safety.incident))}
+      ${fld('Near miss', seg('safety.nearMiss', ['No', 'Yes'], r.safety.nearMiss))}</div>
+    ${r.safety.incident === 'Yes' || r.safety.nearMiss === 'Yes' ? '<div class="banner warn" style="margin-top:10px">Complete the incident / near-miss report in SafeTech as well.</div>' : ''}
+    <div class="fld"><label>Safety notes</label><textarea class="inp" data-k="safety.notes">${esc(r.safety.notes)}</textarea></div>`);
+  h += sec('Visitors', (r.visitors || []).map((v, i) => lineWrap('visitors', i, `<div class="g3">
+      ${fld('Name', inp('visitors.' + i + '.name', v.name))}${fld('Company', inp('visitors.' + i + '.company', v.company))}${fld('Purpose', inp('visitors.' + i + '.purpose', v.purpose))}</div>`)).join('')
+    + `<div style="margin-top:10px"><button type="button" class="btn sm" data-add="visitors">+ Visitor</button></div>`);
+  h += sec('Issues &amp; instructions', `<div class="fld"><label>Issues / concerns</label><textarea class="inp" data-k="issues">${esc(r.issues)}</textarea></div>
+    <div class="fld"><label>Client instructions or changes received</label><textarea class="inp" data-k="instructions">${esc(r.instructions)}</textarea></div>`);
+  h += sec('Plan for tomorrow', `<div class="fld"><textarea class="inp" data-k="tomorrow">${esc(r.tomorrow)}</textarea></div>`);
+  h += sec('Photos', `<div class="photos" style="margin-top:10px">${(r.photos || []).map((p, i) => `<div class="ph"><img src="${p.src}"><button type="button" data-rmph="${i}">×</button></div>`).join('')}
+      ${(r.photos || []).length < 8 ? '<label class="add">📷<span>Add photo</span><input type="file" accept="image/*" multiple data-photo="1" style="display:none"></label>' : ''}</div>
+    ${(r.photos || []).map((p, i) => fld('Caption ' + (i + 1), inp('photos.' + i + '.cap', p.cap))).join('')}`);
+  h += sec('Sign-off', `<div class="fld"><label>Supervisor signature <span class="rq">*</span></label>${sigBlock('sig', r.sig)}</div>`);
+  h += `<div class="actionbar"><button class="btn" data-act="cancel">Close</button><button class="btn" data-act="save">Save</button>
+    <button class="btn pri" data-act="complete-report">${r.status === 'Complete' ? 'Update &amp; refile' : 'Complete'}</button></div>`;
+  return h;
+}
+
+/* ---------- editor wiring ---------- */
+function afterEditRender() { $$('canvas[data-sig]').forEach(initSig); }
+function initSig(cv) {
+  const box = cv.parentElement; const ratio = Math.max(1, window.devicePixelRatio || 1);
+  cv.width = box.clientWidth * ratio; cv.height = box.clientHeight * ratio;
+  const ctx = cv.getContext('2d'); ctx.scale(ratio, ratio); ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#0b1f4a';
+  let drawing = false, any = false, last = null;
+  const pos = e => { const b = cv.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top }; };
+  const start = e => { e.preventDefault(); drawing = true; last = pos(e); const ph = $('.ph', box); if (ph) ph.style.display = 'none'; };
+  const move = e => { if (!drawing) return; e.preventDefault(); const p = pos(e); ctx.beginPath(); ctx.moveTo(last.x, last.y); ctx.lineTo(p.x, p.y); ctx.stroke(); last = p; any = true; };
+  const end = () => { if (!drawing) return; drawing = false; if (any) onSigned(cv.dataset.sig, sigData(cv)); };
+  cv.addEventListener('pointerdown', e => { try { cv.setPointerCapture(e.pointerId); } catch (x) {} start(e); });
+  cv.addEventListener('pointermove', move); cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+}
+function sigData(cv) {
+  const w = 360, h = Math.max(1, Math.round(w * cv.height / cv.width));
+  const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(cv, 0, 0, w, h);
+  return c.toDataURL('image/png');
+}
+function onSigned(path, data) {
+  const r = ED.r; setP(r, path, data);
+  if (path === 'fieldSig') { r.fieldSignedAt = Date.now(); r.sigKey = contentKey(r); }
+  queueAutosave();
+}
+let autoT = null;
+function queueAutosave() { clearTimeout(autoT); autoT = setTimeout(autosave, 1200); }
+function autosave() {
+  if (!ED) return;
+  const r = ED.r;
+  if (ED.kind === 'tickets') {
+    const cur = S.tickets[r.id];
+    if (cur && !FIELD_STATUS.includes(cur.status)) return;   // the office has taken it — don't write over them
+    if (!r.siteId && !local()) return;                        // a ticket in SiteView must belong to a site
+  }
+  saveRec(ED.kind, clone(r), true);
+}
+function edInput(e) {
+  const el = e.target; const r = ED.r;
+  if (el.dataset.siteOf) {
+    const s = siteById(el.value);
+    if (s) setRecSite(r, s);
+    queueAutosave(); return reEdit();
+  }
+  const k = el.dataset.k; if (!k) return;
+  const v = el.type === 'checkbox' ? el.checked : el.value;
+  setP(r, k, v);
+  // a name from the team list links the line to that person's timesheet
+  let m = k.match(/^labour\.(\d+)\.name$/);
+  if (m) { const u = userByName(v); r.labour[+m[1]].uid = u ? u.id : ''; }
+  m = k.match(/^(equip|units)\.(\d+)\.unit$/);
+  if (m && e.type === 'change') {
+    const d = fleet()[String(v).trim()];
+    const line = r[m[1]][+m[2]];
+    if (d && !line.desc) { line.desc = d; const di = $(`[data-k="${m[1]}.${m[2]}.desc"]`); if (di) di.value = d; }
+  }
+  if (ED.kind === 'tickets' && r.fieldSig && e.type === 'change') { const was = !$('.sec .banner.warn'); if (sigStale(r) && was) reEdit(); }
+  queueAutosave();
+}
+async function edClick(e) {
+  const t = e.target.closest('[data-add],[data-rm],[data-act],[data-seg],[data-clrsig],[data-resign],[data-rmph]'); if (!t) return false;
+  const d = t.dataset; const r = ED.r;
+  if (d.add) { (r[d.add] = r[d.add] || []).push(blankLine[d.add]()); queueAutosave(); reEdit();
+    return true; }
+  if (d.rm) { const [k, i] = d.rm.split('.'); r[k].splice(+i, 1); queueAutosave(); reEdit(); return true; }
+  if (d.seg) { setP(r, d.seg, getP(r, d.seg) === d.v ? '' : d.v); queueAutosave(); reEdit(); return true; }
+  if (d.clrsig) { const cv = $(`canvas[data-sig="${d.clrsig}"]`); if (cv) { cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); const ph = $('.ph', cv.parentElement); if (ph) ph.style.display = ''; } setP(r, d.clrsig, ''); queueAutosave(); return true; }
+  if (d.resign) { setP(r, d.resign, ''); if (d.resign === 'fieldSig') { r.fieldSignedAt = null; r.sigKey = ''; } queueAutosave(); reEdit(); return true; }
+  if (t.matches('[data-rmph]')) { r.photos.splice(+d.rmph, 1); queueAutosave(); reEdit(); return true; }
+  switch (d.act) {
+    case 'cancel': clearTimeout(autoT); autosave(); { const id = r.id, k = ED.kind; ED = null; go(S[k][id] ? (k === 'tickets' ? 'tview' : 'rview') : 'home', id); } return true;
+    case 'save':
+      if (ED.kind === 'tickets') tidyTicket(r);
+      if (ED.kind === 'tickets' && !r.siteId && !local()) { toast('Pick the site first', true); return true; }
+      clearTimeout(autoT); saveRec(ED.kind, clone(r), true); toast('Saved'); return true;
+    case 'send': clearTimeout(autoT); await sendTicket(); return true;
+    case 'complete-report': clearTimeout(autoT); completeReport(); return true;
+    case 'pull-hours': pullHours(); return true;
+    case 'fill-ticket': fillFromTicket(); return true;
+  }
+  return false;
+}
+async function edPhoto(e) {
+  const files = Array.from(e.target.files || []); const r = ED.r;
+  for (const f of files) {
+    if ((r.photos || []).length >= 8) { toast('Eight photos per report', true); break; }
+    try {
+      const src = await shrink(f, 1100, 0.62);
+      r.photos = r.photos || []; r.photos.push({ src, cap: '' });
+      if (new Blob([JSON.stringify(r)]).size > 950000) { r.photos.pop(); toast('Report is full — remove a photo first', true); break; }
+    } catch (x) { toast('Could not read that photo', true); }
+  }
+  queueAutosave(); reEdit();
+}
+function shrink(file, max, q) {
+  return new Promise((res, rej) => {
+    const fr = new FileReader();
+    fr.onload = () => {
+      const im = new Image();
+      im.onload = () => {
+        const s = Math.min(1, max / Math.max(im.width, im.height)); const w = Math.round(im.width * s), h = Math.round(im.height * s);
+        const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(im, 0, 0, w, h);
+        res(c.toDataURL('image/jpeg', q));
+      };
+      im.onerror = rej; im.src = fr.result;
+    };
+    fr.onerror = rej; fr.readAsDataURL(file);
+  });
+}
+
+/* ===================================================================== PRINTED SHEETS */
+const sheetTop = (title, sub) => `<div class="sh-top"><img src="${LOGO_BIG}"><div class="ttl"><b>${esc(title)}</b><span>${esc(sub)}</span></div></div>`;
+const sheetFoot = () => `<div class="foot"><span>Retired Environmental · Thorsby, AB · ProTech</span><span>Printed ${esc(new Date().toLocaleString('en-CA'))}</span></div>`;
+const kv = pairs => `<table>${pairs.reduce((rows, p, i) => { if (i % 2 === 0) rows.push([]); rows[rows.length - 1].push(p); return rows; }, [])
+  .map(r => '<tr>' + r.map(p => `<td class="k">${esc(p[0])}</td><td>${esc(p[1] == null ? '' : p[1])}</td>`).join('') + (r.length < 2 ? '<td class="k"></td><td></td>' : '') + '</tr>').join('')}</table>`;
+const secT = t => `<div class="sec-t">${esc(t)}</div>`;
+const txt = s => esc(s || '').replace(/\n/g, '<br>');
+function ticketSheet(t) {
+  const site = siteById(t.siteId) || {};
+  const scope = (S.refs.scopes || []).find(x => x.id === t.scopeId); const afe = (S.refs.afes || []).find(x => x.id === t.afeId);
+  let h = `<div class="sheet">${sheetTop('FIELD TICKET', t.number + (t.rev ? ' rev ' + t.rev : '') + ' · ' + fmtD(t.date))}` +
+    kv([['Client', t.client || site.client || ''], ['Date', fmtD(t.date)], ['Site', t.siteName || site.name || ''], ['Location', t.siteLoc || site.loc || ''],
+      ['Supervisor', t.supervisor], ['Conditions', t.weather], ['Scope', scope ? scope.name : ''], ['AFE', afe ? afe.number : '']]);
+  h += secT('Work performed') + `<table><tr><td style="min-height:40px">${txt(t.workDesc)}</td></tr></table>`;
+  if ((t.labour || []).length) h += secT('Labour') + `<table><tr><th>Name</th><th>Position</th><th class="num">ST h</th><th class="num">OT h</th><th class="num">Travel h</th><th>Sub</th></tr>
+    ${t.labour.map(l => `<tr><td>${esc(l.name)}</td><td>${esc(l.cls)}</td><td class="num">${hh(l.st)}</td><td class="num">${hh(l.ot)}</td><td class="num">${num(l.travelHrs) ? hh(l.travelHrs) : ''}</td><td>${l.subDay ? 'Yes' : ''}</td></tr>`).join('')}
+    <tr><td colspan="2"><b>Total</b></td><td class="num"><b>${hh(t.labour.reduce((s, l) => s + num(l.st), 0))}</b></td><td class="num"><b>${hh(t.labour.reduce((s, l) => s + num(l.ot), 0))}</b></td><td class="num">${hh(t.labour.reduce((s, l) => s + num(l.travelHrs), 0))}</td><td>${t.labour.filter(l => l.subDay).length || ''}</td></tr></table>`;
+  if ((t.equip || []).length) h += secT('Equipment') + `<table><tr><th>Unit</th><th>Description</th><th class="num">Qty</th><th>Per</th><th class="num">Standby h</th></tr>
+    ${t.equip.map(e => `<tr><td>${esc(e.unit)}</td><td>${esc(e.desc)}</td><td class="num">${esc(e.qty)}</td><td>${esc(e.uom)}</td><td class="num">${esc(e.standby)}</td></tr>`).join('')}</table>`;
+  if ((t.material || []).length) h += secT('Material') + `<table><tr><th>Description</th><th class="num">Qty</th><th>Unit</th></tr>
+    ${t.material.map(m => `<tr><td>${esc(m.desc)}</td><td class="num">${esc(m.qty)}</td><td>${esc(m.uom)}</td></tr>`).join('')}</table>`;
+  if ((t.third || []).length) h += secT('Third party') + `<table><tr><th>Vendor</th><th>Description</th><th>Billing</th><th class="num">Amount</th></tr>
+    ${t.third.map(x => `<tr><td>${esc(x.vendor)}</td><td>${esc(x.desc)}</td><td>${x.direct ? 'Direct to client' : 'Rebilled'}</td><td class="num">${num(x.amount) ? '$' + num(x.amount).toFixed(2) : ''}</td></tr>`).join('')}</table>`;
+  if (t.crewNotes) h += secT('Notes') + `<table><tr><td>${txt(t.crewNotes)}</td></tr></table>`;
+  const stale = sigStale(t);
+  h += `<div class="sigs"><div><div class="sl">${t.fieldSig && !stale ? `<img src="${t.fieldSig}">` : ''}</div>
+      <div class="sn">Client representative: <b>${esc(t.fieldSignedBy || '')}</b>${t.fieldSignedTitle ? ' — ' + esc(t.fieldSignedTitle) : ''}${t.fieldSignedAt && !stale ? ' · ' + esc(fmtTS(t.fieldSignedAt)) : ''}</div></div>
+    <div><div class="sl">${t.supSig ? `<img src="${t.supSig}">` : ''}</div><div class="sn">Supervisor: <b>${esc(t.supervisor || '')}</b></div></div></div>
+    <div class="note-s">Field copy — hours and quantities as performed. Rates are applied by Retired Environmental and shown on the invoice. ${t.fieldAt ? 'Sent from the field ' + esc(fmtTS(t.fieldAt)) + ' by ' + esc(t.fieldBy) + '.' : 'Draft — not yet sent.'}</div>`;
+  return h + sheetFoot() + '</div>';
+}
+function reportSheet(r) {
+  const site = siteById(r.siteId) || {};
+  const scope = (S.refs.scopes || []).find(x => x.id === r.scopeId);
+  const crewH = (r.crew || []).reduce((s, c) => s + num(c.hours), 0);
+  let h = `<div class="sheet">${sheetTop('DAILY FIELD REPORT', r.number + (r.rev ? ' rev ' + r.rev : '') + ' · ' + fmtD(r.date))}` +
+    kv([['Client', r.client || site.client || ''], ['Date', fmtD(r.date)], ['Site', r.siteName], ['Location', r.siteLoc || site.loc || ''],
+      ['Supervisor', r.supervisor], ['On / off site', [r.start, r.end].filter(Boolean).join(' – ')],
+      ['Weather', [r.wx.sky, r.wx.temp !== '' && r.wx.temp != null ? r.wx.temp + ' °C' : '', r.wx.wind].filter(Boolean).join(', ')], ['Ground', r.wx.ground]]
+      .concat(scope ? [['Scope', scope.name]] : []));
+  h += secT('Crew on site') + `<table><tr><th>Name</th><th>Company</th><th class="num">Hours</th></tr>${(r.crew || []).map(c => `<tr><td>${esc(c.name)}</td><td>${esc(c.company)}</td><td class="num">${hh(c.hours)}</td></tr>`).join('')}
+    <tr><td colspan="2"><b>${(r.crew || []).length} on site</b></td><td class="num"><b>${hh(crewH)}</b></td></tr></table>`;
+  if ((r.units || []).length) h += secT('Equipment on site') + `<table><tr><th>Unit</th><th>Description</th><th class="num">Hours</th></tr>${r.units.map(u => `<tr><td>${esc(u.unit)}</td><td>${esc(u.desc)}</td><td class="num">${esc(u.hours)}</td></tr>`).join('')}</table>`;
+  h += secT('Work completed') + `<table><tr><td>${txt(r.work)}</td></tr></table>`;
+  if ((r.qty || []).length) h += secT('Quantities') + `<table><tr><th>Item</th><th class="num">Qty</th><th>Unit</th></tr>${r.qty.map(q => `<tr><td>${esc(q.item)}</td><td class="num">${esc(q.qty)}</td><td>${esc(q.uom)}</td></tr>`).join('')}</table>`;
+  if ((r.delays || []).length) h += secT('Delays & downtime') + `<table><tr><th>Cause</th><th class="num">Hours</th><th>Note</th></tr>${r.delays.map(d => `<tr><td>${esc(d.cause)}</td><td class="num">${esc(d.hrs)}</td><td>${esc(d.note)}</td></tr>`).join('')}</table>`;
+  h += secT('Safety') + kv([['Tailgate meeting', r.safety.tailgate], ['Incident', r.safety.incident || 'No'], ['Near miss', r.safety.nearMiss || 'No'], ['Notes', r.safety.notes]]);
+  if ((r.visitors || []).length) h += secT('Visitors') + `<table><tr><th>Name</th><th>Company</th><th>Purpose</th></tr>${r.visitors.map(v => `<tr><td>${esc(v.name)}</td><td>${esc(v.company)}</td><td>${esc(v.purpose)}</td></tr>`).join('')}</table>`;
+  if (r.issues || r.instructions) h += secT('Issues & instructions') + kv([['Issues', r.issues], ['Client instructions', r.instructions]]);
+  if (r.tomorrow) h += secT('Plan for tomorrow') + `<table><tr><td>${txt(r.tomorrow)}</td></tr></table>`;
+  if ((r.photos || []).length) h += secT('Photos') + `<div class="ph-grid">${r.photos.map((p, i) => `<div><img src="${p.src}"><br>${i + 1}. ${esc(p.cap || '')}</div>`).join('')}</div>`;
+  h += `<div class="sigs"><div><div class="sl">${r.sig ? `<img src="${r.sig}">` : ''}</div><div class="sn">Supervisor: <b>${esc(r.supervisor)}</b>${r.completedAt ? ' · ' + esc(fmtTS(r.completedAt)) : ''}</div></div><div></div></div>`;
+  return h + sheetFoot() + '</div>';
+}
+
+/* ===================================================================== PDF / PRINT */
+async function buildPdf(html, label) {
+  if (!window.jspdf || !window.html2canvas) throw new Error('PDF tools not loaded (no connection the first time the app opened)');
+  const host = $('#sheetHost'); host.innerHTML = html;
+  await Promise.all($$('img', host).map(im => im.complete ? 1 : new Promise(res => { im.onload = im.onerror = res; })));
+  const canvas = await html2canvas(host.firstElementChild, { scale: 2, backgroundColor: '#fff', useCORS: true, logging: false });
+  host.innerHTML = '';
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF({ unit: 'pt', format: 'letter' });
+  const pw = 612, ph = 792, m = 18, cw = pw - m * 2, chpt = ph - m * 2;
+  const pxPerPt = canvas.width / cw; const slice = Math.floor(chpt * pxPerPt);
+  const ctx = canvas.getContext('2d');
+  const blankRow = y => { const d = ctx.getImageData(0, y, canvas.width, 1).data; for (let i = 0; i < d.length; i += 16) if (d[i] < 235) return false; return true; };
+  let y = 0, page = 0;
+  while (y < canvas.height) {
+    let h = Math.min(slice, canvas.height - y);
+    if (y + h < canvas.height) { for (let k = 0; k < 180; k += 2) if (blankRow(y + h - k)) { h -= k; break; } }
+    const pc = document.createElement('canvas'); pc.width = canvas.width; pc.height = h;
+    pc.getContext('2d').drawImage(canvas, 0, y, canvas.width, h, 0, 0, canvas.width, h);
+    if (page) pdf.addPage();
+    pdf.addImage(pc.toDataURL('image/jpeg', 0.86), 'JPEG', m, m, cw, h / pxPerPt);
+    pdf.setFontSize(7); pdf.setTextColor(120); pdf.text(label + ' · page ' + (page + 1), pw - m, ph - 6, { align: 'right' });
+    y += h; page++;
+  }
+  return pdf.output('blob');
+}
+const sheetFor = (kind, r) => kind === 'tickets' ? ticketSheet(r) : reportSheet(r);
+async function downloadPdf(kind, r) {
+  toast('Building PDF…');
+  try {
+    const b = await buildPdf(sheetFor(kind, r), r.number);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(b);
+    a.download = r.number + (kind === 'tickets' ? ' Field ticket' : ' Daily report') + '.pdf';
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  } catch (e) { toast(e.message || 'PDF failed', true); }
+}
+function printRec(kind, r) { $('#printArea').innerHTML = sheetFor(kind, r); setTimeout(() => window.print(), 150); }
+
+/* ===================================================================== EVENTS */
+function wire() {
+  $('#bnav').addEventListener('click', e => { const b = e.target.closest('[data-nav]'); if (b) go(b.dataset.nav); });
+  $('#sitebar').onclick = () => pickSite();
+  const main = $('#main');
+  main.addEventListener('input', e => {
+    if (S.view === 'edit') { if (e.target.dataset.siteOf) return; return edInput(e); }
+    if (e.target.id === 'recSearch') { S.filter.q = e.target.value; render(); const el = $('#recSearch'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+  });
+  main.addEventListener('change', e => {
+    if (S.view === 'edit') { if (e.target.dataset.photo) return edPhoto(e); return edInput(e); }
+    const id = e.target.id;
+    if (id === 'fScope') { S.filter.scope = e.target.value; render(); }
+    if (id === 'fType') { S.filter.type = e.target.value; render(); }
+    if (id === 'fStatus') { S.filter.status = e.target.value; render(); }
+    if (/^set/.test(id)) { saveSettings(); toast('Saved'); }
+  });
+  main.addEventListener('click', async e => {
+    if (S.view === 'edit' && await edClick(e)) return;
+    const t = e.target.closest('[data-nav],[data-tick],[data-rep],[data-act],[data-hrs],[data-htab],[data-wk],[data-appr],[data-rej],[data-person]'); if (!t) return;
+    const d = t.dataset;
+    if (d.appr) { const h = S.hours[d.appr]; h.status = 'Approved'; h.approvedBy = me().name; h.approvedAt = Date.now(); saveRec('hours', h); return toast('Approved'); }
+    if (d.rej) return rejectHours(d.rej);
+    if (d.nav) return go(d.nav);
+    if (d.tick) return go('tview', d.tick);
+    if (d.rep) return go('rview', d.rep);
+    if (d.hrs) return hoursDialog(d.hrs);
+    if (d.person) return personDialog(d.person);
+    if (d.htab) { S.hv.tab = d.htab; return render(); }
+    if (d.wk) { S.hv.week = addDays(S.hv.week, +d.wk); return render(); }
+    const r = d.id && d.kind && S[d.kind][d.id];
+    switch (d.act) {
+      case 'pick-site': e.preventDefault(); return pickSite();
+      case 'new-ticket': return startTicket();
+      case 'new-report': return startReport();
+      case 'new-hours': return hoursDialog(null, d.date ? { date: d.date } : null);
+      case 'edit-ticket': return startTicket(d.id);
+      case 'edit-report': return startReport(d.id);
+      case 'clock-in': return clockIn();
+      case 'clock-out': return clockOut();
+      case 'submit-week': {
+        const wkEnd = addDays(S.hv.week, 6);
+        const rows = list('hours').filter(x => x.uid === me().uid && x.date >= S.hv.week && x.date <= wkEnd && ['Draft', 'Rejected'].includes(x.status));
+        const bad = rows.find(x => !num(x.hours) && !num(x.st)); if (bad) return hoursDialog(bad.id, null, 'Add the hours for ' + fmtDay(bad.date));
+        rows.forEach(x => { x.status = 'Submitted'; x.submittedAt = Date.now(); x.rejectNote = ''; saveRec('hours', x, true); });
+        rerender(); return toast(rows.length + ' line' + (rows.length > 1 ? 's' : '') + ' submitted');
+      }
+      case 'approve-all': {
+        const rows = list('hours').filter(x => x.status === 'Submitted' && visible(x));
+        if (!confirm('Approve ' + rows.length + ' timesheet line(s)?')) return;
+        rows.forEach(x => { x.status = 'Approved'; x.approvedBy = me().name; x.approvedAt = Date.now(); saveRec('hours', x, true); });
+        rerender(); return toast('Approved');
+      }
+      case 'csv': return exportCsv();
+      case 'print-hours': return printHours();
+      case 'refresh': await loadAll(); toast('Sites, team and rate book refreshed'); return render();
+      case 'signout': if (confirm('Sign out of ProTech?')) { await Cloud.signOut(); location.reload(); } return;
+      case 'pdf': return downloadPdf(d.kind, r);
+      case 'print': return printRec(d.kind, r);
+      case 'file': return fileToSiteView(d.kind, r);
+      case 'delete':
+        if (!confirm('Delete ' + r.number + '?' + ((r.filed || []).length ? ' Copies already filed to SiteView stay there.' : ''))) return;
+        deleteRec(d.kind, r); return go('records');
+    }
+  });
+  window.addEventListener('online', () => { Cloud.dot('syncing'); retryPending(); setTimeout(() => Cloud.dot(local() ? 'local' : 'ok'), 2500); });
+  window.addEventListener('offline', () => Cloud.dot('offline'));
+  window.addEventListener('resize', () => { if (S.view === 'tview' || S.view === 'rview') fitSheet(); });
+  setInterval(() => { const el = $('#clkElapsed'); if (el) el.textContent = elapsed(+el.dataset.since); }, 20000);
+}
+
+/* ===================================================================== BOOT */
+async function loadAll() {
+  const [sites, users, refs] = await Promise.all([Cloud.loadSites(), Cloud.loadUsers(), Cloud.loadRefs()]);
+  if (sites) {
+    S.sites = sites; lsSet(LS.sites, sites);
+    if (S.site && S.site.id) { const s = sites.find(x => x.id === S.site.id); if (s) { S.site = s; lsSet(LS.site, s); } }
+  }
+  if (users) { S.users = users; lsSet(LS.users, users); }
+  if (refs) { S.refs = refs; lsSet(LS.refs, refs); }
+  renderSitebar();
+}
+function showApp() { $('#gate').classList.add('hidden'); $('#app').classList.remove('hidden'); go(S.view || 'home'); }
+async function onUser(user) {
+  Cloud.uid = user.uid; Cloud.email = user.email;
+  const prof = await Cloud.loadProfile(user.uid);
+  if (!prof || prof.active === false) {
+    $('#gErr').textContent = 'Your account is not active for this workspace yet. Ask your administrator to add you in SiteView.';
+    $('#gErr').classList.remove('hidden'); $('#gate').classList.remove('hidden'); $('#app').classList.add('hidden'); return;
+  }
+  lsSet('protech.v1.profile.' + user.uid, prof);
+  Cloud.profile = prof; Cloud.tid = prof.tid || user.uid; Cloud.role = prof.role || ''; Cloud.name = prof.name || user.email;
+  if (!S.users.length) S.users = [{ id: user.uid, name: Cloud.name, role: Cloud.role }];
+  $('#who').innerHTML = `<b>${esc(Cloud.name)}</b><br>${esc(Cloud.role)}`;
+  showApp();
+  Cloud.attach();
+  loadAll().then(() => { if (!S.site && S.sites.length) pickSite(); render(); });
+  setTimeout(retryPending, 4000);
+}
+async function boot() {
+  $('#gLogo').src = LOGO_BIG; $('#tLogo').src = LOGO_SMALL;
+  wire();
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  const ok = await Cloud.init();
+  if (ok) {
+    $('#gGo').onclick = async () => {
+      $('#gErr').classList.add('hidden'); $('#gGo').disabled = true; $('#gGo').textContent = 'Signing in…';
+      const r = await Cloud.signIn($('#gEmail').value, $('#gPw').value);
+      $('#gGo').disabled = false; $('#gGo').textContent = 'Sign in';
+      if (r.error) { $('#gErr').textContent = r.error; $('#gErr').classList.remove('hidden'); }
+    };
+    $('#gPw').addEventListener('keydown', e => { if (e.key === 'Enter') $('#gGo').click(); });
+    Cloud.auth.onAuthStateChanged(u => { if (u) onUser(u); else { $('#gate').classList.remove('hidden'); $('#app').classList.add('hidden'); } });
+  } else {
+    // Firebase could not load (first open with no signal): work on this device only
+    Cloud.dot('local');
+    $('#who').innerHTML = '<b>Local mode</b><br>this device only';
+    if (!S.users.length) S.users = [{ id: 'local', name: 'Field worker', role: '' }];
+    showApp();
+  }
+  if (!navigator.onLine) Cloud.dot('offline');
+}
+boot();
+
+</script>
+</body>
+</html>

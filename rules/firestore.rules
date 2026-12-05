@@ -170,7 +170,7 @@ service cloud.firestore {
       match /docs/{id} {
         allow read:   if inTenant(t);
         allow create: if canAdmin(t) || (canField(t) && request.resource.data.source == 'logtech')
-                      || (inTenant(t) && licenceOk(t) && request.resource.data.source == 'safetech');
+                      || (inTenant(t) && licenceOk(t) && request.resource.data.source in ['safetech', 'protech']);
         allow update, delete: if canAdmin(t);
       }
       match /folders/{id} { allow read: if inTenant(t); allow write: if canAdmin(t); }
@@ -183,10 +183,21 @@ service cloud.firestore {
       match /lems/{id} {
         allow read:   if inTenant(t);
         // a field lead's ticket is hours and quantities only, and stops at "Field complete"
+        // ProTech: any active crew member may raise one from the field, under their own uid
         allow create: if canEdit(t)
-                      || (canField(t) && request.resource.data.status in ['Draft', 'Field complete']);
-        allow delete: if canEdit(t);
+                      || (canField(t) && request.resource.data.status in ['Draft', 'Field complete'])
+                      || (inTenant(t) && licenceOk(t) && request.resource.data.source == 'protech'
+                          && request.resource.data.byUid == request.auth.uid
+                          && request.resource.data.status in ['Draft', 'Field complete']);
+        allow delete: if canEdit(t)
+                      || (inTenant(t) && resource.data.source == 'protech'
+                          && resource.data.byUid == request.auth.uid && resource.data.status == 'Draft');
         allow update: if canEdit(t)
+                      // ProTech crews keep working a ticket until the office takes it over
+                      || (inTenant(t) && licenceOk(t) && resource.data.source == 'protech'
+                          && resource.data.status in ['Draft', 'Field complete', 'Rejected']
+                          && request.resource.data.status in ['Draft', 'Field complete']
+                          && unchanged('byUid') && unchanged('source'))
                       || (canField(t) && isFieldLead()
                           && resource.data.status in ['Draft', 'Field complete', 'Rejected']
                           && request.resource.data.status in ['Draft', 'Field complete'])
@@ -199,6 +210,35 @@ service cloud.firestore {
       }
       match /invoices/{id} { allow read: if inTenant(t); allow write: if canEdit(t); }
       match /rates/{id}    { allow read: if inTenant(t); allow write: if canAdmin(t); }
+
+      // ---------- hours (ProTech timesheets) ----------
+      // Everyone logs their own hours; field leads and up can also enter a
+      // crew member's and see the whole crew's. Approval is project staff only,
+      // and an approved line can only be changed by them.
+      match /timesheets/{id} {
+        allow read:   if inTenant(t) && (fieldRole() || resource.data.uid == request.auth.uid);
+        allow create: if inTenant(t) && licenceOk(t)
+                      && request.resource.data.byUid == request.auth.uid
+                      && (request.resource.data.uid == request.auth.uid || fieldRole())
+                      && request.resource.data.status in ['Open', 'Draft', 'Submitted'];
+        allow update: if canEdit(t)
+                      || (inTenant(t) && licenceOk(t)
+                          && resource.data.status in ['Open', 'Draft', 'Submitted', 'Rejected']
+                          && request.resource.data.status in ['Open', 'Draft', 'Submitted']
+                          && unchanged('uid')
+                          && (resource.data.uid == request.auth.uid || resource.data.byUid == request.auth.uid || fieldRole()));
+        allow delete: if canEdit(t)
+                      || (inTenant(t) && resource.data.status in ['Open', 'Draft']
+                          && (resource.data.uid == request.auth.uid || resource.data.byUid == request.auth.uid));
+      }
+
+      // ---------- daily field reports (ProTech) ----------
+      match /dailyReports/{id} {
+        allow read:   if inTenant(t);
+        allow create: if inTenant(t) && licenceOk(t) && request.resource.data.byUid == request.auth.uid;
+        allow update: if inTenant(t) && licenceOk(t) && unchanged('byUid');
+        allow delete: if canEdit(t) || (inTenant(t) && resource.data.byUid == request.auth.uid && resource.data.status == 'Draft');
+      }
 
       // ---------- tasks ----------
       // Whoever a task is assigned to may move it along, including a viewer.

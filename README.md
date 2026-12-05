@@ -17,3 +17,18 @@ incident and spill reports, site ERP, orientations. Records live at
 `Safety/<form>` folder in SiteView, corrective actions become SiteView tasks, and the
 site activity log is updated. Works offline after the first sign-in (service worker +
 Firestore persistence). Needs the rules in `rules/` published.
+
+## ProTech — field tickets, hours and daily reports (`/protech/`)
+
+Crew app on the same accounts and backend. Daily field tickets (labour, equipment,
+material, third party — hours and quantities only, client rep signs on site) are written
+straight into SiteView's own field-ticket list at `/tenants/{tid}/lems` with status
+"Field complete", so the office prices, approves and invoices them in SiteView as usual;
+SiteView can accept the on-site client signature in one tap. Hours (clock in/out or
+manual, daily/weekly OT split, supervisor approval, CSV export) live at
+`/tenants/{tid}/timesheets`; sending a ticket adds each crew member's hours to their
+timesheet. Daily reports (weather, crew, equipment, work, quantities, delays, safety,
+visitors, photos) live at `/tenants/{tid}/dailyReports`. Sent tickets and completed
+reports are filed as PDFs to the site's `Field Tickets` / `Daily Reports` folders and
+noted in the site activity log. Works offline after the first sign-in. Needs the rules in
+`rules/` published.

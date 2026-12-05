@@ -3473,6 +3473,22 @@ function lemDialog(id, presetSite) {
   drawLem();
 }
 
+/* What ProTech sends from the field that the ticket grid has no column for:
+   the client's on-site signature, subsistence and travel claimed, crew notes. */
+function protechBlock(t) {
+  if (t.source !== 'protech') return '';
+  const subs = (t.labour || []).filter(l => l.subDay).map(l => l.name);
+  const trav = (t.labour || []).filter(l => num(l.travelHrs)).map(l => l.name + ' ' + num(l.travelHrs) + ' h');
+  const bits = [];
+  if (subs.length) bits.push('Subsistence claimed: ' + subs.map(esc).join(', '));
+  if (trav.length) bits.push('Travel: ' + trav.map(esc).join(', '));
+  if (t.crewNotes) bits.push('Crew notes: ' + esc(t.crewNotes));
+  return `<hr class="rule"><div class="note"><b>From ProTech</b>${t.fieldBy ? ' — sent by ' + esc(t.fieldBy) + (t.fieldAt ? ' on ' + fmtTs(t.fieldAt) : '') : ''}</div>
+    ${bits.map(b => '<div class="note">' + b + '</div>').join('')}
+    ${t.fieldSig ? `<div class="note">Signed on site by <b>${esc(t.fieldSignedBy || 'client representative')}</b>${t.fieldSignedTitle ? ', ' + esc(t.fieldSignedTitle) : ''}${t.fieldSignedAt ? ' on ' + fmtTs(t.fieldSignedAt) : ''}</div>
+      <img data-imgref="${esc(t.fieldSig)}" class="lem-sig" alt="field signature">` : '<div class="note">Not signed on site — collect the client signature.</div>'}`;
+}
+
 function lemLocked() {
   if (isFieldLead()) return ['Draft', 'Field complete', 'Rejected'].indexOf(lemDraft.status) === -1;
   return ['Approved', 'Invoiced'].indexOf(lemDraft.status) > -1 || !canEdit();
@@ -3594,6 +3610,7 @@ function drawLem() {
     ${t.sig ? `<hr class="rule"><div class="note">Signed by <b>${esc(t.signedBy)}</b> on ${fmtTs(t.signedAt)}</div>
       <img data-imgref="${esc(t.sig)}" class="lem-sig" alt="signature">` : ''}
     ${t.approvedBy ? `<div class="note">Approved by ${esc(t.approvedBy)} on ${fmtTs(t.approvedAt)}</div>` : ''}
+    ${protechBlock(t)}
     ${t.status === 'Field complete' && !uo ? `<div class="note" style="color:var(--warn)">Completed in the field by ${esc(t.fieldBy || t.by)}${t.fieldAt ? ' on ' + fmtTs(t.fieldAt) : ''}. Check the rates, then submit for signature.</div>` : ''}
     <div class="fld" style="margin-top:10px"><label>Office notes</label><textarea name="notes"${d}>${esc(t.notes)}</textarea></div>`;
 
@@ -3607,6 +3624,15 @@ function drawLem() {
     }
   }
   if (t.status === 'Submitted' && !uo) buttons.push({ label:'Sign', cls:'btn pri', fn: () => { closeModal(); signDialog(t.id); } });
+  // ProTech: the client rep already signed on site — once rates are checked, that signature stands
+  if (t.fieldSig && !t.sig && !uo && canEdit() && ['Field complete', 'Submitted'].indexOf(t.status) > -1) {
+    buttons.push({ label:'Accept field signature', cls:'btn pri', fn: () => {
+      readLemInputs(); applyRates();
+      lemDraft.sig = lemDraft.fieldSig; lemDraft.signedBy = lemDraft.fieldSignedBy || 'Client representative';
+      lemDraft.signedAt = lemDraft.fieldSignedAt || Date.now();
+      saveLem('Signed');
+    } });
+  }
   if (t.status === 'Signed' && canEdit()) {
     buttons.push({ label:'Reject', cls:'btn dgr', fn: () => saveLem('Rejected') });
     buttons.push({ label:'Approve and post to cost', cls:'btn pri', fn: () => saveLem('Approved') });
@@ -4099,12 +4125,12 @@ async function printLem(id) {
     <div style="margin-top:26px;display:flex;gap:40px">
       <div style="flex:1">
         <div style="border-bottom:1px solid #333;height:52px">
-          ${t.sig ? `<img data-imgref="${esc(t.sig)}" style="max-height:50px">` : ''}</div>
-        <div class="note">${esc(t.signedBy || 'Client representative')}
-          ${t.signedAt ? ' — ' + fmtDate(new Date(t.signedAt).toISOString().slice(0, 10)) : ''}</div>
+          ${t.sig || t.fieldSig ? `<img data-imgref="${esc(t.sig || t.fieldSig)}" style="max-height:50px">` : ''}</div>
+        <div class="note">${esc(t.signedBy || t.fieldSignedBy || 'Client representative')}
+          ${t.signedAt || t.fieldSignedAt ? ' — ' + fmtDate(new Date(t.signedAt || t.fieldSignedAt).toISOString().slice(0, 10)) : ''}</div>
       </div>
       <div style="flex:1">
-        <div style="border-bottom:1px solid #333;height:52px"></div>
+        <div style="border-bottom:1px solid #333;height:52px">${t.supSig ? `<img data-imgref="${esc(t.supSig)}" style="max-height:50px">` : ''}</div>
         <div class="note">${esc(t.supervisor || 'Supervisor')}</div>
       </div>
     </div>` + printFoot()));
