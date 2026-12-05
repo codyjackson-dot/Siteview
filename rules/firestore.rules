@@ -214,6 +214,10 @@ service cloud.firestore {
       // (the receipts setup — companies, cards, expense accounts — is readable by everyone who captures receipts)
       match /billing/{id}  { allow read: if inTenant(t) && (editRole() || id == 'receipts'); allow write: if canEdit(t); }
 
+      // ---------- payroll prep (ProTech) — pay rates and pay runs are administrators only ----------
+      match /payPeople/{id} { allow read: if canAdmin(t) || (inTenant(t) && id == request.auth.uid); allow write: if canAdmin(t); }
+      match /payRuns/{id}   { allow read, write: if canAdmin(t); }
+
       // ---------- receipts (ProTech) ----------
       // Everyone captures and sees their own; office staff review, approve and export all of them.
       match /receipts/{id} {

@@ -332,7 +332,7 @@ const GROUND = ['Dry / firm', 'Wet', 'Muddy', 'Frozen', 'Snow covered'];
 const EDIT_ROLES = ['Provider admin', 'Admin', 'Project manager'];
 const FIELD_ROLES = EDIT_ROLES.concat(['Field lead']);
 const FIELD_STATUS = ['Draft', 'Field complete', 'Rejected'];
-const COLL = { tickets: 'lems', reports: 'dailyReports', hours: 'timesheets', inv: 'invoices', rcpts: 'receipts' };
+const COLL = { tickets: 'lems', reports: 'dailyReports', hours: 'timesheets', inv: 'invoices', rcpts: 'receipts', payPeople: 'payPeople', payRuns: 'payRuns' };
 
 /* ===================================================================== utilities */
 const $  = (s, r) => (r || document).querySelector(s);
@@ -389,7 +389,7 @@ const LS = {
   tickets: 'protech.v1.tickets', reports: 'protech.v1.reports', hours: 'protech.v1.hours',
   sites: 'protech.v1.sites', users: 'protech.v1.users', set: 'protech.v1.settings', site: 'protech.v1.site', refs: 'protech.v1.refs',
   inv: 'protech.v1.invoices', rateBook: 'protech.v1.ratebook', clients: 'protech.v1.clients', billing: 'protech.v1.billing',
-  rcpts: 'protech.v1.receipts', rcfg: 'protech.v1.rcfg'
+  rcpts: 'protech.v1.receipts', rcfg: 'protech.v1.rcfg', payPeople: 'protech.v1.paypeople', payRuns: 'protech.v1.payruns', pcfg: 'protech.v1.pcfg'
 };
 const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { console.warn('localStorage full', e); } };
@@ -405,6 +405,7 @@ const S = {
   site: lsGet(LS.site, null),
   inv: lsGet(LS.inv, {}), rateBook: lsGet(LS.rateBook, []), clients: lsGet(LS.clients, []), billing: lsGet(LS.billing, null), bv: 'rcpt',
   rcpts: lsGet(LS.rcpts, {}), rcfg: lsGet(LS.rcfg, null), rcQ: '',
+  payPeople: lsGet(LS.payPeople, {}), payRuns: lsGet(LS.payRuns, {}), pcfg: lsGet(LS.pcfg, null), pv: 'run',
   view: 'home', param: null,
   filter: { scope: 'site', type: '', status: '', q: '' },
   hv: { tab: 'mine', week: null }
@@ -481,6 +482,11 @@ const Cloud = {
     this.unsub.push(this.T().collection('billing').doc('receipts').onSnapshot(d => {
       if (d.exists) { const o = d.data(); delete o._ts; S.rcfg = o; lsSet(LS.rcfg, o); rerender(); }
     }, e => console.warn('receipt setup', e)));
+    if (isAdmin()) {
+      this.listen('payPeople', this.T().collection('payPeople'));
+      this.listen('payRuns', this.T().collection('payRuns'));
+      this.unsub.push(this.T().collection('billing').doc('payroll').onSnapshot(d => { if (d.exists) { const o = d.data(); delete o._ts; S.pcfg = o; lsSet(LS.pcfg, o); rerender(); } }, e => console.warn('payroll settings', e)));
+    }
     if (isEdit()) {
       this.listen('inv', this.T().collection('invoices'));
       this.unsub.push(this.T().collection('billing').doc('settings').onSnapshot(d => {
@@ -726,7 +732,7 @@ function newHours(p) {
   const h = Object.assign({
     id: uid('ts'), tid: Cloud.tid || '', uid: me().uid, name: me().name, date: today(),
     siteId: s.id || '', siteName: s.name || '', siteLoc: s.loc || '', cls: '', start: '', end: '', brk: '',
-    hours: '', st: '', ot: '', travel: '', sub: false, unit: '', notes: '', manualSplit: false,
+    hours: '', st: '', ot: '', travel: '', sub: false, unit: '', notes: '', manualSplit: false, rateType: s.id ? 'Field' : 'Shop',
     status: 'Draft', ticketId: '', by: me().name, byUid: me().uid, at: Date.now(), updated: Date.now(),
     approvedBy: '', approvedAt: null, rejectNote: '', clockIn: null, clockOut: null
   }, p || {});
@@ -746,10 +752,10 @@ function sumHours(arr) {
   out.sub = Object.keys(subDays).length; return out;
 }
 
-async function clockIn() {
+async function clockIn(shop) {
   if (openEntry()) return;
-  if (!S.site) return pickSite(clockIn);
-  const h = newHours({ start: nowTime(), status: 'Open', clockIn: { t: Date.now() } });
+  if (!shop && !S.site) return pickSite(() => clockIn());
+  const h = newHours(Object.assign({ start: nowTime(), status: 'Open', clockIn: { t: Date.now() }, rateType: shop ? 'Shop' : 'Field' }, shop ? { siteId: '', siteName: 'Shop', siteLoc: '' } : {}));
   saveRec('hours', h);
   toast('Clocked in at ' + h.start);
   if (S.settings.gps && navigator.geolocation) navigator.geolocation.getCurrentPosition(p => {
@@ -798,7 +804,7 @@ function crewHoursFromTicket(t) {
     const h = newHours({
       uid: u.id, name: u.name, date: t.date, siteId: t.siteId, siteName: t.siteName, siteLoc: t.siteLoc,
       cls: l.cls, hours: num(l.st) + num(l.ot), st: num(l.st), ot: num(l.ot), travel: l.travelHrs || '', sub: !!l.subDay,
-      status: 'Submitted', ticketId: t.id, manualSplit: true, notes: 'From field ticket ' + t.number
+      status: 'Submitted', ticketId: t.id, manualSplit: true, rateType: 'Field', notes: 'From field ticket ' + t.number
     });
     l.tsId = h.id; saveRec('hours', h, true); made++;
   });
@@ -808,7 +814,7 @@ function pullHours() {
   const t = ED.r;
   const onTicket = new Set((t.labour || []).map(l => l.tsId).filter(Boolean));
   const names = new Set((t.labour || []).map(l => String(l.name).toLowerCase()));
-  const got = list('hours').filter(h => h.date === t.date && h.status !== 'Rejected' && h.status !== 'Open'
+  const got = list('hours').filter(h => h.date === t.date && h.status !== 'Rejected' && h.status !== 'Open' && hType(h) === 'Field'
     && (t.siteId ? h.siteId === t.siteId : h.siteName === t.siteName) && !onTicket.has(h.id) && !names.has(String(h.name).toLowerCase()));
   if (!got.length) return toast('No submitted hours for this site and date that are not already on the ticket', true);
   t.labour = (t.labour || []).filter(l => l.name || l.st || l.ot);
@@ -911,7 +917,7 @@ let ED = null;   // { kind, r } being edited
 function go(view, param) {
   if (ED && view !== 'edit') ED = null;
   S.view = view; S.param = param == null ? null : param;
-  $$('#bnav [data-nav]').forEach(b => b.classList.toggle('on', b.dataset.nav === view || ((view === 'tview' || view === 'rview') && b.dataset.nav === 'records') || (view === 'invview' && b.dataset.nav === 'money')));
+  $$('#bnav [data-nav]').forEach(b => b.classList.toggle('on', b.dataset.nav === view || ((view === 'tview' || view === 'rview') && b.dataset.nav === 'records') || ((view === 'invview' || view === 'prun') && b.dataset.nav === 'money')));
   $('#bnav').classList.toggle('hidden', view === 'edit');
   render(); window.scrollTo(0, 0);
 }
@@ -920,7 +926,7 @@ function render() {
   const v = S.view;
   const html = v === 'home' ? vHome() : v === 'new' ? vNew() : v === 'records' ? vRecords() : v === 'hours' ? vHours()
     : v === 'more' ? vMore() : v === 'tview' ? vTicket(S.param) : v === 'rview' ? vReport(S.param) : v === 'edit' ? vEdit()
-    : v === 'money' || v === 'billing' ? vBilling() : v === 'invview' ? vInvoice(S.param) : vHome();
+    : v === 'money' || v === 'billing' ? vBilling() : v === 'invview' ? vInvoice(S.param) : v === 'prun' ? vPayRun(S.param) : vHome();
   $('#main').innerHTML = html;
   if (v === 'edit') afterEditRender();
   if (v === 'tview' || v === 'rview' || v === 'invview') fitSheet();
@@ -970,7 +976,7 @@ function clockCard() {
   const wk = sumHours(list('hours').filter(h => h.uid === me().uid && h.date >= weekStartOf(today())));
   return `<div class="clock"><div><div class="sub">This week</div><div class="big">${hh(wk.total)} h</div>
     <div class="sub">${hh(wk.st)} ST · ${hh(wk.ot)} OT</div></div>
-    <button class="btn pri" data-act="clock-in">Clock in</button></div>`;
+    <div style="margin-left:auto;display:flex;flex-direction:column;gap:6px"><button class="btn pri" data-act="clock-in" style="margin:0">Clock in${S.site ? '' : ''}</button><button class="btn sm" data-act="clock-in-shop">Shop time</button></div></div>`;
 }
 function elapsed(t) { const m = Math.max(0, Math.floor((Date.now() - t) / 60000)); return Math.floor(m / 60) + ':' + pad(m % 60); }
 function vHome() {
@@ -1103,7 +1109,7 @@ function vHours() {
 function hoursRow(x, approve) {
   const pill = x.status === 'Open' ? '<span class="pill open">On clock</span>' : x.status === 'Submitted' ? '<span class="pill open">Submitted</span>'
     : x.status === 'Approved' ? '<span class="pill ok">Approved</span>' : x.status === 'Rejected' ? '<span class="pill bad">Rejected</span>' : '<span class="pill draft">Draft</span>';
-  const t2 = [approve ? fmtDay(x.date) : '', x.siteName, x.start && x.end ? x.start + '–' + x.end : x.start ? 'from ' + x.start : '', x.cls,
+  const t2 = [approve ? fmtDay(x.date) : '', hType(x) === 'Shop' ? 'Shop' : '', hType(x) === 'Shop' && x.siteName === 'Shop' ? '' : x.siteName, x.start && x.end ? x.start + '–' + x.end : x.start ? 'from ' + x.start : '', x.cls,
     num(x.ot) ? hh(x.st) + ' ST + ' + hh(x.ot) + ' OT' : '', x.sub ? 'sub' : '', x.ticketId ? 'on ticket' : ''].filter(Boolean).join(' · ');
   return `<div class="row" data-hrs="${x.id}"><div class="mid"><div class="t1">${x.status === 'Open' ? 'Clocked in' : '<span class="hrs">' + hh(num(x.st) + num(x.ot)) + ' h</span>'}${approve ? '' : ''}</div>
     <div class="t2">${esc(t2)}</div>${x.status === 'Rejected' && x.rejectNote ? `<div class="t2" style="color:var(--red)">${esc(x.rejectNote)}</div>` : ''}</div>
@@ -1119,6 +1125,7 @@ function hoursDialog(id, preset, title) {
   const siteOpts = S.sites.map(s => `<option value="${s.id}"${h.siteId === s.id ? ' selected' : ''}>${esc(s.name)}</option>`).join('');
   const body = datalists(h.siteId ? (siteById(h.siteId) || {}).clientId : (S.site || {}).clientId) + `
     ${h.status === 'Rejected' ? `<div class="banner bad" style="margin-top:10px">Rejected${h.rejectNote ? ': ' + esc(h.rejectNote) : ''}. Fix it and submit again.</div>` : ''}
+    <div class="fld"><label>Work type</label><div class="seg" id="hType">${['Field', 'Shop'].map(t => `<button type="button" data-ht="${t}" class="${hType(h) === t ? 'on' : ''}"${d}>${t === 'Field' ? 'Field — billable' : 'Shop — non-billable'}</button>`).join('')}</div></div>
     ${h.status === 'Approved' ? `<div class="banner info" style="margin-top:10px">Approved by ${esc(h.approvedBy)} ${esc(fmtTS(h.approvedAt))}</div>` : ''}
     <div class="g2">
       <div class="fld full"><label>Person</label>${pickPerson ? `<select class="inp" id="hU">${S.users.map(u => `<option value="${u.id}"${u.id === h.uid ? ' selected' : ''}>${esc(u.name)}</option>`).join('')}</select>` : `<input class="inp" value="${esc(h.name)}" disabled>`}</div>
@@ -1171,6 +1178,7 @@ function hoursDialog(id, preset, title) {
     ['#hSt', '#hOt'].forEach(k => $(k).addEventListener('input', () => { h.manualSplit = true; $('#hHours').value = roundH(num($('#hSt').value) + num($('#hOt').value)); calc(); }));
     if (pickPerson) $('#hU').addEventListener('change', resplit);
   }
+  $$('#hType [data-ht]').forEach(b => { b.onclick = () => { if (b.disabled) return; $$('#hType button').forEach(x => x.classList.toggle('on', x === b)); }; });
   if (!ex && !h.hours && h.start && h.end) fromTimes();
   calc();
 }
@@ -1182,10 +1190,12 @@ function saveHours(h, status) {
   if ($('#hSiteName')) { h.siteName = v('#hSiteName'); h.siteId = ''; }
   h.start = v('#hStart'); h.end = v('#hEnd'); h.brk = v('#hBrk');
   h.hours = num(v('#hHours')); h.st = num(v('#hSt')); h.ot = num(v('#hOt'));
+  { const tb = $('#hType .on'); h.rateType = tb ? tb.dataset.ht : hType(h); }
   h.cls = v('#hCls').trim(); h.unit = v('#hUnit').trim(); h.travel = v('#hTravel'); h.sub = !!($('#hSub') && $('#hSub').checked); h.notes = v('#hNotes');
   if (status !== 'Draft' && status !== 'Approved') {
     if (!h.hours) return toast('Enter the hours worked', true);
-    if (!h.siteName && !h.siteId) return toast('Which site?', true);
+    if (h.rateType === 'Field' && !h.siteName && !h.siteId) return toast('Field hours need a site — or mark them Shop', true);
+    if (h.rateType === 'Shop' && !h.siteId && !h.siteName) h.siteName = 'Shop';
     if (Math.abs(h.st + h.ot - h.hours) > 0.01) return toast('Straight time + overtime must equal hours worked', true);
   }
   if (h.status === 'Open' && !h.end) { if (status !== 'Draft') return toast('Still clocked in — add a finish time, or clock out', true); status = 'Open'; }
@@ -1216,9 +1226,9 @@ function personDialog(pid) {
 function exportCsv() {
   const hv = S.hv; const wkEnd = addDays(hv.week, 6);
   const rows = list('hours').filter(x => x.date >= hv.week && x.date <= wkEnd && (isField() || x.uid === me().uid)).sort((a, b) => (a.name + a.date + a.start).localeCompare(b.name + b.date + b.start));
-  const head = ['Date', 'Name', 'Site', 'Location', 'Position', 'Start', 'Finish', 'Break min', 'Hours', 'ST', 'OT', 'Travel h', 'Subsistence', 'Unit', 'Ticket', 'Status', 'Approved by', 'Notes'];
+  const head = ['Date', 'Name', 'Type', 'Site', 'Location', 'Position', 'Start', 'Finish', 'Break min', 'Hours', 'ST', 'OT', 'Travel h', 'Subsistence', 'Unit', 'Ticket', 'Status', 'Approved by', 'Notes'];
   const q = v => { const s = String(v == null ? '' : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-  const lines = [head.join(',')].concat(rows.map(x => [x.date, x.name, x.siteName, x.siteLoc, x.cls, x.start, x.end, x.brk, num(x.hours) || num(x.st) + num(x.ot), num(x.st), num(x.ot), num(x.travel),
+  const lines = [head.join(',')].concat(rows.map(x => [x.date, x.name, hType(x), x.siteName, x.siteLoc, x.cls, x.start, x.end, x.brk, num(x.hours) || num(x.st) + num(x.ot), num(x.st), num(x.ot), num(x.travel),
     x.sub ? 'Y' : '', x.unit, x.ticketId ? ((S.tickets[x.ticketId] || {}).number || '') : '', x.status, x.approvedBy, x.notes].map(q).join(',')));
   const blob = new Blob([lines.join('\r\n')], { type: 'text/csv' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'ProTech hours ' + hv.week + ' to ' + wkEnd + '.csv';
@@ -1745,10 +1755,12 @@ function wire() {
   const main = $('#main');
   main.addEventListener('input', e => {
     if (S.view === 'edit') { if (e.target.dataset.siteOf) return; return edInput(e); }
+    if (payInput(e)) return;
     if (e.target.id === 'rcSearch') { S.rcQ = e.target.value; render(); const el = $('#rcSearch'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); return; }
     if (e.target.id === 'recSearch') { S.filter.q = e.target.value; render(); const el = $('#recSearch'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
   });
   main.addEventListener('change', e => {
+    if (payInput(e)) return;
     if (e.target.dataset.rcap) { const f = e.target.files; captureReceipts(f); e.target.value = ''; return; }
     if (S.view === 'edit') { if (e.target.dataset.photo) return edPhoto(e); return edInput(e); }
     const id = e.target.id;
@@ -1760,6 +1772,7 @@ function wire() {
   main.addEventListener('click', async e => {
     if (S.view === 'edit' && await edClick(e)) return;
     if (S.view !== 'edit' && rcClick(e)) return;
+    if (S.view !== 'edit' && isAdmin() && payClick(e)) return;
     if (S.view !== 'edit' && canBill() && billClick(e)) return;
     const t = e.target.closest('[data-nav],[data-tick],[data-rep],[data-act],[data-hrs],[data-htab],[data-wk],[data-appr],[data-rej],[data-person]'); if (!t) return;
     const d = t.dataset;
@@ -1781,6 +1794,7 @@ function wire() {
       case 'edit-ticket': return startTicket(d.id);
       case 'edit-report': return startReport(d.id);
       case 'clock-in': return clockIn();
+      case 'clock-in-shop': return clockIn(true);
       case 'clock-out': return clockOut();
       case 'submit-week': {
         const wkEnd = addDays(S.hv.week, 6);
@@ -1914,11 +1928,12 @@ const owing = i => cents(num(i.payable != null ? i.payable : i.total) - num(i.pa
 function vBilling() {
   if (!canBill()) return '<h1>Receipts</h1>' + vMyReceipts();
   const tab = S.bv || 'rcpt';
-  let h = `<h1>Finance</h1><div class="tabs">${[['rcpt', 'Receipts'], ['ready', 'Tickets'], ['invoices', 'Invoices'], ['setup', 'Setup']]
+  let h = `<h1>Finance</h1><div class="tabs">${[['rcpt', 'Receipts'], ['ready', 'Tickets'], ['invoices', 'Invoices']].concat(isAdmin() ? [['pay', 'Payroll']] : []).concat([['setup', 'Setup']])
     .map(t => `<button data-btab="${t[0]}" class="${tab === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>`;
   const b = billing();
   const setupGaps = ['legalName', 'address', 'gstNo', 'remitName'].filter(k => !String(b[k] || '').trim());
   if (tab === 'rcpt') return h + vOfficeReceipts();
+  if (tab === 'pay') return h + vPayroll();
   if (setupGaps.length && tab !== 'setup') h += `<div class="banner warn" data-btab="setup" style="cursor:pointer">Finish <b>Setup</b> before sending invoices — a proper invoice needs your business address, GST number and who to pay.</div>`;
 
   if (tab === 'ready') {
@@ -2822,6 +2837,314 @@ function rcClick(e) {
       S.rcfg = c; lsSet(LS.rcfg, c); Cloud.saveRcfg(c); toast('Receipt setup saved'); return true; }
   }
   return false;
+}
+
+/* =====================================================================
+   PAYROLL — pay preparation for employees and contractors
+   Hours (field = billable, shop = non-billable) × each person's own pay rates
+   → gross earnings for the payroll provider (Wagepoint etc. does CPP/EI/tax,
+   remittances, T4s, ROEs), contractor bills for Xero, and field labour cost
+   posted to each SiteView site. Admins only.
+   Records: /tenants/{tid}/payPeople/{uid}, /payRuns/{id}; settings: /billing/payroll
+   ===================================================================== */
+const isAdmin = () => local() || ['Provider admin', 'Admin'].includes(Cloud.role);
+const PAY_FREQ = ['Weekly', 'Bi-weekly', 'Semi-monthly', 'Monthly'];
+const DEFAULT_PCFG = {
+  freq: 'Bi-weekly', anchor: '2026-11-30', payLag: 5, otMult: 1.5, vacPct: 4, vacOnCheque: true,
+  subTaxable: false, burdenPct: 18, postCost: true, contractorAccount: '', provider: 'Wagepoint'
+};
+const pcfg = () => Object.assign({}, DEFAULT_PCFG, S.pcfg || {});
+const payOf = uid => (S.payPeople || {})[uid] || null;
+const hType = h => h.rateType || (h.siteId || h.ticketId ? 'Field' : 'Shop');
+
+/* ---------- pay periods ---------- */
+function periodFor(date, c) {
+  c = c || pcfg();
+  if (c.freq === 'Weekly' || c.freq === 'Bi-weekly') {
+    const len = c.freq === 'Weekly' ? 7 : 14;
+    const n = Math.floor(daysBetween(c.anchor, date) / len);
+    const start = addDays(c.anchor, n * len);
+    return { start, end: addDays(start, len - 1) };
+  }
+  const [y, m, d] = date.split('-').map(Number);
+  const last = new Date(y, m, 0).getDate();
+  if (c.freq === 'Semi-monthly') return d <= 15 ? { start: `${y}-${pad(m)}-01`, end: `${y}-${pad(m)}-15` } : { start: `${y}-${pad(m)}-16`, end: `${y}-${pad(m)}-${pad(last)}` };
+  return { start: `${y}-${pad(m)}-01`, end: `${y}-${pad(m)}-${pad(last)}` };
+}
+const periodsPerYear = f => ({ Weekly: 52, 'Bi-weekly': 26, 'Semi-monthly': 24, Monthly: 12 })[f] || 26;
+
+/* ---------- the calculation ---------- */
+function payRows(start, end, opt) {
+  opt = opt || {}; const c = pcfg();
+  const hrs = list('hours').filter(h => h.date >= start && h.date <= end && h.status !== 'Rejected' && h.status !== 'Open');
+  const uids = Array.from(new Set(hrs.map(h => h.uid).concat(Object.keys(S.payPeople || {}).filter(u => payOf(u).active !== false && payOf(u).basis === 'Salary'))));
+  return uids.map(uid => {
+    const pp = payOf(uid) || {};
+    const mine = hrs.filter(h => h.uid === uid);
+    const use = mine.filter(h => h.status === 'Approved' || opt.includeUnapproved);
+    const agg = { fieldST: 0, fieldOT: 0, shopST: 0, shopOT: 0, travel: 0, subDays: 0 };
+    const subD = {}; const bySite = {};
+    use.forEach(h => {
+      const f = hType(h) === 'Field';
+      agg[f ? 'fieldST' : 'shopST'] += num(h.st); agg[f ? 'fieldOT' : 'shopOT'] += num(h.ot); agg.travel += num(h.travel);
+      if (h.sub) subD[h.date] = 1;
+      if (f) { const k = h.siteId || h.siteName || '—'; (bySite[k] = bySite[k] || { siteId: h.siteId || '', siteName: h.siteName || '', st: 0, ot: 0 }); bySite[k].st += num(h.st); bySite[k].ot += num(h.ot); }
+    });
+    agg.subDays = Object.keys(subD).length;
+    const contractor = pp.type === 'Contractor';
+    const fr = num(pp.fieldRate), sr = num(pp.shopRate), tr = num(pp.travelRate) || sr, ot = num(pp.otMult) || num(c.otMult) || 1.5;
+    let regular, overtime;
+    if (pp.basis === 'Salary') { regular = cents(num(pp.salary) / periodsPerYear(c.freq)); overtime = 0; }
+    else { regular = cents(agg.fieldST * fr + agg.shopST * sr); overtime = cents((agg.fieldOT * fr + agg.shopOT * sr) * (contractor ? 1 : ot)); }
+    const travel = cents(agg.travel * tr);
+    const sub = cents(agg.subDays * num(pp.subRate));
+    const vacPct = pp.vacPct !== undefined && pp.vacPct !== '' ? num(pp.vacPct) : num(c.vacPct);
+    const vacation = !contractor && c.vacOnCheque && pp.basis !== 'Salary' ? cents((regular + overtime + travel) * vacPct / 100) : 0;
+    const reimbRcpts = opt.withReceipts ? list('rcpts').filter(r => r.byUid === uid && reimb(r) && !r.reimbursedAt && ['Approved', 'Exported'].includes(r.status)) : [];
+    const reimbursement = cents(reimbRcpts.reduce((s, r) => s + num(r.total), 0));
+    const field$ = cents(agg.fieldST * fr + agg.fieldOT * fr * (contractor ? 1 : ot));
+    return {
+      uid, name: (mine[0] || {}).name || (S.users.find(u => u.id === uid) || {}).name || pp.name || 'Unknown',
+      type: contractor ? 'Contractor' : 'Employee', company: pp.company || (rcfg().companies[0] || {}).id, business: pp.business || '', gstReg: !!pp.gstReg, gstNo: pp.gstNo || '',
+      basis: pp.basis || 'Hourly', fieldRate: fr, shopRate: sr, travelRate: tr, otMult: ot, vacPct, subRate: num(pp.subRate),
+      ...agg, regular, overtime, travelPay: travel, vacation, sub, stat: 0, bonus: 0, other: 0, reimbursement, receiptIds: reimbRcpts.map(r => r.id),
+      field$, bySite: Object.values(bySite), hourIds: use.map(h => h.id),
+      unapproved: mine.filter(h => h.status !== 'Approved').length, missingRate: pp.basis !== 'Salary' && ((agg.fieldST + agg.fieldOT) && !fr || (agg.shopST + agg.shopOT) && !sr)
+    };
+  }).filter(r => r.hourIds.length || r.basis === 'Salary').sort((a, b) => a.type.localeCompare(b.type) || a.name.localeCompare(b.name));
+}
+function rowTotals(r) {
+  const c = pcfg();
+  const taxable = cents(r.regular + r.overtime + r.travelPay + r.vacation + num(r.stat) + num(r.bonus) + num(r.other) + (c.subTaxable ? r.sub : 0));
+  const nonTax = cents((c.subTaxable ? 0 : r.sub) + num(r.reimbursement));
+  if (r.type === 'Contractor') {
+    const fee = cents(r.regular + r.overtime + r.travelPay + r.sub + num(r.bonus) + num(r.other));
+    const gst = r.gstReg ? cents(fee * 0.05) : 0;
+    return { taxable: 0, nonTax: cents(num(r.reimbursement)), fee, gst, total: cents(fee + gst + num(r.reimbursement)) };
+  }
+  return { taxable, nonTax, fee: 0, gst: 0, total: cents(taxable + nonTax) };
+}
+
+/* ---------- views ---------- */
+function vPayroll() {
+  if (!isAdmin()) return '<div class="card"><div class="empty">Payroll is for administrators.</div></div>';
+  const sub = S.pv || 'run';
+  let h = `<div class="tabs" style="margin-top:-2px">${[['run', 'Pay runs'], ['people', 'People & rates'], ['psetup', 'Settings']].map(t => `<button data-pv="${t[0]}" class="${sub === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>`;
+  if (sub === 'run') {
+    const cur = periodFor(today()); const prev = periodFor(addDays(cur.start, -1));
+    const runs = list('payRuns').sort((a, b) => b.start.localeCompare(a.start));
+    const noRate = Array.from(new Set(list('hours').filter(x => x.date >= addDays(today(), -60)).map(x => x.uid))).filter(u => !payOf(u));
+    if (noRate.length) h += `<div class="banner warn" data-pv="people" style="cursor:pointer">${noRate.length} ${noRate.length > 1 ? 'people have' : 'person has'} hours but no pay setup. <b>Set rates</b></div>`;
+    h += `<div class="card"><div class="card-b"><div style="font-weight:700">Start a pay run</div>
+      <div class="g2"><div class="fld"><label>Period start</label><input class="inp" type="date" id="prStart" value="${esc(prev.start)}"></div><div class="fld"><label>Period end</label><input class="inp" type="date" id="prEnd" value="${esc(prev.end)}"></div></div>
+      <div class="btnrow" style="margin-top:10px"><button class="btn sm" data-act="pr-period" data-s="${prev.start}" data-e="${prev.end}">Last period</button><button class="btn sm" data-act="pr-period" data-s="${cur.start}" data-e="${cur.end}">This period</button>
+      <button class="btn pri" data-act="pr-new">Build pay run</button></div></div></div>`;
+    h += `<h2>Pay runs</h2><div class="card">${runs.length ? runs.map(r => `<div class="row" data-prun="${r.id}"><div class="ic">PAY</div><div class="mid"><div class="t1">${esc(fmtD(r.start))} – ${esc(fmtD(r.end))}</div>
+      <div class="t2">${r.rows.length} people · pay date ${esc(fmtD(r.payDate))}</div></div><div style="text-align:right"><div class="hrs">${money(r.rows.reduce((s, x) => s + rowTotals(x).total, 0))}</div>
+      <span class="pill ${r.status === 'Paid' ? 'ok' : r.status === 'Approved' ? 'open' : 'draft'}">${esc(r.status)}</span></div></div>`).join('') : '<div class="empty">No pay runs yet.</div>'}</div>`;
+  }
+  if (sub === 'people') {
+    const ids = Array.from(new Set(S.users.map(u => u.id).concat(list('hours').map(x => x.uid)).concat(Object.keys(S.payPeople || {}))));
+    h += `<div class="help" style="font-size:12.5px;color:var(--soft);margin-bottom:8px">Pay rates are what you pay the person. What you bill the client comes from the rate book.</div>`;
+    h += ids.map(id => { const u = S.users.find(x => x.id === id) || { name: (list('hours').find(x => x.uid === id) || {}).name || (payOf(id) || {}).name || id };
+      const p = payOf(id) || {};
+      return `<div class="row" data-pperson="${esc(id)}"><div class="mid"><div class="t1">${esc(u.name)}</div>
+        <div class="t2">${p.type ? esc([p.type, coById(p.company).short, p.basis === 'Salary' ? money(p.salary) + '/yr' : 'field ' + money(p.fieldRate) + ' · shop ' + money(p.shopRate)].join(' · ')) : '<span style="color:var(--amber,#b26a00)">Not set up</span>'}</div></div>
+        ${p.active === false ? '<span class="pill draft">Inactive</span>' : ''}</div>`; }).join('') || '<div class="empty">No people yet.</div>';
+    h = h.replace('<div class="row"', '<div class="card"><div class="row"') + '</div>';
+  }
+  if (sub === 'psetup') {
+    const c = pcfg();
+    const f = (k, l, t, extra) => `<div class="fld"><label>${l}</label><input class="inp" data-pc="${k}" ${t ? 'type="' + t + '"' : ''} value="${esc(c[k])}"${extra || ''}></div>`;
+    h += `<div class="card"><div class="card-b"><div class="g2">
+      <div class="fld"><label>Pay frequency</label><select class="inp" data-pc="freq">${opts(PAY_FREQ, c.freq)}</select></div>
+      ${f('anchor', 'A period start date', 'date')}${f('payLag', 'Pay date (days after period end)', 'number')}${f('otMult', 'Overtime multiplier', 'number', ' step="0.25"')}
+      ${f('vacPct', 'Vacation pay % (default)', 'number', ' step="0.5"')}${f('burdenPct', 'Labour burden % for job cost', 'number', ' step="0.5"')}
+      ${f('provider', 'Payroll provider')}${f('contractorAccount', 'Contractor expense account (Xero)')}</div>
+      <label class="ck-l"><input type="checkbox" data-pc="vacOnCheque"${c.vacOnCheque ? ' checked' : ''}> Pay vacation pay on each cheque</label>
+      <label class="ck-l"><input type="checkbox" data-pc="subTaxable"${c.subTaxable ? ' checked' : ''}> Subsistence is taxable</label>
+      <label class="ck-l"><input type="checkbox" data-pc="postCost"${c.postCost ? ' checked' : ''}> Post field labour cost to each SiteView site when a run is approved</label>
+      <div class="help" style="font-size:12px;color:var(--soft);margin-top:10px">Alberta: vacation pay is at least 4% (6% after 5 years of employment). Overtime is over 8 h a day or 44 h a week. Whether subsistence is taxable depends on how it's paid (a reasonable allowance for remote work can be non-taxable). Confirm with your accountant. ${esc(c.provider || 'Your payroll provider')} calculates CPP, EI and income tax, remits them, and issues T4s and ROEs.</div>
+      <button class="btn pri blk" data-act="pr-savecfg" style="margin-top:12px">Save payroll settings</button></div></div>`;
+  }
+  return h;
+}
+function personPayDialog(id) {
+  const p = Object.assign({ type: 'Employee', basis: 'Hourly', company: (rcfg().companies[0] || {}).id, active: true }, payOf(id) || {});
+  const name = (S.users.find(x => x.id === id) || {}).name || p.name || (list('hours').find(x => x.uid === id) || {}).name || '';
+  const fv = (k, l, t, ph) => `<div class="fld"><label>${l}</label><input class="inp" id="pp_${k}" ${t ? 'type="' + t + '" step="0.01" inputmode="decimal"' : ''} value="${esc(p[k] == null ? '' : p[k])}" placeholder="${esc(ph || '')}"></div>`;
+  modal('Pay setup — ' + name, `<div class="g2">
+    <div class="fld"><label>Type</label><select class="inp" id="pp_type">${opts(['Employee', 'Contractor'], p.type)}</select></div>
+    <div class="fld"><label>Paid by</label><select class="inp" id="pp_company">${rcfg().companies.map(c => `<option value="${c.id}"${c.id === p.company ? ' selected' : ''}>${esc(c.short)}</option>`).join('')}</select></div>
+    <div class="fld"><label>Basis</label><select class="inp" id="pp_basis">${opts(['Hourly', 'Salary'], p.basis)}</select></div>
+    ${fv('salary', 'Salary ($/year)', 'number')}
+    ${fv('fieldRate', 'Field rate ($/h, billable work)', 'number')}${fv('shopRate', 'Shop rate ($/h, non-billable)', 'number')}
+    ${fv('travelRate', 'Travel rate ($/h)', 'number', 'shop rate')}${fv('subRate', 'Subsistence ($/day)', 'number')}
+    ${fv('vacPct', 'Vacation pay %', 'number', String(pcfg().vacPct))}${fv('otMult', 'OT multiplier', 'number', String(pcfg().otMult))}
+    ${fv('payrollId', 'Payroll provider ID')}${fv('email', 'Email')}
+    <div class="fld full" style="font-weight:700;margin-top:14px">Contractors</div>
+    ${fv('business', 'Business name (for the bill)')}${fv('gstNo', 'GST number')}</div>
+    <label class="ck-l"><input type="checkbox" id="pp_gstReg"${p.gstReg ? ' checked' : ''}> GST registered (add 5%)</label>
+    <label class="ck-l"><input type="checkbox" id="pp_active"${p.active !== false ? ' checked' : ''}> Active</label>
+    <div class="help" style="font-size:12px;color:var(--soft);margin-top:8px">Contractors are paid their rate for every hour; overtime premiums and vacation pay apply to employees only.</div>`,
+    [{ label: 'Cancel', cls: 'btn', fn: closeModal }, { label: 'Save', cls: 'btn pri', fn: () => {
+      const o = { id, uid: id, name, tid: Cloud.tid || '' };
+      ['type', 'company', 'basis', 'payrollId', 'email', 'business', 'gstNo'].forEach(k => { o[k] = $('#pp_' + k).value.trim(); });
+      ['salary', 'fieldRate', 'shopRate', 'travelRate', 'subRate', 'vacPct', 'otMult'].forEach(k => { const v = $('#pp_' + k).value; o[k] = v === '' ? '' : num(v); });
+      o.gstReg = $('#pp_gstReg').checked; o.active = $('#pp_active').checked;
+      saveRec('payPeople', o, true); closeModal(); render(); toast('Saved');
+    } }]);
+}
+
+/* ---------- a pay run ---------- */
+function buildRun(start, end) {
+  if (!start || !end || end < start) return toast('Pick the pay period', true);
+  const ex = list('payRuns').find(r => r.start === start && r.end === end && r.status !== 'Void');
+  if (ex) return go('prun', ex.id);
+  const rows = payRows(start, end, { withReceipts: true });
+  if (!rows.length) return toast('No hours in that period', true);
+  const run = { id: uid('pr'), tid: Cloud.tid || '', start, end, payDate: addDays(end, num(pcfg().payLag)), status: 'Draft', rows, by: me().name, at: Date.now(), byUid: me().uid };
+  saveRec('payRuns', run, true); go('prun', run.id);
+}
+function vPayRun(id) {
+  const run = S.payRuns[id]; if (!run) return '<div class="empty">Pay run not found.</div>';
+  const draft = run.status === 'Draft';
+  const emp = run.rows.filter(r => r.type === 'Employee'), con = run.rows.filter(r => r.type === 'Contractor');
+  const fresh = draft ? payRows(run.start, run.end, { withReceipts: true }) : [];
+  const changed = draft && JSON.stringify(fresh.map(r => [r.uid, r.hourIds.length, r.fieldST, r.fieldOT, r.shopST, r.shopOT, r.regular])) !== JSON.stringify(run.rows.map(r => [r.uid, r.hourIds.length, r.fieldST, r.fieldOT, r.shopST, r.shopOT, r.regular]));
+  const unappr = list('hours').filter(x => x.date >= run.start && x.date <= run.end && ['Draft', 'Submitted', 'Open'].includes(x.status));
+  const t = run.rows.reduce((s, r) => { const x = rowTotals(r); s.tax += x.taxable; s.non += x.nonTax; s.fee += x.fee + x.gst; s.all += x.total; return s; }, { tax: 0, non: 0, fee: 0, all: 0 });
+  const row = r => { const x = rowTotals(r); const adj = (k, l) => draft ? `<div class="fld"><label>${l}</label><input class="inp" type="number" step="0.01" data-padj="${r.uid}.${k}" value="${esc(r[k] || '')}"></div>` : (num(r[k]) ? `<div style="font-size:12.5px">${l}: ${money(r[k])}</div>` : '');
+    return `<div class="line"><div style="display:flex;align-items:baseline;gap:8px;margin-top:4px"><b style="flex:1">${esc(r.name)}</b><span class="hrs">${money(x.total)}</span></div>
+      <div style="font-size:12.5px;color:var(--soft)">${esc(coById(r.company).short)} · ${r.basis === 'Salary' ? 'salary' : `field ${hh(r.fieldST)}+${hh(r.fieldOT)} OT @ ${money(r.fieldRate)} · shop ${hh(r.shopST)}+${hh(r.shopOT)} OT @ ${money(r.shopRate)}`}${r.travel ? ' · travel ' + hh(r.travel) + ' h' : ''}${r.subDays ? ' · ' + r.subDays + ' sub day' + (r.subDays > 1 ? 's' : '') : ''}</div>
+      ${r.missingRate ? '<div class="banner bad" style="margin:6px 0 0">No pay rate set for some of these hours.</div>' : ''}
+      <table class="tbl" style="margin-top:6px"><tbody>
+        <tr><td>Regular</td><td class="n">${money(r.regular)}</td></tr>${r.overtime ? `<tr><td>Overtime</td><td class="n">${money(r.overtime)}</td></tr>` : ''}${r.travelPay ? `<tr><td>Travel</td><td class="n">${money(r.travelPay)}</td></tr>` : ''}
+        ${r.vacation ? `<tr><td>Vacation pay ${r.vacPct}%</td><td class="n">${money(r.vacation)}</td></tr>` : ''}${r.sub ? `<tr><td>Subsistence${pcfg().subTaxable || r.type === 'Contractor' ? '' : ' (non-taxable)'}</td><td class="n">${money(r.sub)}</td></tr>` : ''}
+        ${num(r.reimbursement) ? `<tr><td>Receipt reimbursements (${r.receiptIds.length})</td><td class="n">${money(r.reimbursement)}</td></tr>` : ''}
+        ${r.type === 'Contractor' ? `${x.gst ? `<tr><td>GST 5%</td><td class="n">${money(x.gst)}</td></tr>` : ''}` : `<tr class="tot"><td>Gross taxable</td><td class="n">${money(x.taxable)}</td></tr>`}
+      </tbody></table>
+      ${draft ? `<div class="g3">${adj('stat', 'Stat holiday pay')}${adj('bonus', 'Bonus')}${adj('other', 'Other')}</div>` : `${adj('stat', 'Stat holiday pay')}${adj('bonus', 'Bonus')}${adj('other', 'Other')}`}</div>`; };
+  return `<div class="fhead"><div class="ft">Pay run <span class="pill ${run.status === 'Paid' ? 'ok' : run.status === 'Approved' ? 'open' : 'draft'}">${esc(run.status)}</span></div>
+      <div class="fs">${esc(fmtD(run.start))} – ${esc(fmtD(run.end))} · pay date ${esc(fmtD(run.payDate))}</div></div>
+    ${unappr.length ? `<div class="banner warn">${unappr.length} timesheet line${unappr.length > 1 ? 's' : ''} in this period ${unappr.length > 1 ? 'are' : 'is'} not approved and ${unappr.length > 1 ? 'are' : 'is'} left out. <a href="#" data-nav="hours"><b>Approve hours</b></a></div>` : ''}
+    ${changed ? `<div class="banner info">Hours changed since this run was built. <a href="#" data-act="pr-rebuild" data-id="${run.id}"><b>Rebuild</b></a> (keeps stat/bonus/other).</div>` : ''}
+    <div class="card"><div class="card-b"><table class="tbl"><tbody>
+      <tr><td>Employees — gross taxable (${emp.length})</td><td class="n">${money(t.tax)}</td></tr><tr><td>Non-taxable (subsistence, reimbursements)</td><td class="n">${money(t.non)}</td></tr>
+      <tr><td>Contractors incl. GST (${con.length})</td><td class="n">${money(t.fee)}</td></tr><tr class="tot"><td>Total</td><td class="n">${money(t.all)}</td></tr></tbody></table>
+      <div style="font-size:12px;color:var(--soft);margin-top:6px">Employee deductions (CPP, EI, income tax) and net pay are calculated by ${esc(pcfg().provider || 'your payroll provider')}.</div></div></div>
+    <div class="btnrow" style="margin-bottom:10px">
+      ${draft ? `<button class="btn pri" data-act="pr-approve" data-id="${run.id}">Approve run</button><button class="btn dgr" data-act="pr-del" data-id="${run.id}">Delete</button>` : ''}
+      ${run.status === 'Approved' ? `<button class="btn pri" data-act="pr-paid" data-id="${run.id}">Mark paid</button><button class="btn" data-act="pr-reopen" data-id="${run.id}">Reopen</button>` : ''}
+      ${emp.length ? `<button class="btn" data-act="pr-csv" data-id="${run.id}">Employee hours &amp; earnings CSV</button>` : ''}
+      ${con.length ? `<button class="btn" data-act="pr-bills" data-id="${run.id}">Contractor bills for Xero</button>` : ''}
+      <button class="btn" data-act="pr-print" data-id="${run.id}">Print summary</button></div>
+    ${emp.length ? '<h2>Employees</h2>' + emp.map(row).join('') : ''}${con.length ? '<h2>Contractors</h2>' + con.map(row).join('') : ''}`;
+}
+function payAction(act, d) {
+  const run = d.id && S.payRuns[d.id];
+  switch (act) {
+    case 'pr-period': $('#prStart').value = d.s; $('#prEnd').value = d.e; return;
+    case 'pr-new': return buildRun($('#prStart').value, $('#prEnd').value);
+    case 'pr-rebuild': {
+      const keep = {}; run.rows.forEach(r => { keep[r.uid] = { stat: r.stat, bonus: r.bonus, other: r.other }; });
+      run.rows = payRows(run.start, run.end, { withReceipts: true }).map(r => Object.assign(r, keep[r.uid] || {}));
+      saveRec('payRuns', run); return toast('Rebuilt from current hours');
+    }
+    case 'pr-del': if (!confirm('Delete this draft pay run?')) return; deleteRec('payRuns', run); return go('money');
+    case 'pr-approve': {
+      if (run.rows.some(r => r.missingRate) && !confirm('Some people have hours with no pay rate. Approve anyway?')) return;
+      run.status = 'Approved'; run.approvedBy = me().name; run.approvedAt = Date.now();
+      // lock the hours to this run, pay back the receipts, and cost the field labour to the sites
+      run.rows.forEach(r => {
+        r.hourIds.forEach(h => { const x = S.hours[h]; if (x && !x.payRun) { x.payRun = run.id; saveRec('hours', x, true); } });
+        r.receiptIds.forEach(rid => { const x = S.rcpts[rid]; if (x && !x.reimbursedAt) { x.reimbursedAt = Date.now(); x.reimbursedBy = me().name + ' (pay run ' + fmtD(run.end) + ')'; saveRec('rcpts', x, true); } });
+      });
+      saveRec('payRuns', run); if (pcfg().postCost) postLabourCost(run);
+      return toast('Pay run approved');
+    }
+    case 'pr-reopen': run.status = 'Draft'; saveRec('payRuns', run); return;
+    case 'pr-paid': run.status = 'Paid'; run.paidAt = Date.now(); saveRec('payRuns', run); return toast('Marked paid');
+    case 'pr-csv': return payCsv(run);
+    case 'pr-bills': return contractorBills(run);
+    case 'pr-print': return printRun(run);
+    case 'pr-savecfg': {
+      const c = pcfg(); $$('[data-pc]').forEach(el => { const k = el.dataset.pc; c[k] = el.type === 'checkbox' ? el.checked : el.type === 'number' ? num(el.value) : el.value.trim(); });
+      S.pcfg = c; lsSet(LS.pcfg, c); Cloud.savePcfg(c); return toast('Payroll settings saved');
+    }
+  }
+}
+function payCsv(run) {
+  const q = v => { const s = String(v == null ? '' : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const head = ['Employee', 'Payroll ID', 'Company', 'Period start', 'Period end', 'Pay date', 'Field regular h', 'Field rate', 'Field OT h', 'Field OT rate', 'Shop regular h', 'Shop rate', 'Shop OT h', 'Shop OT rate',
+    'Travel h', 'Travel rate', 'Regular $', 'Overtime $', 'Travel $', 'Vacation pay $', 'Stat holiday $', 'Bonus $', 'Other taxable $', 'Gross taxable $', 'Subsistence $', 'Subsistence taxable', 'Reimbursements $', 'Total $'];
+  const lines = [head.join(',')].concat(run.rows.filter(r => r.type === 'Employee').map(r => { const x = rowTotals(r); const p = payOf(r.uid) || {};
+    return [r.name, p.payrollId, coById(r.company).name, run.start, run.end, run.payDate, hh(r.fieldST), r.fieldRate, hh(r.fieldOT), cents(r.fieldRate * r.otMult), hh(r.shopST), r.shopRate, hh(r.shopOT), cents(r.shopRate * r.otMult),
+      hh(r.travel), r.travelRate, r.regular, r.overtime, r.travelPay, r.vacation, num(r.stat), num(r.bonus), num(r.other), x.taxable, r.sub, pcfg().subTaxable ? 'Y' : 'N', num(r.reimbursement), x.total].map(q).join(','); }));
+  download('Payroll ' + run.start + ' to ' + run.end + '.csv', lines.join('\r\n'));
+}
+function contractorBills(run) {
+  const by = {}; run.rows.filter(r => r.type === 'Contractor').forEach(r => { (by[r.company] = by[r.company] || []).push(r); });
+  const acct = pcfg().contractorAccount;
+  if (!acct) toast('Set the contractor expense account in Payroll settings', true);
+  Object.entries(by).forEach(([cid, rows]) => {
+    const co = coById(cid);
+    const q = v => { const s = String(v == null ? '' : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    const lines = [XERO_COLS.join(',')];
+    rows.forEach(r => { const x = rowTotals(r);
+      const base = { '*ContactName': r.business || r.name, '*InvoiceNumber': 'PAY-' + run.end.replace(/-/g, '') + '-' + r.uid.slice(-4).toUpperCase(), '*InvoiceDate': xeroDate(run.end, co.dateFmt), '*DueDate': xeroDate(run.payDate, co.dateFmt), '*Quantity': 1, '*AccountCode': acct, Currency: 'CAD' };
+      lines.push(XERO_COLS.map(c => q(Object.assign({}, base, { Description: `Services ${fmtD(run.start)} – ${fmtD(run.end)}: ${hh(r.fieldST + r.fieldOT)} h field, ${hh(r.shopST + r.shopOT)} h shop${r.sub ? ', subsistence ' + money(r.sub) : ''}`,
+        '*UnitAmount': x.fee.toFixed(2), '*TaxType': x.gst ? co.taxRate : co.taxNone, TaxAmount: x.gst.toFixed(2) })[c])).join(','));
+      if (num(r.reimbursement)) lines.push(XERO_COLS.map(c => q(Object.assign({}, base, { Description: 'Receipt reimbursements (' + r.receiptIds.length + ')', '*UnitAmount': cents(r.reimbursement).toFixed(2), '*TaxType': co.taxNone, TaxAmount: '0.00' })[c])).join(','));
+    });
+    download('Xero contractor bills ' + co.short + ' ' + run.end + '.csv', lines.join('\r\n'));
+  });
+}
+async function postLabourCost(run) {
+  if (local()) return;
+  const burden = 1 + num(pcfg().burdenPct) / 100; const sites = {};
+  run.rows.forEach(r => r.bySite.forEach(s => { if (!s.siteId) return;
+    const cost = (s.st * r.fieldRate + s.ot * r.fieldRate * (r.type === 'Contractor' ? 1 : r.otMult)) * (r.type === 'Contractor' ? 1 : burden * (1 + r.vacPct / 100));
+    (sites[s.siteId] = sites[s.siteId] || { cost: 0, hours: 0 }); sites[s.siteId].cost += cost; sites[s.siteId].hours += s.st + s.ot; }));
+  const C = Cloud.T().collection('costs');
+  try {
+    await Promise.all(Object.entries(sites).map(([sid, v]) => C.doc('ct_pay_' + run.id + '_' + sid).set({
+      id: 'ct_pay_' + run.id + '_' + sid, tenantId: Cloud.tid, siteId: sid, scopeId: null, afeId: null, cat: 'Labour',
+      desc: 'Field labour ' + fmtD(run.start) + ' – ' + fmtD(run.end) + ' (' + hh(v.hours) + ' h, internal cost)', budget: 0, committed: 0,
+      actual: cents(v.cost), forecast: cents(v.cost), vendor: 'Payroll', invoice: '', date: run.end, payRun: run.id, billing: 'Internal', _ts: Date.now() })));
+    toast('Field labour cost posted to ' + Object.keys(sites).length + ' site' + (Object.keys(sites).length === 1 ? '' : 's'));
+  } catch (e) { console.warn('labour cost', e); }
+}
+function printRun(run) {
+  const t = run.rows.map(r => [r, rowTotals(r)]);
+  $('#printArea').innerHTML = `<div class="sheet">${sheetTop('PAY RUN', fmtD(run.start) + ' – ' + fmtD(run.end) + ' · pay date ' + fmtD(run.payDate))}
+    <table><tr><th>Name</th><th>Type</th><th>Co.</th><th class="num">Field h</th><th class="num">Shop h</th><th class="num">Travel h</th><th class="num">Sub d</th><th class="num">Wages</th><th class="num">Vac</th><th class="num">Other</th><th class="num">Non-tax</th><th class="num">GST</th><th class="num">Total</th></tr>
+    ${t.map(([r, x]) => `<tr><td>${esc(r.name)}</td><td>${r.type === 'Contractor' ? 'Contr.' : 'Emp.'}</td><td>${esc(coById(r.company).short)}</td><td class="num">${hh(r.fieldST + r.fieldOT)}</td><td class="num">${hh(r.shopST + r.shopOT)}</td><td class="num">${hh(r.travel)}</td><td class="num">${r.subDays}</td>
+      <td class="num">${money(r.regular + r.overtime + r.travelPay)}</td><td class="num">${money(r.vacation)}</td><td class="num">${money(num(r.stat) + num(r.bonus) + num(r.other))}</td><td class="num">${money(x.nonTax + (r.type === 'Contractor' ? r.sub : 0))}</td><td class="num">${money(x.gst)}</td><td class="num"><b>${money(x.total)}</b></td></tr>`).join('')}
+    <tr><td colspan="12"><b>Total</b></td><td class="num"><b>${money(t.reduce((s, [, x]) => s + x.total, 0))}</b></td></tr></table>
+    <div class="note-s">Employee amounts are gross; CPP, EI and income tax are calculated by ${esc(pcfg().provider || 'the payroll provider')}. Status: ${esc(run.status)}${run.approvedBy ? ' — approved by ' + esc(run.approvedBy) : ''}.</div>${sheetFoot()}</div>`;
+  setTimeout(() => window.print(), 150);
+}
+Cloud.savePcfg = async function (c) {
+  if (local()) return;
+  try { await this.T().collection('billing').doc('payroll').set(Object.assign(cleanTree(clone(c)), { tenantId: this.tid, _ts: Date.now() })); }
+  catch (e) { toast('Could not save payroll settings — publish the updated rules', true); }
+};
+function payClick(e) {
+  const t = e.target.closest('[data-pv],[data-pperson],[data-prun],[data-act^="pr-"]'); if (!t) return false;
+  const d = t.dataset;
+  if (d.pv) { S.pv = d.pv; S.bv = 'pay'; go('money'); return true; }
+  if (d.pperson) { personPayDialog(d.pperson); return true; }
+  if (d.prun) { go('prun', d.prun); return true; }
+  if (d.act) { e.preventDefault && e.preventDefault(); payAction(d.act, d); return true; }
+  return false;
+}
+function payInput(e) {
+  const k = e.target.dataset.padj; if (!k) return false;
+  const run = S.payRuns[S.param]; if (!run || run.status !== 'Draft') return true;
+  const [u, f] = k.split('.'); const r = run.rows.find(x => x.uid === u); if (r) { r[f] = num(e.target.value); }
+  if (e.type === 'change') { saveRec('payRuns', run, true); render(); }
+  return true;
 }
 
 /* ===================================================================== BOOT */
