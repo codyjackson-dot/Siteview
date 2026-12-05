@@ -210,6 +210,8 @@ service cloud.firestore {
                           && unchanged('material') && unchanged('third'));
       }
       match /invoices/{id} { allow read: if inTenant(t); allow write: if canEdit(t); }
+      // ProTech billing setup: contractor details, remit-to and client bill-to addresses for proper invoices
+      match /billing/{id}  { allow read: if inTenant(t) && editRole(); allow write: if canEdit(t); }
       match /rates/{id}    { allow read: if inTenant(t); allow write: if canAdmin(t); }
 
       // ---------- hours (ProTech timesheets) ----------

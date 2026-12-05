@@ -301,6 +301,7 @@ textarea.inp{min-height:76px;resize:vertical}
     <button data-nav="records"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4"/></svg><span>Tickets</span><b class="badge hidden" id="rejBadge"></b></button>
     <button data-nav="new" class="new"><div class="plus"><svg viewBox="0 0 24 24" style="stroke:#fff;stroke-width:2.4"><path d="M12 5v14M5 12h14"/></svg></div><span>New</span></button>
     <button data-nav="hours"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg><span>Hours</span><b class="badge hidden" id="apprBadge"></b></button>
+    <button data-nav="billing" class="hidden"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span>Billing</span><b class="badge hidden" id="billBadge"></b></button>
     <button data-nav="more"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.2"/><path d="M5 20c1.2-3.6 4-5 7-5s5.8 1.4 7 5"/></svg><span>More</span></button>
   </nav>
 </div>
@@ -331,7 +332,7 @@ const GROUND = ['Dry / firm', 'Wet', 'Muddy', 'Frozen', 'Snow covered'];
 const EDIT_ROLES = ['Provider admin', 'Admin', 'Project manager'];
 const FIELD_ROLES = EDIT_ROLES.concat(['Field lead']);
 const FIELD_STATUS = ['Draft', 'Field complete', 'Rejected'];
-const COLL = { tickets: 'lems', reports: 'dailyReports', hours: 'timesheets' };
+const COLL = { tickets: 'lems', reports: 'dailyReports', hours: 'timesheets', inv: 'invoices' };
 
 /* ===================================================================== utilities */
 const $  = (s, r) => (r || document).querySelector(s);
@@ -386,7 +387,8 @@ const opts = (list, v) => list.map(x => `<option${x === v ? ' selected' : ''}>${
 /* ===================================================================== local state */
 const LS = {
   tickets: 'protech.v1.tickets', reports: 'protech.v1.reports', hours: 'protech.v1.hours',
-  sites: 'protech.v1.sites', users: 'protech.v1.users', set: 'protech.v1.settings', site: 'protech.v1.site', refs: 'protech.v1.refs'
+  sites: 'protech.v1.sites', users: 'protech.v1.users', set: 'protech.v1.settings', site: 'protech.v1.site', refs: 'protech.v1.refs',
+  inv: 'protech.v1.invoices', rateBook: 'protech.v1.ratebook', clients: 'protech.v1.clients', billing: 'protech.v1.billing'
 };
 const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { console.warn('localStorage full', e); } };
@@ -400,6 +402,7 @@ const S = {
   sites: lsGet(LS.sites, []), users: lsGet(LS.users, []), refs: lsGet(LS.refs, { rates: [], scopes: [], afes: [] }),
   settings: Object.assign({}, DEFAULT_SETTINGS, lsGet(LS.set, {})),
   site: lsGet(LS.site, null),
+  inv: lsGet(LS.inv, {}), rateBook: lsGet(LS.rateBook, []), clients: lsGet(LS.clients, []), billing: lsGet(LS.billing, null), bv: 'ready',
   view: 'home', param: null,
   filter: { scope: 'site', type: '', status: '', q: '' },
   hv: { tab: 'mine', week: null }
@@ -471,6 +474,12 @@ const Cloud = {
     this.listen('hours', isField()
       ? this.T().collection('timesheets').where('date', '>=', addDays(today(), -150))
       : this.T().collection('timesheets').where('uid', '==', this.uid));
+    if (isEdit()) {
+      this.listen('inv', this.T().collection('invoices'));
+      this.unsub.push(this.T().collection('billing').doc('settings').onSnapshot(d => {
+        if (d.exists) { const o = d.data(); delete o._ts; S.billing = o; lsSet(LS.billing, o); rerender(); }
+      }, e => console.warn('billing settings', e)));
+    }
   },
   listen(kind, ref) {
     this.unsub.push(ref.onSnapshot(q => {
@@ -507,6 +516,7 @@ const Cloud = {
     if (!docs) return null;
     const clients = {};
     try { (await this.T().collection('clients').get()).forEach(d => { clients[d.id] = d.data(); }); } catch (e) {}
+    if (Object.keys(clients).length) { S.clients = Object.entries(clients).map(([id, c]) => ({ id, name: c.name || 'Client' })).sort((a, b) => a.name.localeCompare(b.name)); lsSet(LS.clients, S.clients); }
     return docs.filter(s => !s.archived).map(s => ({
       id: s.id, name: s.name || s.uwi || 'Site', loc: s.lsd || s.surfaceLoc || s.uwi || '',
       uwi: s.uwi || '', clientId: s.clientId || '', client: (clients[s.clientId] || {}).name || '', phase: s.phase || ''
@@ -525,6 +535,7 @@ const Cloud = {
     if (local()) return null;
     const get = async n => { try { return (await this.T().collection(n).get()).docs.map(d => Object.assign({ id: d.id }, d.data())); } catch (e) { return null; } };
     const [rates, scopes, afes] = await Promise.all([get('rates'), get('scopes'), get('afes')]);
+    if (rates && isEdit()) { S.rateBook = rates.filter(r => r.kind !== 'settings' && (r.labour || r.equip)); lsSet(LS.rateBook, S.rateBook); }
     return {
       rates: (rates || S.refs.rates).filter(r => r.kind !== 'settings').map(r => ({
         clientId: r.clientId || '', labour: (r.labour || []).map(x => x.code).filter(Boolean),
@@ -542,7 +553,7 @@ const Cloud = {
     await this.T().collection('docs').doc(docId).set({
       id: docId, tenantId: this.tid, siteId: rec.siteId, scopeId: rec.scopeId || null, path, folder: path, name,
       type: 'application/pdf', size: blob.size, by: this.name || this.email || 'ProTech', at: Date.now(),
-      source: 'protech', recordId: rec.id, kind: kind === 'tickets' ? 'Field ticket' : 'Daily report', _ts: Date.now()
+      source: 'protech', recordId: rec.id, kind: kind === 'tickets' ? 'Field ticket' : kind === 'inv' ? 'Invoice' : 'Daily report', _ts: Date.now()
     });
     return docId;
   },
@@ -892,7 +903,7 @@ let ED = null;   // { kind, r } being edited
 function go(view, param) {
   if (ED && view !== 'edit') ED = null;
   S.view = view; S.param = param == null ? null : param;
-  $$('#bnav [data-nav]').forEach(b => b.classList.toggle('on', b.dataset.nav === view || ((view === 'tview' || view === 'rview') && b.dataset.nav === 'records')));
+  $$('#bnav [data-nav]').forEach(b => b.classList.toggle('on', b.dataset.nav === view || ((view === 'tview' || view === 'rview') && b.dataset.nav === 'records') || (view === 'invview' && b.dataset.nav === 'billing')));
   $('#bnav').classList.toggle('hidden', view === 'edit');
   render(); window.scrollTo(0, 0);
 }
@@ -900,10 +911,11 @@ function render() {
   renderSitebar(); renderBadges();
   const v = S.view;
   const html = v === 'home' ? vHome() : v === 'new' ? vNew() : v === 'records' ? vRecords() : v === 'hours' ? vHours()
-    : v === 'more' ? vMore() : v === 'tview' ? vTicket(S.param) : v === 'rview' ? vReport(S.param) : v === 'edit' ? vEdit() : vHome();
+    : v === 'more' ? vMore() : v === 'tview' ? vTicket(S.param) : v === 'rview' ? vReport(S.param) : v === 'edit' ? vEdit()
+    : v === 'billing' ? vBilling() : v === 'invview' ? vInvoice(S.param) : vHome();
   $('#main').innerHTML = html;
   if (v === 'edit') afterEditRender();
-  if (v === 'tview' || v === 'rview') fitSheet();
+  if (v === 'tview' || v === 'rview' || v === 'invview') fitSheet();
 }
 // redraw on data changes, but never under someone's thumb while they are filling something in
 function rerender() { renderBadges(); renderSitebar(); if (S.view !== 'edit' && !$('#modal')) render(); }
@@ -913,6 +925,9 @@ function renderBadges() {
   const b = $('#rejBadge'); if (b) { b.textContent = rej; b.classList.toggle('hidden', !rej); }
   const pend = isEdit() && !local() ? list('hours').filter(h => h.status === 'Submitted').length : 0;
   const a = $('#apprBadge'); if (a) { a.textContent = pend; a.classList.toggle('hidden', !pend); }
+  const bn = $('#bnav [data-nav="billing"]'); if (bn) bn.classList.toggle('hidden', !canBill());
+  const toBill = canBill() ? list('tickets').filter(t => ['Field complete', 'Submitted', 'Signed'].includes(t.status)).length : 0;
+  const bb = $('#billBadge'); if (bb) { bb.textContent = toBill; bb.classList.toggle('hidden', !toBill); }
 }
 function renderSitebar() {
   const s = S.site;
@@ -1359,7 +1374,7 @@ function startReport(id) {
   ED = { kind: 'reports', r: newReport() }; go('edit');
   setTimeout(() => { if (ED && ED.kind === 'reports' && list('tickets').some(x => x.date === ED.r.date && x.siteId === ED.r.siteId)) fillFromTicket(); }, 50);
 }
-function vEdit() { if (!ED) return vHome(); return ED.kind === 'tickets' ? edTicket(ED.r) : edReport(ED.r); }
+function vEdit() { if (!ED) return vHome(); return ED.kind === 'tickets' ? edTicket(ED.r) : ED.kind === 'price' ? edPrice(ED.r) : ED.kind === 'invb' ? edInvb(ED.r) : edReport(ED.r); }
 
 const inp = (k, v, x) => `<input class="inp" data-k="${k}" value="${esc(v == null ? '' : v)}"${x || ''}>`;
 const numI = (k, v, x) => `<input class="inp" type="number" step="0.25" inputmode="decimal" data-k="${k}" value="${esc(v == null ? '' : v)}"${x || ''}>`;
@@ -1479,7 +1494,7 @@ function edReport(r) {
 }
 
 /* ---------- editor wiring ---------- */
-function afterEditRender() { $$('canvas[data-sig]').forEach(initSig); }
+function afterEditRender() { $$('canvas[data-sig]').forEach(initSig); if (ED && ED.kind === 'price') priceLive(); if (ED && ED.kind === 'invb') invLive(); }
 function initSig(cv) {
   const box = cv.parentElement; const ratio = Math.max(1, window.devicePixelRatio || 1);
   cv.width = box.clientWidth * ratio; cv.height = box.clientHeight * ratio;
@@ -1505,7 +1520,7 @@ function onSigned(path, data) {
 let autoT = null;
 function queueAutosave() { clearTimeout(autoT); autoT = setTimeout(autosave, 1200); }
 function autosave() {
-  if (!ED) return;
+  if (!ED || ED.kind === 'price' || ED.kind === 'invb') return;
   const r = ED.r;
   if (ED.kind === 'tickets') {
     const cur = S.tickets[r.id];
@@ -1516,6 +1531,16 @@ function autosave() {
 }
 function edInput(e) {
   const el = e.target; const r = ED.r;
+  if (el.dataset.pick) {
+    const ids = new Set(r.ticketIds || []); el.checked ? ids.add(el.dataset.pick) : ids.delete(el.dataset.pick);
+    r.ticketIds = Array.from(ids); return invLive();
+  }
+  if (ED.kind === 'price' || ED.kind === 'invb') {
+    const k = el.dataset.k; if (!k) return;
+    setP(r, k, el.type === 'checkbox' ? el.checked : el.value);
+    if (ED.kind === 'price') priceLive(); else { invLive(); if (k === 'termsDays' && e.type === 'change') reEdit(); }
+    return;
+  }
   if (el.dataset.siteOf) {
     const s = siteById(el.value);
     if (s) setRecSite(r, s);
@@ -1546,6 +1571,12 @@ async function edClick(e) {
   if (d.clrsig) { const cv = $(`canvas[data-sig="${d.clrsig}"]`); if (cv) { cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); const ph = $('.ph', cv.parentElement); if (ph) ph.style.display = ''; } setP(r, d.clrsig, ''); queueAutosave(); return true; }
   if (d.resign) { setP(r, d.resign, ''); if (d.resign === 'fieldSig') { r.fieldSignedAt = null; r.sigKey = ''; } queueAutosave(); reEdit(); return true; }
   if (t.matches('[data-rmph]')) { r.photos.splice(+d.rmph, 1); queueAutosave(); reEdit(); return true; }
+  if (ED.kind === 'price' || ED.kind === 'invb') {
+    if (d.act === 'cancel') { const k = ED.kind, id = r.id; ED = null; if (k === 'invb' && S.inv[id]) go('invview', id); else go('billing'); return true; }
+    if (d.act && d.act.indexOf('price-') === 0) { await priceAction(d.act); return true; }
+    if (d.act === 'inv-save') { saveInvoice(); return true; }
+    return false;
+  }
   switch (d.act) {
     case 'cancel': clearTimeout(autoT); autosave(); { const id = r.id, k = ED.kind; ED = null; go(S[k][id] ? (k === 'tickets' ? 'tview' : 'rview') : 'home', id); } return true;
     case 'save':
@@ -1668,13 +1699,13 @@ async function buildPdf(html, label) {
   }
   return pdf.output('blob');
 }
-const sheetFor = (kind, r) => kind === 'tickets' ? ticketSheet(r) : reportSheet(r);
+const sheetFor = (kind, r) => kind === 'tickets' ? ticketSheet(r) : kind === 'inv' ? invoiceSheet(r) : reportSheet(r);
 async function downloadPdf(kind, r) {
   toast('Building PDF…');
   try {
     const b = await buildPdf(sheetFor(kind, r), r.number);
     const a = document.createElement('a'); a.href = URL.createObjectURL(b);
-    a.download = r.number + (kind === 'tickets' ? ' Field ticket' : ' Daily report') + '.pdf';
+    a.download = (kind === 'inv' ? 'Invoice ' + r.number + ' ' + (r.clientName || '') : r.number + (kind === 'tickets' ? ' Field ticket' : ' Daily report')) + '.pdf';
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   } catch (e) { toast(e.message || 'PDF failed', true); }
 }
@@ -1699,6 +1730,7 @@ function wire() {
   });
   main.addEventListener('click', async e => {
     if (S.view === 'edit' && await edClick(e)) return;
+    if (S.view !== 'edit' && canBill() && billClick(e)) return;
     const t = e.target.closest('[data-nav],[data-tick],[data-rep],[data-act],[data-hrs],[data-htab],[data-wk],[data-appr],[data-rej],[data-person]'); if (!t) return;
     const d = t.dataset;
     if (d.appr) { const h = S.hours[d.appr]; h.status = 'Approved'; h.approvedBy = me().name; h.approvedAt = Date.now(); saveRec('hours', h); return toast('Approved'); }
@@ -1747,8 +1779,523 @@ function wire() {
   });
   window.addEventListener('online', () => { Cloud.dot('syncing'); retryPending(); setTimeout(() => Cloud.dot(local() ? 'local' : 'ok'), 2500); });
   window.addEventListener('offline', () => Cloud.dot('offline'));
-  window.addEventListener('resize', () => { if (S.view === 'tview' || S.view === 'rview') fitSheet(); });
+  window.addEventListener('resize', () => { if (['tview', 'rview', 'invview'].includes(S.view)) fitSheet(); });
   setInterval(() => { const el = $('#clkElapsed'); if (el) el.textContent = elapsed(+el.dataset.since); }, 20000);
+}
+
+/* =====================================================================
+   BILLING — office only (Provider admin / Admin / Project manager)
+   Price & approve field tickets, then roll approved tickets into a
+   proper invoice under Alberta's Prompt Payment and Construction Lien Act.
+   Invoices live in SiteView's own /invoices list in SiteView's format.
+   ===================================================================== */
+const GST_RATE = 0.05;
+const cents = v => Math.round(num(v) * 100) / 100;
+const money = v => '$' + cents(v).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const DEFAULT_BILLING = {
+  legalName: 'Retired Environmental', address: '', phone: '', email: '', gstNo: '',
+  remitName: '', remitTitle: '', remitContact: '', remitAddress: '', payMethods: '',
+  termsDays: 28, holdbackPct: 0, folder: 'Invoices', fileOnSend: true,
+  interest: 'Overdue amounts bear interest at 1.5% per month (18% per annum) from the due date until paid.',
+  clients: {}
+};
+const billing = () => Object.assign({}, DEFAULT_BILLING, S.billing || {}, { clients: (S.billing && S.billing.clients) || {} });
+const clientName = id => (S.clients.find(c => c.id === id) || {}).name || (list('tickets').find(t => t.clientId === id) || {}).client || 'Client';
+const canBill = () => isEdit();
+
+/* ---------- rate book & ticket arithmetic (identical to SiteView) ---------- */
+function rateBook(clientId) {
+  const rs = S.rateBook || [];
+  return rs.find(r => r.clientId && r.clientId === clientId) || rs.find(r => !r.clientId)
+    || { labour: [], equip: [], markup: { labour: 0, equip: 0, material: 0, third: 0 } };
+}
+function applyRatesTo(t) {
+  const rb = rateBook(t.clientId);
+  (t.labour || []).forEach(l => {
+    const m = (rb.labour || []).find(x => String(x.code).toLowerCase() === String(l.cls).toLowerCase());
+    if (m && !num(l.rate)) { l.rate = m.st; l.otRate = m.ot; }
+  });
+  (t.equip || []).forEach(e => {
+    const m = (rb.equip || []).find(x => String(x.desc).toLowerCase() === String(e.desc).toLowerCase());
+    if (m && !num(e.rate)) { e.rate = e.uom === 'day' ? m.day : m.hr; e.standbyRate = m.standby; }
+  });
+}
+function lemTotals(t) {
+  const mk = rateBook(t.clientId).markup || {};
+  const labour = (t.labour || []).reduce((s, l) => s + num(l.st) * num(l.rate) + num(l.ot) * (num(l.otRate) || num(l.rate) * 1.5) + num(l.sub) + num(l.travel), 0);
+  const equip = (t.equip || []).reduce((s, e) => s + num(e.qty) * num(e.rate) + num(e.standby) * num(e.standbyRate), 0);
+  const material = (t.material || []).reduce((s, m) => s + num(m.qty) * num(m.price), 0);
+  const third = (t.third || []).filter(x => !x.direct).reduce((s, x) => s + num(x.amount), 0);
+  const direct = (t.third || []).filter(x => x.direct).reduce((s, x) => s + num(x.amount), 0);
+  const L = labour * (1 + num(mk.labour) / 100), E = equip * (1 + num(mk.equip) / 100),
+        M = material * (1 + num(mk.material) / 100), T = third * (1 + num(mk.third) / 100);
+  const marked = L + E + M + T;
+  return { labour, equip, material, third, direct, L, E, M, T, mk,
+           markup: marked - labour - equip - material - third,
+           subtotal: marked, gst: marked * GST_RATE, total: marked * (1 + GST_RATE), projectCost: marked + direct };
+}
+const unpriced = t => (t.labour || []).some(l => (num(l.st) || num(l.ot)) && !num(l.rate))
+  || (t.equip || []).some(e => num(e.qty) && !num(e.rate)) || (t.material || []).some(m => num(m.qty) && !num(m.price));
+
+/* ---------- cost posting, as SiteView does when a ticket is saved ---------- */
+Cloud.postCosts = async function (t) {
+  if (local()) return;
+  const tot = lemTotals(t); const firm = ['Approved', 'Invoiced'].includes(t.status);
+  const tag = firm ? '' : ' (' + String(t.status).toLowerCase() + ')';
+  const C = this.T().collection('costs');
+  try {
+    const old = await C.where('lemId', '==', t.id).get();
+    await Promise.all(old.docs.map(d => d.ref.delete()));
+    const base = { tenantId: this.tid, siteId: t.siteId, scopeId: t.scopeId || null, afeId: t.afeId || null, cat: 'Subcontract', budget: 0, invoice: t.number, date: t.date, lemId: t.id, _ts: Date.now() };
+    await C.doc('ct_lem_' + t.id).set(Object.assign({}, base, { id: 'ct_lem_' + t.id, desc: 'Field ticket ' + t.number + tag,
+      committed: firm ? 0 : cents(tot.subtotal), actual: firm ? cents(tot.subtotal) : 0, forecast: cents(tot.subtotal),
+      vendor: 'Retired Environmental', billing: 'Rebilled' }));
+    await Promise.all((t.third || []).filter(x => x.direct && num(x.amount)).map((x, i) => C.doc('ct_lem_' + t.id + '_d' + i).set(Object.assign({}, base, {
+      id: 'ct_lem_' + t.id + '_d' + i, desc: (x.desc || 'Third party') + ' — direct billed' + tag,
+      committed: firm ? 0 : cents(x.amount), actual: firm ? cents(x.amount) : 0, forecast: cents(x.amount), vendor: x.vendor || 'Third party', billing: 'Direct' }))));
+  } catch (e) { console.warn('post costs', e); }
+};
+Cloud.saveBilling = async function (b) {
+  if (local()) return;
+  try { await this.T().collection('billing').doc('settings').set(Object.assign(cleanTree(clone(b)), { tenantId: this.tid, _ts: Date.now() })); }
+  catch (e) { console.warn('billing settings', e); toast('Could not save billing setup to the server — publish the updated rules', true); }
+};
+
+/* ---------- dates under the PPCLA ---------- */
+// The 28-day payment clock and 14-day dispute window run from the day the owner RECEIVES the proper invoice.
+function invDates(i) {
+  const rec = i.receivedDate || '';
+  const days = num(i.termsDays) || 28;
+  return { rec, due: rec ? addDays(rec, days) : '', dispute: rec ? addDays(rec, 14) : '' };
+}
+const daysBetween = (a, b) => Math.round((dOf(b) - dOf(a)) / 86400000);
+function invState(i) {
+  if (i.status === 'Void') return { label: 'Void', tone: 'draft' };
+  if (i.status === 'Paid') return { label: 'Paid', tone: 'ok' };
+  if (i.status === 'Draft') return { label: 'Draft', tone: 'draft' };
+  const d = invDates(i);
+  if (d.due && today() > d.due) return { label: 'Overdue ' + daysBetween(d.due, today()) + ' d', tone: 'bad' };
+  if (num(i.disputed)) return { label: 'Disputed', tone: 'bad' };
+  return { label: d.due ? 'Due in ' + daysBetween(today(), d.due) + ' d' : 'Sent', tone: 'open' };
+}
+const owing = i => cents(num(i.payable != null ? i.payable : i.total) - num(i.paidAmount));
+
+/* ===================================================================== VIEWS */
+function vBilling() {
+  if (!canBill()) return '<div class="empty">Billing is for office staff.</div>';
+  const tab = S.bv || 'ready';
+  let h = `<h1>Billing</h1><div class="tabs">${[['ready', 'Tickets'], ['invoices', 'Invoices'], ['setup', 'Setup']]
+    .map(t => `<button data-btab="${t[0]}" class="${tab === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>`;
+  const b = billing();
+  const setupGaps = ['legalName', 'address', 'gstNo', 'remitName'].filter(k => !String(b[k] || '').trim());
+  if (setupGaps.length && tab !== 'setup') h += `<div class="banner warn" data-btab="setup" style="cursor:pointer">Finish <b>Setup</b> before sending invoices — a proper invoice needs your business address, GST number and who to pay.</div>`;
+
+  if (tab === 'ready') {
+    const tix = list('tickets').filter(visible);
+    const toPrice = tix.filter(t => ['Field complete', 'Submitted', 'Signed'].includes(t.status)).sort((a, b) => a.date.localeCompare(b.date));
+    const ready = tix.filter(t => t.status === 'Approved' && !t.invoiceId);
+    const old = ready.filter(t => daysBetween(t.date, today()) > 31);
+    if (old.length) h += `<div class="banner warn">${old.length} approved ticket${old.length > 1 ? 's are' : ' is'} more than 31 days old and not invoiced. Under the PPCLA you invoice at least every 31 days unless the contract says otherwise.</div>`;
+    h += `<h2>To price &amp; approve (${toPrice.length})</h2><div class="card">${toPrice.length ? toPrice.map(t => {
+      const tot = lemTotals(t);
+      return `<div class="row" data-price="${t.id}"><div class="ic">FT</div><div class="mid"><div class="t1">${esc(t.number)} · ${esc(t.siteName || '')}</div>
+        <div class="t2">${esc(fmtD(t.date))} · ${esc(t.client || clientName(t.clientId))}${t.fieldSig ? ' · client signed' : ' · not signed'}${unpriced(t) ? ' · needs rates' : ''}</div></div>
+        <div style="text-align:right"><div class="hrs">${money(tot.subtotal)}</div>${tPill(t.status)}</div></div>`; }).join('')
+      : '<div class="empty">Nothing waiting. Tickets the crew sends land here.</div>'}</div>`;
+    const byC = {}; ready.forEach(t => { (byC[t.clientId || ''] = byC[t.clientId || ''] || []).push(t); });
+    h += `<h2>Approved, ready to invoice</h2>`;
+    h += Object.keys(byC).length ? Object.entries(byC).map(([cid, ts]) => {
+      const sum = ts.reduce((s, t) => s + lemTotals(t).subtotal, 0);
+      return `<div class="card"><div class="card-b" style="display:flex;align-items:center;gap:10px"><div style="flex:1"><div style="font-weight:700">${esc(clientName(cid))}</div>
+        <div style="font-size:12.5px;color:var(--soft)">${ts.length} ticket${ts.length > 1 ? 's' : ''} · ${esc(fmtD(ts.map(t => t.date).sort()[0]))} – ${esc(fmtD(ts.map(t => t.date).sort().pop()))} · ${money(sum)} + GST</div></div>
+        <button class="btn pri sm" data-invnew="${esc(cid)}">Invoice</button></div>
+        ${ts.sort((a, b) => a.date.localeCompare(b.date)).map(t => `<div class="row" data-price="${t.id}"><div class="mid"><div class="t1">${esc(t.number)} · ${esc(t.siteName || '')}</div><div class="t2">${esc(fmtD(t.date))}</div></div><div class="hrs">${money(lemTotals(t).subtotal)}</div></div>`).join('')}</div>`;
+    }).join('') : '<div class="card"><div class="empty">No approved tickets waiting to be invoiced.</div></div>';
+  }
+
+  if (tab === 'invoices') {
+    const invs = list('inv').sort((a, b) => (b.date + b.number).localeCompare(a.date + a.number));
+    const out = invs.filter(i => ['Sent', 'Overdue'].includes(i.status));
+    const od = out.filter(i => invState(i).label.indexOf('Overdue') === 0);
+    h += `<div class="stats"><div class="stat"><div class="n">${money(out.reduce((s, i) => s + owing(i), 0)).replace('.00', '')}</div><div class="l">Outstanding</div></div>
+      <div class="stat${od.length ? ' warn' : ''}"><div class="n">${od.length}</div><div class="l">Overdue</div></div>
+      <div class="stat"><div class="n">${invs.filter(i => i.status === 'Draft').length}</div><div class="l">Drafts</div></div>
+      <div class="stat"><div class="n">${out.filter(i => num(i.disputed)).length}</div><div class="l">Disputed</div></div></div>`;
+    h += `<div class="card">${invs.length ? invs.map(i => { const st = invState(i); const d = invDates(i);
+      return `<div class="row" data-inv="${i.id}"><div class="ic">INV</div><div class="mid"><div class="t1">${esc(i.number)} · ${esc(i.clientName || clientName(i.clientId))}</div>
+        <div class="t2">${esc(fmtD(i.date))}${d.due && i.status !== 'Paid' ? ' · due ' + esc(fmtD(d.due)) : ''} · ${(i.ticketIds || []).length} ticket${(i.ticketIds || []).length === 1 ? '' : 's'}</div></div>
+        <div style="text-align:right"><div class="hrs">${money(i.total)}</div><span class="pill ${st.tone}">${esc(st.label)}</span></div></div>`; }).join('')
+      : '<div class="empty">No invoices yet.</div>'}</div>`;
+  }
+
+  if (tab === 'setup') {
+    const f = (k, label, ph, ta) => `<div class="fld"><label>${label}</label>${ta ? `<textarea class="inp" data-bset="${k}" placeholder="${esc(ph || '')}">${esc(b[k])}</textarea>` : `<input class="inp" data-bset="${k}" value="${esc(b[k])}" placeholder="${esc(ph || '')}">`}</div>`;
+    h += `<div class="card"><div class="card-b"><div style="font-weight:700">Contractor (appears on every invoice)</div>
+      ${f('legalName', 'Legal business name')}${f('address', 'Business address', 'Box / street, Thorsby, AB  T0C 2P0', 1)}
+      <div class="g2">${f('phone', 'Phone')}${f('email', 'Accounts email')}</div>${f('gstNo', 'GST registration number', '123456789 RT0001')}</div></div>
+    <div class="card"><div class="card-b"><div style="font-weight:700">Person to be paid (remit to)</div>
+      <div class="g2">${f('remitName', 'Name')}${f('remitTitle', 'Title', 'Accounts receivable')}</div>
+      ${f('remitContact', 'Email / phone')}${f('remitAddress', 'Mailing address for cheques (if different)', '', 1)}${f('payMethods', 'Payment methods', 'EFT: transit / institution / account — or e-transfer to …', 1)}</div></div>
+    <div class="card"><div class="card-b"><div style="font-weight:700">Terms</div>
+      <div class="g2">${f('termsDays', 'Pay within (days of receipt)')}<div class="fld"><label>Lien holdback shown</label><select class="inp" data-bset="holdbackPct"><option value="0"${!num(b.holdbackPct) ? ' selected' : ''}>None</option><option value="10"${num(b.holdbackPct) === 10 ? ' selected' : ''}>10% retained by owner</option></select></div></div>
+      ${f('interest', 'Interest on overdue amounts', '', 1)}
+      <div class="g2">${f('folder', 'SiteView folder for invoice copies')}<div class="fld"><label class="ck-l" style="margin-top:24px"><input type="checkbox" data-bset="fileOnSend"${b.fileOnSend ? ' checked' : ''}> File a copy to each site when sent</label></div></div>
+      <div class="help" style="font-size:12px;color:var(--soft);margin-top:8px">PPCLA: the owner pays the undisputed amount within 28 days of receiving a proper invoice and must give any notice of dispute within 14 days. Your contract can add requirements or set a different invoicing period — check each client's MSA.</div></div></div>
+    <h2>Clients</h2>${(S.clients.length ? S.clients : Array.from(new Set(list('tickets').map(t => t.clientId).filter(Boolean))).map(id => ({ id, name: clientName(id) })))
+      .map(c => { const cb = b.clients[c.id] || {}; const cf = (k, l, ph, ta) => `<div class="fld"><label>${l}</label>${ta ? `<textarea class="inp" data-bcli="${esc(c.id)}" data-f="${k}" placeholder="${esc(ph || '')}">${esc(cb[k] || '')}</textarea>` : `<input class="inp" data-bcli="${esc(c.id)}" data-f="${k}" value="${esc(cb[k] || '')}" placeholder="${esc(ph || '')}">`}</div>`;
+        return `<div class="card"><div class="card-b"><div style="font-weight:700">${esc(c.name)}</div>${cf('billTo', 'Bill-to address', 'Accounts payable, street, city, province, postal', 1)}
+          <div class="g2">${cf('attn', 'Attention')}${cf('email', 'AP email')}</div>${cf('contractRef', 'Contract / MSA reference', 'MSA 2024-117, or written/verbal agreement dated …')}</div></div>`; }).join('') || '<div class="card"><div class="empty">Clients come from SiteView.</div></div>'}
+    <button class="btn pri blk" data-act="save-billing">Save setup</button>`;
+  }
+  return h;
+}
+
+/* ---------- price & approve one ticket ---------- */
+function startPrice(id) {
+  const t = S.tickets[id]; if (!t) return;
+  const r = clone(t);
+  if (!r.clientId) { const s = siteById(r.siteId); if (s) r.clientId = s.clientId; }
+  applyRatesTo(r);
+  ED = { kind: 'price', r }; go('edit');
+}
+function edPrice(t) {
+  const lock = t.status === 'Invoiced';
+  const ro = lock ? ' disabled' : '';
+  const ri = (k, v) => `<input class="inp" type="number" step="0.01" inputmode="decimal" data-k="${k}" value="${esc(v == null ? '' : v)}"${ro}>`;
+  const mk = rateBook(t.clientId).markup || {};
+  let h = `<div class="fhead"><div class="ft">Price ${esc(t.number)} ${tPill(t.status)}</div>
+    <div class="fs">${esc([t.siteName, fmtD(t.date), t.client || clientName(t.clientId), t.supervisor].filter(Boolean).join(' · '))}</div></div>
+    ${t.fieldSig ? `<div class="banner info">Signed on site by <b>${esc(t.fieldSignedBy || 'client rep')}</b>${t.fieldSignedTitle ? ', ' + esc(t.fieldSignedTitle) : ''}${t.fieldSignedAt ? ' · ' + esc(fmtTS(t.fieldSignedAt)) : ''}.</div>` : t.sig ? '' : '<div class="banner warn">No client signature on this ticket.</div>'}
+    ${lock ? '<div class="banner info">Already invoiced — void the invoice to change prices.</div>' : ''}`;
+  h += sec('Work performed', `<div style="margin-top:8px;white-space:pre-wrap">${esc(t.workDesc)}</div>${t.crewNotes ? `<div class="help" style="margin-top:8px;font-size:12.5px;color:var(--soft)"><b>Crew notes:</b> ${esc(t.crewNotes)}</div>` : ''}`);
+  if ((t.labour || []).length) h += sec('Labour' + (num(mk.labour) ? ' · markup ' + num(mk.labour) + '%' : ''), t.labour.map((l, i) => `<div class="line"><span class="ln">${i + 1}</span>
+    <div style="font-weight:700;margin-top:6px">${esc(l.name)} <span style="font-weight:400;color:var(--soft)">· ${esc(l.cls || 'no position')}</span></div>
+    <div style="font-size:12.5px;color:var(--soft)">${hh(l.st)} ST · ${hh(l.ot)} OT${num(l.travelHrs) ? ' · ' + hh(l.travelHrs) + ' h travel' : ''}${l.subDay ? ' · subsistence claimed' : ''}</div>
+    <div class="g4">${fld('ST rate', ri('labour.' + i + '.rate', l.rate))}${fld('OT rate', ri('labour.' + i + '.otRate', l.otRate))}${fld('Subsistence $', ri('labour.' + i + '.sub', l.sub))}${fld('Travel $', ri('labour.' + i + '.travel', l.travel))}</div>
+    <div class="calc" data-lt="labour.${i}"></div></div>`).join(''));
+  if ((t.equip || []).length) h += sec('Equipment' + (num(mk.equip) ? ' · markup ' + num(mk.equip) + '%' : ''), t.equip.map((e, i) => `<div class="line"><span class="ln">${i + 1}</span>
+    <div style="font-weight:700;margin-top:6px">${esc([e.unit, e.desc].filter(Boolean).join(' · '))}</div>
+    <div style="font-size:12.5px;color:var(--soft)">${esc(e.qty)} ${esc(e.uom)}${num(e.standby) ? ' · ' + esc(e.standby) + ' h standby' : ''}</div>
+    <div class="g2">${fld('Rate per ' + esc(e.uom || 'hr'), ri('equip.' + i + '.rate', e.rate))}${fld('Standby rate', ri('equip.' + i + '.standbyRate', e.standbyRate))}</div>
+    <div class="calc" data-lt="equip.${i}"></div></div>`).join(''));
+  if ((t.material || []).length) h += sec('Material' + (num(mk.material) ? ' · markup ' + num(mk.material) + '%' : ''), t.material.map((m, i) => `<div class="line"><span class="ln">${i + 1}</span>
+    <div style="font-weight:700;margin-top:6px">${esc(m.desc)} <span style="font-weight:400;color:var(--soft)">· ${esc(m.qty)} ${esc(m.uom)}</span></div>
+    <div class="g2">${fld('Unit price', ri('material.' + i + '.price', m.price))}</div><div class="calc" data-lt="material.${i}"></div></div>`).join(''));
+  if ((t.third || []).length) h += sec('Third party' + (num(mk.third) ? ' · markup ' + num(mk.third) + '% on rebilled' : ''), t.third.map((x, i) => `<div class="line"><span class="ln">${i + 1}</span>
+    <div style="font-weight:700;margin-top:6px">${esc(x.vendor)} <span style="font-weight:400;color:var(--soft)">· ${esc(x.desc)}</span></div>
+    <div class="g2">${fld('Amount $', ri('third.' + i + '.amount', x.amount))}<div class="fld"><label class="ck-l" style="margin-top:24px"><input type="checkbox" data-k="third.${i}.direct"${x.direct ? ' checked' : ''}${ro}> Billed direct to client</label></div></div></div>`).join(''));
+  h += sec('Ticket total', '<div id="priceTot"></div>');
+  h += sec('Office note', `<div class="fld"><textarea class="inp" data-k="notes" placeholder="Shown to the crew if the ticket is sent back"${ro}>${esc(t.notes)}</textarea></div>`);
+  h += `<div class="actionbar"><button class="btn" data-act="cancel">Close</button>${lock ? '' : `<button class="btn" data-act="price-reject">Send back</button><button class="btn" data-act="price-save">Save</button>
+    <button class="btn pri" data-act="price-approve">${t.status === 'Approved' ? 'Save approved' : 'Approve'}</button>`}</div>`;
+  return h;
+}
+function priceLive() {
+  const t = ED.r; const tot = lemTotals(t);
+  $$('[data-lt]').forEach(el => {
+    const [k, i] = el.dataset.lt.split('.'); const x = t[k][+i];
+    const v = k === 'labour' ? num(x.st) * num(x.rate) + num(x.ot) * (num(x.otRate) || num(x.rate) * 1.5) + num(x.sub) + num(x.travel)
+      : k === 'equip' ? num(x.qty) * num(x.rate) + num(x.standby) * num(x.standbyRate) : num(x.qty) * num(x.price);
+    el.innerHTML = 'Line: <b>' + money(v) + '</b>' + (k === 'labour' && !num(x.otRate) && num(x.ot) && num(x.rate) ? ' <span style="color:var(--soft)">(OT at 1.5×)</span>' : '');
+  });
+  const el = $('#priceTot'); if (!el) return;
+  el.innerHTML = `<table class="tbl" style="margin-top:8px"><tbody>
+    <tr><td>Labour</td><td class="n">${money(tot.labour)}</td></tr><tr><td>Equipment</td><td class="n">${money(tot.equip)}</td></tr>
+    <tr><td>Material</td><td class="n">${money(tot.material)}</td></tr><tr><td>Third party (rebilled)</td><td class="n">${money(tot.third)}</td></tr>
+    ${tot.markup ? `<tr><td>Markup</td><td class="n">${money(tot.markup)}</td></tr>` : ''}
+    <tr class="tot"><td>Subtotal</td><td class="n">${money(tot.subtotal)}</td></tr><tr><td>GST 5%</td><td class="n">${money(tot.gst)}</td></tr>
+    <tr class="tot"><td>Total</td><td class="n">${money(tot.total)}</td></tr>
+    ${tot.direct ? `<tr><td colspan="2" style="color:var(--soft);white-space:normal">Plus ${money(tot.direct)} billed direct to the client by the vendor (project cost, not on our invoice)</td></tr>` : ''}
+    </tbody></table>${unpriced(t) ? '<div class="banner warn" style="margin:10px 0 0">Some lines have no rate yet.</div>' : ''}`;
+}
+async function priceAction(act) {
+  const t = ED.r;
+  if (act === 'price-reject') {
+    const why = prompt('Why is ' + t.number + ' going back to the crew?', t.notes || ''); if (why === null) return;
+    t.notes = why; t.status = 'Rejected';
+  } else if (act === 'price-approve') {
+    if (unpriced(t) && !confirm('Some lines have no rate. Approve anyway?')) return;
+    if (!t.sig && !t.fieldSig && !confirm('This ticket has no client signature. Approve it anyway?')) return;
+    if (!t.sig && t.fieldSig) { t.sig = t.fieldSig; t.signedBy = t.fieldSignedBy || 'Client representative'; t.signedAt = t.fieldSignedAt || Date.now(); }
+    t.status = 'Approved'; t.approvedBy = me().name; t.approvedAt = Date.now();
+  }
+  t.clientId = t.clientId || (siteById(t.siteId) || {}).clientId || '';
+  saveRec('tickets', t, true);
+  Cloud.postCosts(t);
+  if (act !== 'price-save') Cloud.siteLog(t.siteId, 'Field ticket ' + t.number + (t.status === 'Approved' ? ' approved — ' + money(lemTotals(t).subtotal) : ' sent back to the crew') + ' — ' + Cloud.name);
+  toast(act === 'price-approve' ? 'Approved — ' + money(lemTotals(t).subtotal) : act === 'price-reject' ? 'Sent back to the crew' : 'Prices saved');
+  if (act !== 'price-save') { ED = null; S.bv = 'ready'; go('billing'); }
+}
+
+/* ---------- invoice builder ---------- */
+function startInvoice(clientId, invId) {
+  const b = billing();
+  let r;
+  if (invId) { r = clone(S.inv[invId]); r._prevTickets = (r.ticketIds || []).slice(); }
+  else {
+    const cb = b.clients[clientId] || {};
+    const tix = list('tickets').filter(t => t.status === 'Approved' && !t.invoiceId && (t.clientId || '') === clientId);
+    const afes = Array.from(new Set(tix.map(t => (S.refs.afes.find(a => a.id === t.afeId) || {}).number).filter(Boolean)));
+    r = { id: uid('inv'), number: '', clientId, clientName: clientName(clientId), date: today(), ticketIds: tix.map(t => t.id),
+      afe: afes.length === 1 ? afes[0] : '', contractRef: cb.contractRef || '', billTo: cb.billTo || '', attn: cb.attn || '', apEmail: cb.email || '',
+      termsDays: num(b.termsDays) || 28, holdbackPct: num(b.holdbackPct), notes: '', status: 'Draft', _prevTickets: [] };
+  }
+  ED = { kind: 'invb', r }; go('edit');
+}
+function invPool(r) {
+  return list('tickets').filter(t => (t.clientId || '') === r.clientId && ((t.status === 'Approved' && !t.invoiceId) || (r._prevTickets || []).includes(t.id)))
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+function invCalc(r) {
+  const tix = (r.ticketIds || []).map(id => S.tickets[id]).filter(Boolean);
+  const z = { L: 0, E: 0, M: 0, T: 0, sub: 0 };
+  tix.forEach(t => { const x = lemTotals(t); z.L += x.L; z.E += x.E; z.M += x.M; z.T += x.T; z.sub += x.subtotal; });
+  const subtotal = cents(z.sub), gst = cents(z.sub * GST_RATE), total = cents(subtotal + gst);
+  const holdback = cents(subtotal * num(r.holdbackPct) / 100);
+  const dates = tix.map(t => t.date).sort();
+  return { tix, work: cents(z.L + z.E), materials: cents(z.M), third: cents(z.T), subtotal, gst, total, holdback, payable: cents(total - holdback),
+    periodFrom: dates[0] || '', periodTo: dates[dates.length - 1] || '', siteIds: Array.from(new Set(tix.map(t => t.siteId).filter(Boolean))) };
+}
+function edInvb(r) {
+  const pool = invPool(r);
+  let h = `<div class="fhead"><div class="ft">${r.number ? 'Invoice ' + esc(r.number) : 'New invoice'}</div><div class="fs">${esc(r.clientName || clientName(r.clientId))}</div></div>`;
+  h += sec('Tickets', pool.length ? pool.map(t => `<label class="ck-l" style="align-items:flex-start;border-bottom:1px solid #edf1ee;padding-bottom:8px">
+      <input type="checkbox" data-pick="${t.id}"${(r.ticketIds || []).includes(t.id) ? ' checked' : ''}>
+      <span style="flex:1"><b>${esc(t.number)}</b> · ${esc(t.siteName || '')}<br><span style="font-size:12.5px;color:var(--soft)">${esc(fmtD(t.date))} · ${esc((t.workDesc || '').slice(0, 70))}</span></span>
+      <span class="hrs">${money(lemTotals(t).subtotal)}</span></label>`).join('') : '<div class="empty">No approved tickets for this client.</div>');
+  h += sec('Invoice', `<div class="g2">
+      ${fld('Invoice date', `<input class="inp" type="date" data-k="date" value="${esc(r.date)}">`)}
+      ${fld('PO / AFE', inp('afe', r.afe))}
+      ${fld('Contract / MSA', inp('contractRef', r.contractRef, ' placeholder="MSA no., or written/verbal agreement dated …"'), 'full')}
+      ${fld('Bill to', `<textarea class="inp" data-k="billTo" placeholder="Accounts payable address">${esc(r.billTo)}</textarea>`, 'full')}
+      ${fld('Attention', inp('attn', r.attn))}${fld('AP email', inp('apEmail', r.apEmail))}
+      ${fld('Pay within (days of receipt)', `<input class="inp" type="number" data-k="termsDays" value="${esc(r.termsDays)}">`)}
+      ${fld('Lien holdback', `<select class="inp" data-k="holdbackPct"><option value="0"${!num(r.holdbackPct) ? ' selected' : ''}>None</option><option value="10"${num(r.holdbackPct) === 10 ? ' selected' : ''}>10% retained</option></select>`)}
+      ${fld('Note on invoice', `<textarea class="inp" data-k="notes">${esc(r.notes)}</textarea>`, 'full')}</div>
+    ${num(r.termsDays) > 28 ? '<div class="banner warn" style="margin-top:10px">The PPCLA requires payment within 28 days of receipt; longer terms only bind if the contract allows them.</div>' : ''}`);
+  h += sec('Totals', '<div id="invTot"></div>');
+  h += `<div class="actionbar"><button class="btn" data-act="cancel">Close</button><button class="btn pri" data-act="inv-save">${r.number ? 'Save invoice' : 'Create invoice'}</button></div>`;
+  return h;
+}
+function invLive() {
+  const el = $('#invTot'); if (!el) return; const c = invCalc(ED.r);
+  el.innerHTML = `<table class="tbl" style="margin-top:8px"><tbody>
+    <tr><td>Period of work</td><td class="n">${c.periodFrom ? esc(fmtD(c.periodFrom)) + ' – ' + esc(fmtD(c.periodTo)) : '—'}</td></tr>
+    <tr><td>Work (labour &amp; equipment)</td><td class="n">${money(c.work)}</td></tr><tr><td>Materials</td><td class="n">${money(c.materials)}</td></tr>
+    ${c.third ? `<tr><td>Third-party services</td><td class="n">${money(c.third)}</td></tr>` : ''}
+    <tr class="tot"><td>Subtotal</td><td class="n">${money(c.subtotal)}</td></tr><tr><td>GST 5%</td><td class="n">${money(c.gst)}</td></tr>
+    <tr class="tot"><td>Invoice total</td><td class="n">${money(c.total)}</td></tr>
+    ${c.holdback ? `<tr><td>Less ${num(ED.r.holdbackPct)}% holdback</td><td class="n">−${money(c.holdback)}</td></tr><tr class="tot"><td>Payable now</td><td class="n">${money(c.payable)}</td></tr>` : ''}
+    </tbody></table>`;
+}
+function nextInvNumber() {
+  const yr = new Date().getFullYear(); const pre = 'INV-' + yr + '-';
+  const used = list('inv').filter(i => (i.number || '').indexOf(pre) === 0).map(i => num(i.number.split('-').pop()));
+  return pre + String(Math.max(0, ...used) + 1).padStart(4, '0');
+}
+function saveInvoice() {
+  const r = ED.r;
+  if (!(r.ticketIds || []).length) return toast('Pick at least one ticket', true);
+  if (!r.date) return toast('Invoice date', true);
+  const c = invCalc(r);
+  const fresh = !r.number;
+  if (fresh) { r.number = nextInvNumber(); r.by = me().name; r.byUid = me().uid; r.at = Date.now(); r.source = 'protech'; r.filed = []; }
+  Object.assign(r, {
+    tenantId: Cloud.tid || '', clientName: r.clientName || clientName(r.clientId), termsDays: num(r.termsDays) || 28, holdbackPct: num(r.holdbackPct),
+    terms: 'Net ' + (num(r.termsDays) || 28) + ' days from receipt (PPCLA)',
+    periodFrom: c.periodFrom, periodTo: c.periodTo, siteIds: c.siteIds,
+    breakdown: { work: c.work, materials: c.materials, third: c.third },
+    subtotal: c.subtotal, gst: c.gst, total: c.total, holdback: c.holdback, payable: c.payable,
+    // SiteView's list shows one due date: the estimate until the client's receipt date is known
+    due: invDates(r).due || addDays(r.date, num(r.termsDays) || 28)
+  });
+  const prev = r._prevTickets || []; delete r._prevTickets;
+  prev.filter(id => !r.ticketIds.includes(id)).forEach(id => { const t = S.tickets[id]; if (t && t.invoiceId === r.id) { t.status = 'Approved'; t.invoiceId = null; saveRec('tickets', t, true); Cloud.postCosts(t); } });
+  r.ticketIds.filter(id => !prev.includes(id)).forEach(id => {
+    const t = S.tickets[id]; if (!t) return;
+    t.status = 'Invoiced'; t.invoiceId = r.id; saveRec('tickets', t, true); Cloud.postCosts(t);
+    Cloud.siteLog(t.siteId, 'Field ticket ' + t.number + ' invoiced on ' + r.number);
+  });
+  saveRec('inv', r, true); ED = null;
+  toast(fresh ? 'Invoice ' + r.number + ' created' : 'Invoice saved');
+  go('invview', r.id);
+}
+
+/* ---------- one invoice ---------- */
+function vInvoice(id) {
+  const i = S.inv[id]; if (!i) return '<div class="empty">Invoice not found.</div>';
+  const st = invState(i); const d = invDates(i);
+  const open = ['Sent', 'Overdue'].includes(i.status);
+  return `<div class="fhead"><div class="ft">Invoice ${esc(i.number)} <span class="pill ${st.tone}">${esc(st.label)}</span></div>
+      <div class="fs">${esc(i.clientName || clientName(i.clientId))} · ${esc(fmtD(i.date))} · ${money(i.total)}${num(i.holdback) ? ' · ' + money(i.payable) + ' payable now' : ''}</div></div>
+    ${i.status !== 'Draft' && i.status !== 'Void' ? `<div class="card"><div class="card-b"><table class="tbl"><tbody>
+      <tr><td>Sent</td><td class="n">${esc(i.sentDate ? fmtD(i.sentDate) : '—')}${i.sentVia ? ' · ' + esc(i.sentVia) : ''}</td></tr>
+      <tr><td>Received by client</td><td class="n">${esc(d.rec ? fmtD(d.rec) : '—')}</td></tr>
+      <tr><td>Dispute deadline (14 d)</td><td class="n">${esc(d.dispute ? fmtD(d.dispute) : '—')}${d.dispute && today() > d.dispute && !num(i.disputed) ? ' ✓ passed' : ''}</td></tr>
+      <tr><td>Payment due (${num(i.termsDays) || 28} d)</td><td class="n"><b>${esc(d.due ? fmtD(d.due) : '—')}</b></td></tr>
+      ${num(i.disputed) ? `<tr><td style="color:var(--red)">Disputed</td><td class="n" style="color:var(--red)">${money(i.disputed)} · ${esc(fmtD(i.disputeDate))}</td></tr><tr><td colspan="2" style="white-space:normal;color:var(--soft)">${esc(i.disputeNote)} — the undisputed ${money(owing(i) - num(i.disputed))} is still due ${esc(fmtD(d.due))}.</td></tr>` : ''}
+      ${num(i.paidAmount) ? `<tr><td>Paid</td><td class="n">${money(i.paidAmount)}${i.paidDate ? ' · ' + esc(fmtD(i.paidDate)) : ''}</td></tr>` : ''}
+      ${i.status !== 'Paid' ? `<tr class="tot"><td>Owing</td><td class="n">${money(owing(i))}</td></tr>` : ''}
+      ${num(i.holdback) ? `<tr><td>Holdback retained</td><td class="n">${money(i.holdback)}${i.holdbackReleased ? ' · released' : ''}</td></tr>` : ''}
+      </tbody></table></div></div>` : ''}
+    ${filedNote(i)}
+    <div class="btnrow" style="margin-bottom:10px">
+      ${i.status === 'Draft' ? `<button class="btn" data-act="inv-edit" data-id="${i.id}">Edit</button><button class="btn pri" data-act="inv-send" data-id="${i.id}">Mark sent</button>` : ''}
+      ${open ? `<button class="btn pri" data-act="inv-pay" data-id="${i.id}">Record payment</button><button class="btn" data-act="inv-dispute" data-id="${i.id}">Dispute</button><button class="btn" data-act="inv-recv" data-id="${i.id}">Received date</button>` : ''}
+      ${i.status === 'Paid' && num(i.holdback) && !i.holdbackReleased ? `<button class="btn" data-act="inv-hb" data-id="${i.id}">Holdback released</button>` : ''}
+      <button class="btn" data-act="pdf" data-kind="inv" data-id="${i.id}">PDF</button><button class="btn" data-act="print" data-kind="inv" data-id="${i.id}">Print</button>
+      ${i.apEmail ? `<a class="btn" href="mailto:${esc(i.apEmail)}?subject=${encodeURIComponent('Invoice ' + i.number + ' — ' + billing().legalName)}&body=${encodeURIComponent('Please find attached invoice ' + i.number + ' for ' + money(i.total) + ' (incl. GST), covering ' + fmtD(i.periodFrom) + ' to ' + fmtD(i.periodTo) + '. This is a proper invoice under the Prompt Payment and Construction Lien Act (Alberta).\n\n' + (billing().remitName || ''))}">Email</a>` : ''}
+      ${['Draft', 'Sent', 'Overdue'].includes(i.status) ? `<button class="btn dgr" data-act="inv-void" data-id="${i.id}">Void</button>` : ''}
+    </div>
+    <div id="sheetWrap" style="overflow:hidden;background:#fff;border:1px solid var(--line);border-radius:var(--r)">${invoiceSheet(i)}</div>`;
+}
+function invSaveQuiet(i) { saveRec('inv', i, true); rerender(); }
+function invAction(act, id) {
+  const i = S.inv[id]; if (!i) return;
+  const b = billing();
+  if (act === 'inv-edit') return startInvoice(i.clientId, i.id);
+  if (act === 'inv-send') {
+    const gaps = [['legalName', 'business name'], ['address', 'business address'], ['gstNo', 'GST number'], ['remitName', 'who to pay']].filter(x => !String(b[x[0]] || '').trim()).map(x => x[1]);
+    if (gaps.length) { S.bv = 'setup'; go('billing'); return toast('Billing setup missing: ' + gaps.join(', '), true); }
+    if (!String(i.billTo || '').trim()) return toast('Add the bill-to address first (Edit)', true);
+    modal('Mark ' + i.number + ' sent', `<div class="g2">
+      <div class="fld"><label>Date sent</label><input class="inp" type="date" id="sD" value="${today()}"></div>
+      <div class="fld"><label>Sent by</label><select class="inp" id="sV">${opts(['Email', 'Client portal', 'Mail', 'Hand delivered'], 'Email')}</select></div>
+      <div class="fld full"><label>Date the client received it</label><input class="inp" type="date" id="sR" value="${today()}"></div></div>
+      <div class="help" style="font-size:12px;color:var(--soft);margin-top:8px">The 28-day payment period and 14-day dispute window run from the day the client receives it. Email or portal: usually the same day. Mail: allow for delivery.</div>
+      ${b.fileOnSend && (i.siteIds || []).length ? `<label class="ck-l"><input type="checkbox" id="sF" checked> File a copy to ${(i.siteIds || []).length} SiteView site${(i.siteIds || []).length > 1 ? 's' : ''} (${esc(b.folder)})</label>` : ''}`,
+      [{ label: 'Cancel', cls: 'btn', fn: closeModal }, { label: 'Mark sent', cls: 'btn pri', fn: () => {
+        i.status = 'Sent'; i.sentDate = $('#sD').value || today(); i.sentVia = $('#sV').value; i.receivedDate = $('#sR').value || i.sentDate;
+        i.sentAt = Date.now(); i.due = invDates(i).due;
+        const file = $('#sF') && $('#sF').checked;
+        closeModal(); invSaveQuiet(i); toast('Marked sent — due ' + fmtD(i.due));
+        if (file) fileInvoice(i);
+      } }]);
+    return;
+  }
+  if (act === 'inv-recv') {
+    modal('Received date', `<div class="fld"><label>Date the client received ${esc(i.number)}</label><input class="inp" type="date" id="sR" value="${esc(i.receivedDate || today())}"></div>`,
+      [{ label: 'Cancel', cls: 'btn', fn: closeModal }, { label: 'Save', cls: 'btn pri', fn: () => { i.receivedDate = $('#sR').value; i.due = invDates(i).due; closeModal(); invSaveQuiet(i); } }]);
+    return;
+  }
+  if (act === 'inv-pay') {
+    modal('Record payment', `<div class="g2"><div class="fld"><label>Date received</label><input class="inp" type="date" id="pD" value="${today()}"></div>
+      <div class="fld"><label>Amount</label><input class="inp" type="number" step="0.01" id="pA" value="${owing(i)}"></div>
+      <div class="fld full"><label>Reference</label><input class="inp" id="pR" placeholder="EFT / cheque #"></div></div>`,
+      [{ label: 'Cancel', cls: 'btn', fn: closeModal }, { label: 'Save', cls: 'btn pri', fn: () => {
+        const a = num($('#pA').value); if (!a) return toast('Amount', true);
+        i.payments = (i.payments || []).concat([{ date: $('#pD').value, amount: cents(a), ref: $('#pR').value }]);
+        i.paidAmount = cents(num(i.paidAmount) + a); i.paidDate = $('#pD').value;
+        if (owing(i) <= 0.009) { i.status = 'Paid'; i.paidAt = Date.now(); }
+        closeModal(); invSaveQuiet(i); toast(i.status === 'Paid' ? 'Paid in full' : 'Part payment recorded — ' + money(owing(i)) + ' owing');
+      } }]);
+    return;
+  }
+  if (act === 'inv-dispute') {
+    modal('Notice of dispute', `<div class="g2"><div class="fld"><label>Notice received</label><input class="inp" type="date" id="dD" value="${esc(i.disputeDate || today())}"></div>
+      <div class="fld"><label>Amount disputed</label><input class="inp" type="number" step="0.01" id="dA" value="${esc(i.disputed || '')}"></div>
+      <div class="fld full"><label>Reasons given</label><textarea class="inp" id="dN">${esc(i.disputeNote || '')}</textarea></div></div>
+      ${invDates(i).dispute && today() > invDates(i).dispute ? '<div class="banner warn" style="margin-top:10px">This notice is after the 14-day dispute window.</div>' : ''}
+      <div class="help" style="font-size:12px;color:var(--soft);margin-top:8px">The client must still pay the undisputed amount by the due date. Disputes can go to adjudication under the PPCLA.</div>`,
+      [{ label: 'Clear dispute', cls: 'btn', fn: () => { i.disputed = ''; i.disputeNote = ''; i.disputeDate = ''; closeModal(); invSaveQuiet(i); } },
+       { label: 'Save', cls: 'btn pri', fn: () => { i.disputed = cents($('#dA').value); i.disputeDate = $('#dD').value; i.disputeNote = $('#dN').value; closeModal(); invSaveQuiet(i); toast('Dispute recorded'); } }]);
+    return;
+  }
+  if (act === 'inv-hb') { i.holdbackReleased = today(); invSaveQuiet(i); return toast('Holdback marked released'); }
+  if (act === 'inv-void') {
+    if (!confirm('Void ' + i.number + '? Its tickets go back to Approved so they can be invoiced again.')) return;
+    (i.ticketIds || []).forEach(id => { const t = S.tickets[id]; if (t && t.invoiceId === i.id) { t.status = 'Approved'; t.invoiceId = null; saveRec('tickets', t, true); Cloud.postCosts(t); } });
+    i.status = 'Void'; i.voidAt = Date.now(); invSaveQuiet(i); toast('Voided');
+  }
+}
+async function fileInvoice(i) {
+  if (local() || !Cloud.st) return;
+  try {
+    const blob = await buildPdf(invoiceSheet(i), i.number);
+    const path = billing().folder || 'Invoices';
+    const name = 'Invoice ' + i.number + ' ' + (i.clientName || '') + '.pdf';
+    for (const siteId of (i.siteIds || [])) {
+      const docId = await Cloud.fileDoc('inv', Object.assign({}, i, { siteId, id: i.id + '_' + siteId, scopeId: null }), blob, name, path);
+      i.filed = (i.filed || []).concat([{ docId, siteId, at: Date.now(), name }]);
+      Cloud.siteLog(siteId, 'Invoice ' + i.number + ' sent — ' + money(i.total), docId);
+    }
+    invSaveQuiet(i); toast('Invoice filed to SiteView');
+  } catch (e) { console.warn('file invoice', e); toast('Could not file the invoice copy', true); }
+}
+
+/* ---------- the proper invoice ---------- */
+function invoiceSheet(i) {
+  const b = billing(); const d = invDates(i);
+  const tix = (i.ticketIds || []).map(id => S.tickets[id]).filter(Boolean).sort((a, c) => a.date.localeCompare(c.date));
+  const sites = Array.from(new Set(tix.map(t => [t.siteName, t.siteLoc].filter(Boolean).join(' — '))));
+  const afes = Array.from(new Set([i.afe].concat(tix.map(t => (S.refs.afes.find(a => a.id === t.afeId) || {}).number)).filter(Boolean)));
+  const termsD = num(i.termsDays) || 28;
+  const bd = i.breakdown || { work: 0, materials: 0, third: 0 };
+  const nl = s => esc(s || '').replace(/\n/g, '<br>');
+  let h = `<div class="sheet"><div class="sh-top"><img src="${LOGO_BIG}"><div class="ttl"><b>INVOICE</b><span>${esc(i.number)} · ${esc(fmtD(i.date))}</span></div></div>
+    <div style="font-size:10.5px;font-weight:700;letter-spacing:.4px;margin:2px 0 8px;color:#1d6b45">PROPER INVOICE — PROMPT PAYMENT AND CONSTRUCTION LIEN ACT (ALBERTA)</div>
+    <div style="display:flex;gap:16px;margin-bottom:8px">
+      <div style="flex:1"><div class="sec-t" style="margin-top:0">From (contractor)</div><table><tr><td><b>${esc(b.legalName)}</b><br>${nl(b.address)}${b.phone ? '<br>' + esc(b.phone) : ''}${b.email ? '<br>' + esc(b.email) : ''}<br>GST Reg. No. ${esc(b.gstNo || '—')}</td></tr></table></div>
+      <div style="flex:1"><div class="sec-t" style="margin-top:0">Bill to (owner)</div><table><tr><td><b>${esc(i.clientName || clientName(i.clientId))}</b><br>${nl(i.billTo)}${i.attn ? '<br>Attn: ' + esc(i.attn) : ''}</td></tr></table></div></div>`;
+  h += kv([['Invoice no.', i.number], ['Invoice date', fmtD(i.date)],
+    ['Period of work', i.periodFrom ? fmtD(i.periodFrom) + ' – ' + fmtD(i.periodTo) : ''], ['Contract / MSA', i.contractRef || ''],
+    ['PO / AFE', afes.join(', ')], ['Site(s)', sites.join('; ')],
+    ['Payment terms', 'Undisputed amount due ' + termsD + ' days after receipt'], ['Due date', d.due ? fmtD(d.due) : termsD + ' days after receipt']]);
+  h += secT('Description of work and materials') + `<table><tr><th>Ticket</th><th>Date</th><th>Site</th><th>Work performed</th><th class="num">Amount</th></tr>
+    ${tix.map(t => `<tr><td>${esc(t.number)}</td><td style="white-space:nowrap">${esc(fmtD(t.date))}</td><td>${esc(t.siteName || '')}</td><td>${esc((t.workDesc || '').slice(0, 140))}</td><td class="num">${money(lemTotals(t).subtotal)}</td></tr>`).join('')}</table>`;
+  h += `<div style="display:flex;gap:16px;margin-top:8px"><div style="flex:1">${secT('Payment terms by category')}<table>
+      <tr><th>Category</th><th class="num">Amount</th><th>Due</th></tr>
+      <tr><td>Work — labour &amp; equipment</td><td class="num">${money(bd.work)}</td><td>${termsD} days after receipt</td></tr>
+      <tr><td>Materials furnished</td><td class="num">${money(bd.materials)}</td><td>${termsD} days after receipt</td></tr>
+      ${num(bd.third) ? `<tr><td>Third-party services</td><td class="num">${money(bd.third)}</td><td>${termsD} days after receipt</td></tr>` : ''}</table></div>
+    <div style="flex:1">${secT('Amount requested')}<table>
+      <tr><td>Subtotal</td><td class="num">${money(i.subtotal)}</td></tr><tr><td>GST 5%</td><td class="num">${money(i.gst)}</td></tr>
+      <tr><td><b>Invoice total</b></td><td class="num"><b>${money(i.total)}</b></td></tr>
+      ${num(i.holdback) ? `<tr><td>Less ${num(i.holdbackPct)}% lien holdback retained</td><td class="num">−${money(i.holdback)}</td></tr><tr><td><b>Amount payable now</b></td><td class="num"><b>${money(i.payable)}</b></td></tr>` : ''}</table></div></div>`;
+  h += secT('Remit payment to') + `<table><tr><td><b>${esc(b.remitName)}</b>${b.remitTitle ? ', ' + esc(b.remitTitle) : ''} — ${esc(b.legalName)}<br>${b.remitContact ? esc(b.remitContact) + '<br>' : ''}${nl(b.remitAddress || b.address)}${b.payMethods ? '<br>' + nl(b.payMethods) : ''}</td></tr></table>`;
+  h += `<div class="note-s" style="margin-top:10px;font-size:10px;line-height:1.45">
+    <b>This invoice is intended to be a proper invoice under the Prompt Payment and Construction Lien Act (Alberta).</b>
+    Payment of the undisputed amount is due within ${termsD} days after receipt. If any amount is disputed, a notice of dispute in the prescribed form, identifying the amount disputed and the reasons, must be given within 14 days after receipt; the undisputed amount remains payable when due.
+    ${esc(b.interest)} ${num(i.holdback) ? 'The holdback shown is retained by the owner and payable on release in accordance with the Act and the contract.' : ''}
+    Work performed per the field tickets listed${tix.some(t => t.sig || t.fieldSig) ? ', signed by the owner\'s representative' : ''}; ticket detail follows.</div>
+    ${i.notes ? `<div class="note-s" style="margin-top:6px">${nl(i.notes)}</div>` : ''}`;
+  // backup: each ticket's priced lines
+  h += `<div style="page-break-before:always"></div>` + secT('Ticket detail');
+  tix.forEach(t => {
+    const x = lemTotals(t);
+    h += `<div style="margin:10px 0 4px;font-weight:700;font-size:11.5px">${esc(t.number)} · ${esc(fmtD(t.date))} · ${esc(t.siteName || '')}${t.signedBy || t.fieldSignedBy ? ' <span style="font-weight:400">— signed by ' + esc(t.signedBy || t.fieldSignedBy) + '</span>' : ''}</div><table>
+      <tr><th>Item</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr>
+      ${(t.labour || []).map(l => { const ot = num(l.otRate) || num(l.rate) * 1.5; return (num(l.st) ? `<tr><td>${esc(l.name)} — ${esc(l.cls)} (ST)</td><td class="num">${hh(l.st)} h</td><td class="num">${money(l.rate)}</td><td class="num">${money(num(l.st) * num(l.rate))}</td></tr>` : '')
+        + (num(l.ot) ? `<tr><td>${esc(l.name)} — ${esc(l.cls)} (OT)</td><td class="num">${hh(l.ot)} h</td><td class="num">${money(ot)}</td><td class="num">${money(num(l.ot) * ot)}</td></tr>` : '')
+        + (num(l.sub) ? `<tr><td>${esc(l.name)} — subsistence</td><td class="num">1</td><td class="num">${money(l.sub)}</td><td class="num">${money(l.sub)}</td></tr>` : '')
+        + (num(l.travel) ? `<tr><td>${esc(l.name)} — travel</td><td class="num">${num(l.travelHrs) ? hh(l.travelHrs) + ' h' : '1'}</td><td class="num"></td><td class="num">${money(l.travel)}</td></tr>` : ''); }).join('')}
+      ${(t.equip || []).map(e => `<tr><td>${esc([e.unit, e.desc].filter(Boolean).join(' — '))}</td><td class="num">${esc(e.qty)} ${esc(e.uom)}</td><td class="num">${money(e.rate)}</td><td class="num">${money(num(e.qty) * num(e.rate))}</td></tr>`
+        + (num(e.standby) ? `<tr><td>${esc(e.unit || e.desc)} — standby</td><td class="num">${esc(e.standby)} h</td><td class="num">${money(e.standbyRate)}</td><td class="num">${money(num(e.standby) * num(e.standbyRate))}</td></tr>` : '')).join('')}
+      ${(t.material || []).map(m => `<tr><td>${esc(m.desc)}</td><td class="num">${esc(m.qty)} ${esc(m.uom)}</td><td class="num">${money(m.price)}</td><td class="num">${money(num(m.qty) * num(m.price))}</td></tr>`).join('')}
+      ${(t.third || []).filter(y => !y.direct).map(y => `<tr><td>${esc(y.vendor)} — ${esc(y.desc)}</td><td class="num"></td><td class="num"></td><td class="num">${money(y.amount)}</td></tr>`).join('')}
+      ${x.markup ? `<tr><td colspan="3">Markup</td><td class="num">${money(x.markup)}</td></tr>` : ''}
+      <tr><td colspan="3"><b>Ticket subtotal</b></td><td class="num"><b>${money(x.subtotal)}</b></td></tr></table>`;
+  });
+  return h + sheetFoot() + '</div>';
+}
+
+/* ---------- wiring ---------- */
+function billClick(e) {
+  const t = e.target.closest('[data-btab],[data-price],[data-invnew],[data-inv],[data-act^="inv-"],[data-act="save-billing"]'); if (!t) return false;
+  const d = t.dataset;
+  if (d.btab) { S.bv = d.btab; go('billing'); return true; }
+  if (d.price) { startPrice(d.price); return true; }
+  if (d.invnew != null) { startInvoice(d.invnew); return true; }
+  if (d.inv) { go('invview', d.inv); return true; }
+  if (d.act === 'save-billing') {
+    const b = billing();
+    $$('[data-bset]').forEach(el => { const k = el.dataset.bset; b[k] = el.type === 'checkbox' ? el.checked : (k === 'termsDays' || k === 'holdbackPct') ? num(el.value) : el.value.trim(); });
+    $$('[data-bcli]').forEach(el => { const c = el.dataset.bcli; b.clients[c] = b.clients[c] || {}; b.clients[c][el.dataset.f] = el.value.trim(); });
+    if (num(b.termsDays) > 28) toast('Note: the PPCLA sets 28 days unless your contract allows longer');
+    S.billing = b; lsSet(LS.billing, b); Cloud.saveBilling(b); toast('Billing setup saved'); return true;
+  }
+  if (d.act && d.act.indexOf('inv-') === 0 && d.id) { invAction(d.act, d.id); return true; }
+  return false;
 }
 
 /* ===================================================================== BOOT */
