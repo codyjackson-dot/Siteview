@@ -2,8 +2,17 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>LogTech — Retired Environmental</title>
+<!-- Installable / offline (PWA) -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1d6b45">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="LogTech">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <style>
@@ -1599,6 +1608,11 @@ svg.leaflet-image-layer.leaflet-interactive path {
 .cloud-dot.ok, .cloud-dot.syncing { background: var(--forest); }
 .cloud-dot.local { background: #d0a63c; }
 .cloud-dot.error { background: #c0392b; }
+.ab-install {
+  font-size: 12px; font-weight: 700; color: #fff; background: var(--forest);
+  border: 1px solid var(--forest); border-radius: 5px; padding: 6px 11px; cursor: pointer;
+}
+.ab-install:hover { background: var(--forest-dark); border-color: var(--forest-dark); }
 .ab-user { font-size: 12px; color: var(--ink); }
 .ab-user b { color: var(--forest-dark); }
 .ab-signout { font-size: 11px; }
@@ -1776,6 +1790,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
       <button id="nav-settings" onclick="showAppView('settings')">Settings</button>
     </nav>
     <div class="ab-right">
+      <button class="ab-install" id="ab-install" onclick="lt_install()" style="display:none;" title="Install LogTech on this device for offline use">⬇ Install app</button>
       <span class="cloud-dot local" id="cloudDot" title="Data sync status"></span>
       <span class="ab-user" id="ab-user"></span>
       <button class="ab-signout" id="ab-signout" onclick="doSignOut()" style="display:none;">Sign out</button>
@@ -5983,6 +5998,37 @@ async function boot() {
 }
 
 boot();
+</script>
+
+<!-- ============== PWA: offline service worker + install prompt ============== -->
+<script>
+(function () {
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js').catch(function (e) { console.warn('SW register failed', e); });
+    });
+  }
+  var deferredPrompt = null;
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    deferredPrompt = e;
+    var b = document.getElementById('ab-install');
+    if (b) b.style.display = '';
+  });
+  window.lt_install = function () {
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt();
+    deferredPrompt.userChoice.finally(function () {
+      deferredPrompt = null;
+      var b = document.getElementById('ab-install');
+      if (b) b.style.display = 'none';
+    });
+  };
+  window.addEventListener('appinstalled', function () {
+    var b = document.getElementById('ab-install');
+    if (b) b.style.display = 'none';
+  });
+})();
 </script>
 </body>
 </html>
