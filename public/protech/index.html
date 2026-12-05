@@ -1595,7 +1595,7 @@ async function edClick(e) {
       if (rcEditable(r) && ['Draft', 'Rejected', 'Submitted'].includes(r.status) && JSON.stringify(r) !== JSON.stringify(S.rcpts[r.id])) saveRec('rcpts', clone(r), true);
       ED = null; go(S.prevView || 'money'); return true;
     }
-    if (d.act && d.act.indexOf('rc-') === 0) { await rcAction(d.act, r); return true; }
+    if (d.act && d.act.indexOf('rc-') === 0) { rcAction.co = d.co; await rcAction(d.act, r); return true; }
     return false;
   }
   if (ED.kind === 'price' || ED.kind === 'invb') {
@@ -2474,9 +2474,14 @@ function suggestAccount(r) {
   for (const [vre, are] of VENDOR_KIND) if (vre.test(v)) { const a = ch.find(x => are.test(x.name)); if (a) return a.code; }
   return '';
 }
+const cardsOf = c => String(c.cards || '').split(/[\s,]+/).filter(Boolean);
+// A card listed under both companies, or in the shared list, pays for either — it can't decide the company.
+const sharedCards = () => { const m = {}; rcfg().companies.forEach(c => cardsOf(c).forEach(x => { m[x] = (m[x] || 0) + 1; }));
+  return Array.from(new Set(Object.keys(m).filter(x => m[x] > 1).concat(String(rcfg().shared || '').split(/[\s,]+/).filter(Boolean)))); };
+const isShared = card4 => !!card4 && sharedCards().includes(String(card4));
 function companyForCard(card4) {
-  if (!card4) return null;
-  return rcfg().companies.find(c => String(c.cards || '').split(/[\s,]+/).includes(String(card4))) || null;
+  if (!card4 || isShared(card4)) return null;
+  return rcfg().companies.find(c => cardsOf(c).includes(String(card4))) || null;
 }
 
 /* ---------- records ---------- */
@@ -2587,6 +2592,7 @@ function vOfficeReceipts() {
   h += `<h2>Reimbursements owing</h2><div class="card">${Object.keys(byPerson).length ? Object.entries(byPerson).map(([id, p]) => `<div class="row"><div class="mid"><div class="t1">${esc(p.name)}</div>
       <div class="t2">${p.rows.length} receipt${p.rows.length > 1 ? 's' : ''}</div></div><div class="hrs">${money(p.rows.reduce((s, r) => s + num(r.total), 0))}</div>
       <button class="btn sm" data-act="rc-reimb" data-uid="${esc(id)}">Paid</button></div>`).join('') : '<div class="empty">Nobody is owed anything.</div>'}</div>`;
+  h += cardSplit(all);
   const batches = {}; all.filter(r => r.exportBatch).forEach(r => { (batches[r.exportBatch] = batches[r.exportBatch] || []).push(r); });
   const bl = Object.entries(batches).sort((a, b) => b[1][0].exportedAt - a[1][0].exportedAt).slice(0, 8);
   if (bl.length) h += `<h2>Recent exports</h2><div class="card">${bl.map(([id, rs]) => `<div class="row"><div class="mid"><div class="t1">${esc(coById(rs[0].company).short)} · ${rs.length} receipts · ${money(rs.reduce((s, r) => s + num(r.total), 0))}</div>
@@ -2609,7 +2615,22 @@ function vRcSetup() {
     <div class="fld"><label>No-GST tax rate name</label><input class="inp" data-rcf="${i}.taxNone" value="${esc(co.taxNone)}"></div>
     <div class="fld full"><label>Expense accounts (code, name — one per line)</label><textarea class="inp" style="min-height:150px" data-rcf="${i}.chart">${esc(co.chart)}</textarea></div></div>
   </div></div>`).join('')}
+  <div class="card"><div class="card-b"><div class="fld" style="margin-top:0"><label>Cards used for both companies (last 4)</label><input class="inp" id="rcShared" value="${esc(c.shared || '')}" placeholder="4417">
+    <div class="help" style="font-size:12px;color:var(--soft);margin-top:4px">A card listed under both companies above counts as shared too. Shared cards never pick the company — the person does.</div></div></div></div>
   <div class="btnrow"><button class="btn" data-act="rc-addco">Add company</button><button class="btn pri" data-act="rc-savecfg">Save receipt setup</button></div>`;
+}
+
+/* one card statement, two sets of books: what each company owes for the card's charges */
+function cardSplit(all) {
+  const sc = sharedCards(); if (!sc.length) return '';
+  const rows = all.filter(r => sc.includes(String(r.card4)) && r.status !== 'Rejected' && !reimb(r));
+  if (!rows.length) return '';
+  const months = Array.from(new Set(rows.map(r => r.date.slice(0, 7)))).sort().reverse().slice(0, 3);
+  return `<h2>Shared card by company</h2><div class="card"><div class="scroll-x"><table class="tbl"><thead><tr><th>Card · month</th>${rcfg().companies.map(c => `<th class="n">${esc(c.short)}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>
+    ${sc.map(card => months.map(m => { const rs = rows.filter(r => String(r.card4) === card && r.date.slice(0, 7) === m); if (!rs.length) return '';
+      return `<tr><td>${esc(card)} · ${esc(new Date(m + '-15').toLocaleDateString('en-CA', { month: 'short', year: 'numeric' }))}</td>${rcfg().companies.map(c => `<td class="n">${money(rs.filter(r => r.company === c.id).reduce((s, r) => s + num(r.total), 0))}</td>`).join('')}
+        <td class="n"><b>${money(rs.reduce((s, r) => s + num(r.total), 0))}</b></td></tr>`; }).join('')).join('')}</tbody></table></div>
+    <div class="card-b" style="font-size:12px;color:var(--soft)">By receipt date, from receipts captured on the card. Use it to split the statement payment between the companies.</div></div>`;
 }
 
 /* ---------- one receipt ---------- */
@@ -2626,7 +2647,8 @@ function edReceipt(r) {
     ${r.ocr !== 'done' && r.ocr !== 'pending' && !ro ? '<button class="btn sm" data-act="rc-reread" style="margin-top:6px">Read again</button>' : ''}</div></div>
     <div id="rcWarn"></div>`;
   h += sec('Details', `<div class="g2">
-    ${fld('Company', `<select class="inp" data-k="company"${ro}>${rcfg().companies.map(c => `<option value="${c.id}"${c.id === r.company ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`, 'full')}
+    <div class="fld full"><label>Which company is this for? <span class="rq">*</span></label>${ro ? `<input class="inp" value="${esc(co.name)}" disabled>` : `<div class="seg">${rcfg().companies.map(c => `<button type="button" data-act="rc-co" data-co="${c.id}" class="${c.id === r.company ? 'on' : ''}">${esc(c.short || c.name)}</button>`).join('')}</div>`}
+      ${isShared(r.card4) ? `<div class="banner warn" style="margin:8px 0 0">Card ${esc(r.card4)} is used for both companies — make sure this is the right one.</div>` : ''}</div>
     ${fld('Vendor <span class="rq">*</span>', inp('vendor', r.vendor, ' list="vendList"' + ro), 'full')}
     ${fld('Date <span class="rq">*</span>', `<input class="inp" type="date" data-k="date" value="${esc(r.date)}"${ro}>`)}
     ${fld('Receipt #', inp('receiptNo', r.receiptNo, ro))}
@@ -2670,6 +2692,7 @@ function rcValidate(r) {
 async function rcAction(act, r) {
   const fin = (msg, view) => { toast(msg); ED = null; S.bv = 'rcpt'; go(view || 'money'); };
   switch (act) {
+    case 'rc-co': { if (rcAction.co) r.company = rcAction.co; r.account = suggestAccount(r); return reEdit(); }
     case 'rc-gst': r.gst = cents(num(r.total) * 5 / 105); const g = $('[data-k="gst"]'); if (g) g.value = r.gst; rcLive(); return;
     case 'rc-zoom': { const src = await receiptImg(r); if (src) { const w = window.open(); if (w) w.document.write('<title>Receipt</title><body style="margin:0;background:#111"><img src="' + src + '" style="width:100%">'); } return; }
     case 'rc-reread': r.ocr = 'pending'; S.rcpts[r.id] = Object.assign(S.rcpts[r.id] || {}, { ocr: 'pending' }); const st = $('#ocrState'); if (st) st.textContent = 'Reading the receipt…'; readReceipt(r.id); return;
@@ -2699,7 +2722,7 @@ function xeroCsv(rows, co) {
     const acct = chartOf(co).find(a => a.code === r.account);
     let no = String(r.receiptNo || '').trim() || ('RC-' + r.date.replace(/-/g, '') + '-' + r.id.slice(-4).toUpperCase());
     const key = (r.vendor + '|' + no).toLowerCase(); if (used[key]) no += '-' + r.id.slice(-3); used[key] = 1;
-    const desc = [r.notes || (acct ? acct.name : 'Purchase'), r.siteName ? '— ' + r.siteName : '', reimb(r) ? '— paid personally by ' + r.by + ', reimburse' : r.card4 ? '— card ' + r.card4 : '', r.rebill ? '— rebill to client' : ''].filter(Boolean).join(' ');
+    const desc = [r.notes || (acct ? acct.name : 'Purchase'), r.siteName ? '— ' + r.siteName : '', reimb(r) ? '— paid personally by ' + r.by + ', reimburse' : r.card4 ? (isShared(r.card4) ? '— shared card ' + r.card4 + ' (' + r.by + ')' : '— card ' + r.card4) : '', r.rebill ? '— rebill to client' : ''].filter(Boolean).join(' ');
     const row = {
       '*ContactName': r.vendor, '*InvoiceNumber': no, '*InvoiceDate': xeroDate(r.date, co.dateFmt), '*DueDate': xeroDate(r.date, co.dateFmt),
       Description: desc, '*Quantity': 1, '*UnitAmount': cents(r.total).toFixed(2), '*AccountCode': r.account,
@@ -2773,6 +2796,7 @@ function rcClick(e) {
     case 'rc-addco': { const c = clone(rcfg()); c.companies.push({ id: uid('co'), name: 'New company', short: 'NEW', cards: '', dateFmt: 'DD/MM/YYYY', taxRate: 'GST on Purchases', taxNone: 'Tax Exempt', tracking: '', chart: DEFAULT_CHART }); S.rcfg = c; render(); return true; }
     case 'rc-savecfg': { const c = clone(rcfg());
       $$('[data-rcf]').forEach(el => { const [i, k] = el.dataset.rcf.split('.'); c.companies[+i][k] = el.value.trim(); });
+      if ($('#rcShared')) c.shared = $('#rcShared').value.trim();
       S.rcfg = c; lsSet(LS.rcfg, c); Cloud.saveRcfg(c); toast('Receipt setup saved'); return true; }
   }
   return false;
