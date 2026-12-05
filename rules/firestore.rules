@@ -151,6 +151,7 @@ service cloud.firestore {
       match /soilProjects/{id}   { allow read: if inTenant(t); allow write: if canField(t); }
       match /soilLogs/{id}       { allow read: if inTenant(t); allow write: if canField(t); }
       match /soilAnalytical/{id} { allow read: if inTenant(t); allow write: if canField(t); }
+      match /soilCOC/{id}        { allow read: if inTenant(t); allow write: if canField(t); }
 
       // ---------- field safety (SafeTech) ----------
       // Every active member of the workspace can complete safety paperwork —

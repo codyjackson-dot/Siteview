@@ -1724,6 +1724,32 @@ svg.leaflet-image-layer.leaflet-interactive path {
 .an-tbl input.an-crit { width:74px; border:1px solid var(--ui-line); border-radius:4px; padding:3px 5px; font-size:11px; text-align:center; font-family:inherit; }
 .an-empty { padding:34px 20px; text-align:center; color:var(--soft); font-style:italic; }
 
+/* ===== Chain of Custody ===== */
+.coc-list-item { display:flex; align-items:center; gap:12px; padding:11px 14px; border:1px solid var(--ui-line); border-radius:7px; margin-bottom:8px; background:#fff; cursor:pointer; }
+.coc-list-item.active { border-color:var(--forest); box-shadow:0 0 0 2px var(--forest-light); }
+.coc-list-item .meta { flex:1; }
+.coc-list-item .meta b { font-size:13px; color:var(--ink); }
+.coc-list-item .meta .sub2 { font-size:11.5px; color:var(--soft); margin-top:2px; }
+.coc-list-item .acts { display:flex; gap:6px; }
+.coc-hdr-grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(190px,1fr)); gap:12px; }
+.coc-grid-wrap { overflow-x:auto; border:1px solid var(--ui-line); border-radius:7px; margin-top:6px; }
+.coc-grid { border-collapse:collapse; font-size:12px; width:100%; min-width:820px; }
+.coc-grid th, .coc-grid td { border:1px solid var(--ui-line); padding:4px 6px; text-align:center; }
+.coc-grid thead th { background:var(--forest); color:#fff; font-weight:600; font-size:11px; white-space:nowrap; vertical-align:bottom; }
+.coc-grid thead th.vert span { writing-mode:vertical-rl; transform:rotate(180deg); display:inline-block; white-space:nowrap; }
+.coc-grid thead th.vert { height:104px; padding:6px 3px; }
+.coc-grid td input, .coc-grid td select { width:100%; border:1px solid transparent; background:transparent; font-size:12px; padding:4px; border-radius:3px; color:var(--ink); font-family:inherit; }
+.coc-grid td input:focus, .coc-grid td select:focus { border-color:var(--forest); background:#fff; outline:none; }
+.coc-grid td.sid input { min-width:118px; font-weight:600; }
+.coc-grid td.chk { background:#fafbfa; width:34px; }
+.coc-grid td.chk input { width:18px; height:18px; }
+.coc-rowdel { color:#c0392b; cursor:pointer; font-weight:700; border:none; background:none; font-size:16px; line-height:1; }
+.coc-custody { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:6px; }
+.coc-custody .box { border:1px solid var(--ui-line); border-radius:7px; padding:12px; }
+.coc-custody .box h4 { margin:0 0 8px; font-size:12px; color:var(--forest-dark); text-transform:uppercase; letter-spacing:.5px; }
+.coc-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:16px; align-items:center; }
+#coc-sheet { position:fixed; left:-10000px; top:0; width:1056px; background:#fff; color:#111; font-family:Arial,Helvetica,sans-serif; }
+
 /* ============================================================
    PHONE / MOBILE LAYOUT  (field use on a handset, ~360–680px)
    One hosted app — these rules only reshape the small-screen view.
@@ -1761,6 +1787,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
   /* --- Lab Data view --- */
   .an-wrap { padding: 18px 14px 48px; }
   .an-settings { grid-template-columns: 1fr 1fr; }
+  .coc-custody { grid-template-columns: 1fr; }
 
   /* --- Logs builder: tighten the stacked sidebar --- */
   .sidebar { padding: 14px 14px 18px; }
@@ -1841,6 +1868,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
       <button id="nav-dashboard" class="active" onclick="showAppView('dashboard')">Dashboard</button>
       <button id="nav-logs" onclick="showAppView('logs')">Soil Logs</button>
       <button id="nav-analytical" onclick="showAppView('analytical')">Lab Data</button>
+      <button id="nav-coc" onclick="showAppView('coc')">COC</button>
       <button id="nav-settings" onclick="showAppView('settings')">Settings</button>
     </nav>
     <div class="ab-right">
@@ -2267,6 +2295,29 @@ svg.leaflet-image-layer.leaflet-interactive path {
       </div>
 
       <div id="an-summary"></div>
+    </div>
+  </div>
+
+  <!-- ===== CHAIN OF CUSTODY VIEW ===== -->
+  <div id="view-coc" class="app-view">
+    <div class="an-wrap">
+      <div class="dash-head">
+        <div>
+          <h1>Chain of Custody</h1>
+          <div class="sub">Build the lab COC from your field samples — Alberta labs, standard analyses, landscape PDF to ship with the cooler.</div>
+        </div>
+      </div>
+      <div class="an-panel">
+        <div class="an-panel-head">COC records</div>
+        <div class="an-settings" style="grid-template-columns: repeat(auto-fit,minmax(220px,1fr));">
+          <div class="field"><label>Project</label><select id="coc-project" onchange="cocSetProject(this.value)"></select></div>
+        </div>
+        <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn-forest" onclick="cocNew()">＋ New COC</button>
+        </div>
+        <div id="coc-list" style="margin-top:14px;"></div>
+      </div>
+      <div id="coc-editor"></div>
     </div>
   </div>
 
@@ -5885,6 +5936,16 @@ const Cloud = {
     try { const s = await this.tenantRef().collection('soilAnalytical').doc(projectId).get(); return s.exists ? s.data() : null; }
     catch (e) { return null; }
   },
+  async writeCOC(projectId, list) {
+    if (!this.on || !this.tid || !projectId) return;
+    try { await this.tenantRef().collection('soilCOC').doc(projectId).set({ list: list || [], tid: this.tid, projectId, _ts: Date.now() }); }
+    catch (e) { console.warn('writeCOC', e); }
+  },
+  async loadCOC(projectId) {
+    if (!this.on || !this.tid || !projectId) return null;
+    try { const s = await this.tenantRef().collection('soilCOC').doc(projectId).get(); return s.exists ? (s.data().list || []) : null; }
+    catch (e) { return null; }
+  },
   async loadUsers() {
     if (!this.on || !this.tid) return [];
     try { const q = await this.db.collection('users').where('tid', '==', this.tid).get(); return q.docs.map(d => d.data()); }
@@ -5975,7 +6036,7 @@ function syncShellLogos() {
 
 // ---------- View switching ----------
 function showAppView(v) {
-  ['dashboard','logs','analytical','settings'].forEach(name => {
+  ['dashboard','logs','analytical','coc','settings'].forEach(name => {
     const view = $('view-' + name), nav = $('nav-' + name);
     if (view) view.classList.toggle('active', name === v);
     if (nav) nav.classList.toggle('active', name === v);
@@ -5983,6 +6044,7 @@ function showAppView(v) {
   if (v === 'dashboard') renderDashboard();
   if (v === 'settings') renderSettings();
   if (v === 'analytical') renderAnalytical();
+  if (v === 'coc') renderCOC();
   if (v === 'logs') { renderSheet(); if (leafletMap) setTimeout(() => leafletMap.invalidateSize(), 150); }
 }
 
@@ -6438,10 +6500,253 @@ async function anExportPdf(){
     toast('PDF saved');
   } catch (e){ toast('PDF export failed: ' + e.message); }
 }
+// ============================================================
+//  CHAIN OF CUSTODY  —  build the lab COC from field samples
+// ============================================================
+const COC_LABS = {
+  'Element': 'Element Materials Technology — 7217 Roper Rd NW, Edmonton, AB T6B 3J4 · (780) 438-5522',
+  'Bureau Veritas': 'Bureau Veritas (Maxxam) — Edmonton, AB',
+  'ALS': 'ALS Environmental — Edmonton, AB',
+  'AGAT': 'AGAT Laboratories — Calgary / Edmonton, AB',
+  'Other': ''
+};
+const COC_ANALYSES = [
+  { key:'phc', label:'CCME PHC (F1–F4)' },
+  { key:'btex', label:'BTEX' },
+  { key:'salinity', label:'Detailed Salinity' },
+  { key:'metals', label:'Metals (ICP)' },
+  { key:'norm', label:'NORM' },
+  { key:'ph', label:'pH' }
+];
+const COC_MATRICES = ['Soil','Groundwater','Surface Water','Sediment','Waste','Other'];
+const COC_TATS = ['Standard','Rush (3–5 day)','Priority (2 day)','Emergency (24 hr)'];
+
+const COC_KEY = 'des-coc-v1';
+let cocData = {}, cocProjectId = '', cocActiveId = '', cocCloudTimer = null;
+const ea = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+function cocLoadAll(){ try { cocData = JSON.parse(localStorage.getItem(COC_KEY) || '{}'); } catch(e){ cocData = {}; } }
+function cocSaveLocal(){ try { localStorage.setItem(COC_KEY, JSON.stringify(cocData)); } catch(e){} }
+function cocSaveAll(){ cocSaveLocal(); if (typeof Cloud !== 'undefined' && Cloud.on && cocProjectId){ clearTimeout(cocCloudTimer); cocCloudTimer = setTimeout(() => Cloud.writeCOC(cocProjectId, cocData[cocProjectId] || []), 1500); } }
+function cocListArr(){ if (!cocProjectId) return []; if (!cocData[cocProjectId]) cocData[cocProjectId] = []; return cocData[cocProjectId]; }
+function cocCurrent(){ return cocListArr().find(c => c.id === cocActiveId) || null; }
+
+function renderCOC(){
+  cocLoadAll();
+  const projects = loadProjects(); const ids = Object.keys(projects);
+  if (!cocProjectId || !projects[cocProjectId]) cocProjectId = (activeProjectId && projects[activeProjectId]) ? activeProjectId : (ids[0] || '');
+  const sel = $('coc-project');
+  if (sel){ sel.innerHTML = '<option value="">— Select project —</option>' + ids.map(id => `<option value="${id}" ${id===cocProjectId?'selected':''}>${escapeHTML(projects[id].project || '(unnamed)')}</option>`).join(''); sel.value = cocProjectId || ''; }
+  cocCloudLoadThenRender();
+}
+async function cocCloudLoadThenRender(){
+  const local = cocData[cocProjectId];
+  if ((!local || !local.length) && cocProjectId && typeof Cloud !== 'undefined' && Cloud.on){
+    const remote = await Cloud.loadCOC(cocProjectId);
+    if (remote && remote.length){ cocData[cocProjectId] = remote; cocSaveLocal(); }
+  }
+  renderCocList(); renderCocEditor();
+}
+function cocSetProject(id){ cocProjectId = id; cocActiveId = ''; cocCloudLoadThenRender(); }
+function cocNew(){
+  if (!cocProjectId){ toast('Pick a project first'); return; }
+  const p = loadProjects()[cocProjectId] || {};
+  const coc = { id:'coc-'+Date.now(), header:{ lab:'Element', reportTo:(p.loggedEmail||''), sampledBy:(p.logged||''), sampleDate:new Date().toISOString().slice(0,10), po:'', tat:'Standard', tatDate:'', coolerTemp:'', notes:'', projName:(p.project||''), projNo:(p.projno||''), location:(p.loc||'') }, rows:[], custody:{ relBy:(p.logged||''), relCo:'Retired Environmental', relDate:new Date().toISOString().slice(0,10), relTime:'', recBy:'', recCo:'', recDate:'', recTime:'' }, created:Date.now(), updated:Date.now() };
+  cocListArr().unshift(coc); cocActiveId = coc.id; cocSaveAll(); renderCocList(); renderCocEditor();
+  const ed = $('coc-editor'); if (ed) ed.scrollIntoView({ behavior:'smooth', block:'start' });
+}
+function cocOpen(id){ cocActiveId = id; renderCocList(); renderCocEditor(); const ed = $('coc-editor'); if (ed) ed.scrollIntoView({ behavior:'smooth', block:'start' }); }
+function cocDelete(id){ if (!confirm('Delete this COC?')) return; const arr = cocListArr(); const i = arr.findIndex(c => c.id === id); if (i >= 0) arr.splice(i,1); if (cocActiveId === id) cocActiveId = ''; cocSaveAll(); renderCocList(); renderCocEditor(); }
+
+function renderCocList(){
+  const host = $('coc-list'); if (!host) return;
+  if (!cocProjectId){ host.innerHTML = '<div class="an-empty" style="padding:16px;">Select a project to see its COCs.</div>'; return; }
+  const arr = cocListArr();
+  if (!arr.length){ host.innerHTML = '<div class="an-empty" style="padding:16px;">No COCs yet for this project. Press “＋ New COC”.</div>'; return; }
+  host.innerHTML = arr.map(c => `
+    <div class="coc-list-item ${c.id===cocActiveId?'active':''}" onclick="cocOpen('${c.id}')">
+      <div class="meta"><b>${escapeHTML(c.header.lab || 'Lab')} · ${escapeHTML(c.header.sampleDate || '')}</b>
+        <div class="sub2">${c.rows.length} sample(s) · ${escapeHTML(c.header.tat || 'Standard')}${c.header.po ? ' · PO '+escapeHTML(c.header.po) : ''}</div></div>
+      <div class="acts">
+        <button class="an-btn-ghost" onclick="event.stopPropagation();cocOpen('${c.id}')">Edit</button>
+        <button class="an-btn-ghost" onclick="event.stopPropagation();cocActiveId='${c.id}';cocExportPdf()">PDF</button>
+        <button class="an-btn-ghost" style="color:#c0392b" onclick="event.stopPropagation();cocDelete('${c.id}')">Delete</button>
+      </div>
+    </div>`).join('');
+}
+function renderCocEditor(){
+  const host = $('coc-editor'); if (!host) return;
+  const c = cocCurrent();
+  if (!c){ host.innerHTML = ''; return; }
+  const h = c.header;
+  const labOpts = Object.keys(COC_LABS).map(k => `<option value="${k}" ${h.lab===k?'selected':''}>${k}</option>`).join('');
+  const tatOpts = COC_TATS.map(t => `<option ${h.tat===t?'selected':''}>${t}</option>`).join('');
+  host.innerHTML = `
+    <div class="an-panel">
+      <div class="an-panel-head">COC header</div>
+      <div class="coc-hdr-grid">
+        <div class="field"><label>Laboratory</label><select onchange="cocHdrSet('lab',this.value)">${labOpts}</select></div>
+        <div class="field"><label>Project name</label><input value="${ea(h.projName)}" onchange="cocHdrSet('projName',this.value)"></div>
+        <div class="field"><label>Project / file no.</label><input value="${ea(h.projNo)}" onchange="cocHdrSet('projNo',this.value)"></div>
+        <div class="field"><label>Location (LSD)</label><input value="${ea(h.location)}" onchange="cocHdrSet('location',this.value)"></div>
+        <div class="field"><label>Sampled by</label><input value="${ea(h.sampledBy)}" onchange="cocHdrSet('sampledBy',this.value)"></div>
+        <div class="field"><label>Sample date</label><input type="date" value="${ea(h.sampleDate)}" onchange="cocHdrSet('sampleDate',this.value)"></div>
+        <div class="field"><label>Report to (email)</label><input value="${ea(h.reportTo)}" onchange="cocHdrSet('reportTo',this.value)"></div>
+        <div class="field"><label>P.O. number</label><input value="${ea(h.po)}" onchange="cocHdrSet('po',this.value)"></div>
+        <div class="field"><label>Turnaround</label><select onchange="cocHdrSet('tat',this.value)">${tatOpts}</select></div>
+        <div class="field"><label>Date required</label><input type="date" value="${ea(h.tatDate)}" onchange="cocHdrSet('tatDate',this.value)"></div>
+        <div class="field"><label>Cooler temp (°C)</label><input value="${ea(h.coolerTemp)}" onchange="cocHdrSet('coolerTemp',this.value)"></div>
+      </div>
+      <div class="field" style="margin-top:12px;"><label>Notes / special instructions</label><input value="${ea(h.notes)}" onchange="cocHdrSet('notes',this.value)"></div>
+      <div class="an-note">Lab: ${escapeHTML(COC_LABS[h.lab] || 'custom')}</div>
+    </div>
+
+    <div class="an-panel">
+      <div class="an-panel-head">Samples
+        <span style="font-weight:400;font-size:11px;color:var(--soft)">— tick the analyses requested for each sample</span>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <button class="btn-forest" onclick="cocRowAdd()">＋ Add sample</button>
+        <button class="an-btn-ghost" onclick="cocPullFromLogs()">⤵ Pull from field logs</button>
+      </div>
+      <div id="coc-grid-host"></div>
+    </div>
+
+    <div class="an-panel">
+      <div class="an-panel-head">Chain of custody</div>
+      <div class="coc-custody">
+        <div class="box"><h4>Relinquished by</h4>
+          <div class="field"><label>Name</label><input value="${ea(c.custody.relBy)}" onchange="cocCustSet('relBy',this.value)"></div>
+          <div class="field"><label>Company</label><input value="${ea(c.custody.relCo)}" onchange="cocCustSet('relCo',this.value)"></div>
+          <div class="an-settings" style="grid-template-columns:1fr 1fr;"><div class="field"><label>Date</label><input type="date" value="${ea(c.custody.relDate)}" onchange="cocCustSet('relDate',this.value)"></div><div class="field"><label>Time</label><input value="${ea(c.custody.relTime)}" onchange="cocCustSet('relTime',this.value)"></div></div>
+        </div>
+        <div class="box"><h4>Received by (lab)</h4>
+          <div class="field"><label>Name</label><input value="${ea(c.custody.recBy)}" onchange="cocCustSet('recBy',this.value)"></div>
+          <div class="field"><label>Company</label><input value="${ea(c.custody.recCo)}" onchange="cocCustSet('recCo',this.value)"></div>
+          <div class="an-settings" style="grid-template-columns:1fr 1fr;"><div class="field"><label>Date</label><input type="date" value="${ea(c.custody.recDate)}" onchange="cocCustSet('recDate',this.value)"></div><div class="field"><label>Time</label><input value="${ea(c.custody.recTime)}" onchange="cocCustSet('recTime',this.value)"></div></div>
+        </div>
+      </div>
+      <div class="coc-actions">
+        <button class="btn-forest" onclick="cocExportPdf()">Export PDF</button>
+        <button class="btn-forest" style="background:#fff;color:var(--forest-dark);border:1px solid var(--forest);" onclick="cocSendToSiteView()">Send to SiteView</button>
+        <button class="an-btn-ghost" style="color:#c0392b;margin-left:auto;" onclick="cocDelete('${c.id}')">Delete COC</button>
+      </div>
+    </div>`;
+  renderCocGrid();
+}
+function renderCocGrid(){
+  const host = $('coc-grid-host'); const c = cocCurrent(); if (!host || !c) return;
+  if (!c.rows.length){ host.innerHTML = '<div class="an-empty" style="padding:18px;">No samples yet. Add one, or pull from your field logs.</div>'; return; }
+  const matOpt = (v) => COC_MATRICES.map(m => `<option ${v===m?'selected':''}>${m}</option>`).join('');
+  const head = `<tr><th>#</th><th>Sample ID</th><th>Date</th><th>Time</th><th>Matrix</th><th>Depth</th><th>Cont.</th>${COC_ANALYSES.map(a=>`<th class="vert"><span>${a.label}</span></th>`).join('')}<th></th></tr>`;
+  const rows = c.rows.map((r,i) => `<tr>
+      <td>${i+1}</td>
+      <td class="sid"><input value="${ea(r.sid)}" onchange="cocRowSet(${i},'sid',this.value)"></td>
+      <td><input type="date" value="${ea(r.date)}" onchange="cocRowSet(${i},'date',this.value)"></td>
+      <td><input value="${ea(r.time)}" style="width:52px" onchange="cocRowSet(${i},'time',this.value)"></td>
+      <td><select onchange="cocRowSet(${i},'matrix',this.value)">${matOpt(r.matrix)}</select></td>
+      <td><input value="${ea(r.depth)}" style="width:70px" onchange="cocRowSet(${i},'depth',this.value)"></td>
+      <td><input value="${ea(r.cont)}" style="width:42px" onchange="cocRowSet(${i},'cont',this.value)"></td>
+      ${COC_ANALYSES.map(a=>`<td class="chk"><input type="checkbox" ${r.analyses && r.analyses[a.key]?'checked':''} onchange="cocAnTog(${i},'${a.key}',this.checked)"></td>`).join('')}
+      <td><button class="coc-rowdel" onclick="cocRowDel(${i})" title="Remove">✕</button></td>
+    </tr>`).join('');
+  host.innerHTML = `<div class="coc-grid-wrap"><table class="coc-grid"><thead>${head}</thead><tbody>${rows}</tbody></table></div>`;
+}
+function cocHdrSet(k,v){ const c = cocCurrent(); if (!c) return; c.header[k] = v; c.updated = Date.now(); cocSaveAll(); if (k === 'lab') renderCocEditor(); }
+function cocCustSet(k,v){ const c = cocCurrent(); if (!c) return; c.custody[k] = v; c.updated = Date.now(); cocSaveAll(); }
+function cocRowSet(i,k,v){ const c = cocCurrent(); if (!c || !c.rows[i]) return; c.rows[i][k] = v; c.updated = Date.now(); cocSaveAll(); }
+function cocAnTog(i,k,on){ const c = cocCurrent(); if (!c || !c.rows[i]) return; c.rows[i].analyses = c.rows[i].analyses || {}; c.rows[i].analyses[k] = on; c.updated = Date.now(); cocSaveAll(); }
+function cocRowAdd(){ const c = cocCurrent(); if (!c) return; c.rows.push({ sid:'', date:(c.header.sampleDate||''), time:'', matrix:'Soil', depth:'', cont:'1', analyses:{}, notes:'' }); cocSaveAll(); renderCocGrid(); renderCocList(); }
+function cocRowDel(i){ const c = cocCurrent(); if (!c) return; c.rows.splice(i,1); cocSaveAll(); renderCocGrid(); renderCocList(); }
+function cocPullFromLogs(){
+  const c = cocCurrent(); if (!c) return;
+  const proj = loadProjects()[cocProjectId] || {}; const pname = proj.project || '';
+  let logs = {}; try { logs = JSON.parse(localStorage.getItem('des-soil-logs-v1') || '{}'); } catch(e){}
+  let added = 0;
+  Object.values(logs).forEach(log => {
+    const lp = log._projectName || (log.header && log.header.project) || '';
+    if (pname && lp !== pname) return;
+    const hole = (log.header && log.header.holeno) || 'BH';
+    (log.samples || []).forEach(s => {
+      const rng = (s.from != null && s.to != null) ? (s.from + '-' + s.to) : '';
+      const sid = hole + (rng ? (' ' + rng) : '');
+      if (c.rows.some(r => r.sid === sid)) return;
+      c.rows.push({ sid, date:(c.header.sampleDate||''), time:'', matrix:'Soil', depth:(rng?rng+' m':''), cont:'1', analyses:{}, notes:(s.notes||'') });
+      added++;
+    });
+  });
+  if (!added){ toast('No field samples found in this project’s logs'); return; }
+  cocSaveAll(); renderCocGrid(); renderCocList(); toast('Pulled ' + added + ' sample(s) from logs');
+}
+function cocBuildSheetHTML(){
+  const c = cocCurrent(); if (!c) return '';
+  const h = c.header;
+  let logo = ''; try { const s = JSON.parse(localStorage.getItem('des-soil-settings-v1')||'{}'); if (s.logo) logo = `<img src="${s.logo}" style="height:46px">`; } catch(e){}
+  const anHead = COC_ANALYSES.map(a => `<th style="writing-mode:vertical-rl;transform:rotate(180deg);height:120px;padding:4px 2px;font-size:10px;white-space:nowrap">${a.label}</th>`).join('');
+  const body = c.rows.map((r,i) => `<tr>
+      <td>${i+1}</td><td style="text-align:left;font-weight:bold">${ea(r.sid)}</td>
+      <td>${ea(r.date)}</td><td>${ea(r.time)}</td><td>${ea(r.matrix)}</td><td>${ea(r.depth)}</td><td>${ea(r.cont)}</td>
+      ${COC_ANALYSES.map(a => `<td>${r.analyses && r.analyses[a.key] ? '✕' : ''}</td>`).join('')}
+    </tr>`).join('');
+  const field = (lbl,val) => `<div style="font-size:11px;margin-bottom:3px"><span style="color:#555">${lbl}:</span> <b>${ea(val)||'—'}</b></div>`;
+  return `<div style="padding:22px 26px;font-size:12px;color:#111">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #1d6b45;padding-bottom:10px;margin-bottom:12px">
+      <div style="display:flex;align-items:center;gap:12px">${logo}<div><div style="font-size:20px;font-weight:800;color:#1d6b45">CHAIN OF CUSTODY</div><div style="font-size:12px;color:#555">Retired Environmental · Disruptive Energy Services Inc.</div></div></div>
+      <div style="text-align:right;font-size:11px"><div><b>${ea(h.lab)}</b></div><div style="color:#555;max-width:300px">${ea((COC_LABS[h.lab]||'').replace(/^[^—]*—\s*/,''))}</div></div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:4px 24px;margin-bottom:14px">
+      ${field('Project', h.projName)}${field('Project / file no.', h.projNo)}${field('Location', h.location)}${field('Sampled by', h.sampledBy)}
+      ${field('Sample date', h.sampleDate)}${field('P.O.', h.po)}${field('Turnaround', h.tat)}${field('Date required', h.tatDate)}
+      ${field('Report to', h.reportTo)}${field('Cooler temp (°C)', h.coolerTemp)}
+    </div>
+    <table style="width:100%;border-collapse:collapse;font-size:11px;text-align:center">
+      <thead><tr style="background:#1d6b45;color:#fff">
+        <th style="padding:4px">#</th><th style="padding:4px;text-align:left">Sample ID</th><th>Date</th><th>Time</th><th>Matrix</th><th>Depth</th><th>Cont.</th>${anHead}
+      </tr></thead>
+      <tbody>${body || '<tr><td colspan="13" style="padding:16px;color:#888">No samples</td></tr>'}</tbody>
+    </table>
+    <table style="width:100%;border-collapse:collapse;font-size:11px;text-align:center;border:1px solid #ccc">
+      <tr><td></td></tr>
+    </table>
+    <div style="display:flex;gap:30px;margin-top:16px;font-size:11px">
+      <div style="flex:1;border-top:1px solid #999;padding-top:6px"><b>Relinquished by:</b> ${ea(c.custody.relBy)} — ${ea(c.custody.relCo)}<br>Date: ${ea(c.custody.relDate)} &nbsp; Time: ${ea(c.custody.relTime)}</div>
+      <div style="flex:1;border-top:1px solid #999;padding-top:6px"><b>Received by (lab):</b> ${ea(c.custody.recBy)} — ${ea(c.custody.recCo)}<br>Date: ${ea(c.custody.recDate)} &nbsp; Time: ${ea(c.custody.recTime)}</div>
+    </div>
+    ${h.notes ? `<div style="margin-top:10px;font-size:11px"><b>Notes:</b> ${ea(h.notes)}</div>` : ''}
+    <div style="margin-top:14px;font-size:9px;color:#888">Generated by LogTech · ${new Date().toLocaleString()}</div>
+  </div>`;
+}
+async function cocMakePdf(){
+  const sheet = $('coc-sheet'); sheet.innerHTML = cocBuildSheetHTML();
+  const canvas = await html2canvas(sheet, { scale:2, backgroundColor:'#fff' });
+  const img = canvas.toDataURL('image/png');
+  const { jsPDF } = window.jspdf; const pdf = new jsPDF({ orientation:'landscape', unit:'pt', format:'letter' });
+  const pw = pdf.internal.pageSize.getWidth(), ph = pdf.internal.pageSize.getHeight(); const m = 22;
+  const availW = pw - m*2, availH = ph - m*2; const ratio = canvas.height / canvas.width;
+  let w = availW, hh = w * ratio; if (hh > availH){ hh = availH; w = hh / ratio; }
+  pdf.addImage(img, 'PNG', m, m, w, hh);
+  sheet.innerHTML = '';
+  return pdf;
+}
+function cocFileName(c){ return ((c.header.projName || 'COC') + ' - COC - ' + (c.header.sampleDate || '')).replace(/[^\w .()-]/g,'_') + '.pdf'; }
+async function cocExportPdf(){ const c = cocCurrent(); if (!c){ toast('Open a COC first'); return; } try { const pdf = await cocMakePdf(); pdf.save(cocFileName(c)); toast('COC PDF saved'); } catch(e){ toast('PDF failed: ' + e.message); } }
+async function cocSendToSiteView(){
+  const c = cocCurrent(); if (!c) return;
+  const proj = loadProjects()[cocProjectId] || {};
+  if (!proj.siteId){ toast('Link this project to a SiteView site first (Soil Logs → ⬇ From SiteView).'); return; }
+  if (typeof Cloud === 'undefined' || !Cloud.on){ toast('Sign in to send to SiteView.'); return; }
+  try { const pdf = await cocMakePdf(); const blob = pdf.output('blob'); await Cloud.sendDocToSiteView(c.id, proj.siteId, 'COC', cocFileName(c), blob); toast('COC sent to SiteView'); }
+  catch(e){ toast('Send failed: ' + e.message); }
+}
+
+cocLoadAll();
 anLoadAll();
 
 boot();
 </script>
+
+<!-- Offscreen render target for COC landscape PDF capture -->
+<div id="coc-sheet"></div>
 
 <!-- ============== PWA: offline service worker + install prompt ============== -->
 <script>
