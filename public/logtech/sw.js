@@ -1,6 +1,6 @@
 /* LogTech service worker — offline app shell for field use.
    Bump VERSION on every deploy so phones pick up the new build. */
-const VERSION = 'logtech-2026-12-04b';
+const VERSION = 'logtech-2026-12-04c';
 const BASE = new URL('./', self.location).href;          // .../logtech/
 const INDEX = new URL('index.html', self.location).href;
 const SHELL = [

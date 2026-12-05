@@ -148,8 +148,9 @@ service cloud.firestore {
       // ---------- soil sampling (Retired Environmental field logs) ----------
       // Field staff raise and edit their own soil logs and the job (project)
       // records that group them; the whole workspace can read them.
-      match /soilProjects/{id} { allow read: if inTenant(t); allow write: if canField(t); }
-      match /soilLogs/{id}     { allow read: if inTenant(t); allow write: if canField(t); }
+      match /soilProjects/{id}   { allow read: if inTenant(t); allow write: if canField(t); }
+      match /soilLogs/{id}       { allow read: if inTenant(t); allow write: if canField(t); }
+      match /soilAnalytical/{id} { allow read: if inTenant(t); allow write: if canField(t); }
 
       // ---------- field safety (SafeTech) ----------
       // Every active member of the workspace can complete safety paperwork —

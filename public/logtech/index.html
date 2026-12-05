@@ -1689,6 +1689,41 @@ svg.leaflet-image-layer.leaflet-interactive path {
 
 /* make the logs sidebar sit under the appbar */
 #view-logs .sidebar { height: calc(100vh - 54px); top: 54px; }
+/* ===== Lab Data (analytical) view ===== */
+.an-wrap { max-width: 1180px; margin: 0 auto; padding: 26px 24px 60px; }
+.an-panel { background:#fff; border:1px solid var(--ui-line); border-radius:8px; padding:16px 18px; margin-bottom:18px; }
+.an-panel-head { font-weight:700; font-size:13px; color:var(--ink); margin-bottom:12px; display:flex; align-items:center; gap:10px; }
+.an-help-link { font-size:11px; font-weight:600; color:var(--forest); cursor:pointer; text-decoration:underline; }
+.an-help-box { font-size:12px; color:var(--soft); line-height:1.55; background:var(--forest-light); border-radius:6px; padding:10px 12px; margin-bottom:10px; }
+.an-help-box code { background:#fff; padding:1px 4px; border-radius:3px; font-size:11px; }
+.an-settings { display:grid; grid-template-columns: repeat(auto-fit, minmax(180px,1fr)); gap:12px; }
+.an-note { font-size:11.5px; color:var(--soft); line-height:1.5; margin-top:12px; border-top:1px solid var(--ui-line); padding-top:10px; }
+.an-paste { width:100%; min-height:110px; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px; border:1px solid var(--ui-line); border-radius:6px; padding:10px; resize:vertical; white-space:pre; color:var(--ink); }
+.an-paste-actions { display:flex; gap:8px; align-items:center; margin-top:10px; flex-wrap:wrap; }
+.an-btn-ghost { background:#fff; color:var(--ink); border:1px solid var(--ui-line); border-radius:5px; padding:8px 12px; cursor:pointer; font-size:12px; }
+.an-btn-ghost:hover { background:var(--forest-light); }
+.an-import-msg { font-size:12px; color:var(--forest-dark); }
+.an-banner { display:flex; flex-wrap:wrap; gap:10px; margin-bottom:16px; }
+.an-stat { background:#fff; border:1px solid var(--ui-line); border-top:3px solid var(--forest); border-radius:8px; padding:12px 16px; min-width:120px; }
+.an-stat.exceed { border-top-color:#c0392b; }
+.an-stat .n { font-size:24px; font-weight:800; color:var(--forest-dark); line-height:1; }
+.an-stat.exceed .n { color:#c0392b; }
+.an-stat .l { font-size:10.5px; text-transform:uppercase; letter-spacing:.6px; color:var(--soft); margin-top:5px; }
+.an-exceed-list { font-size:12px; color:var(--ink); margin:4px 0 16px; line-height:1.6; }
+.an-exceed-list b { color:#c0392b; }
+.an-tbl-wrap { overflow-x:auto; border:1px solid var(--ui-line); border-radius:8px; background:#fff; }
+.an-tbl { border-collapse:collapse; font-size:12px; min-width:100%; }
+.an-tbl th, .an-tbl td { border:1px solid var(--ui-line); padding:6px 9px; text-align:center; white-space:nowrap; }
+.an-tbl thead th { background:var(--forest); color:#fff; font-weight:600; }
+.an-tbl th.an-analyte, .an-tbl td.an-analyte { text-align:left; position:sticky; left:0; background:#fff; font-weight:600; z-index:1; }
+.an-tbl thead th.an-analyte { background:var(--forest-dark); z-index:3; }
+.an-tbl td.an-unit, .an-tbl td.an-crit-cell { color:var(--soft); font-size:11px; }
+.an-tbl tr.an-group td { background:var(--forest-light); font-weight:700; text-align:left; color:var(--forest-dark); text-transform:uppercase; font-size:10.5px; letter-spacing:1px; }
+.an-tbl td.an-exceed { background:#fdecea; color:#c0392b; font-weight:800; }
+.an-tbl td.an-nd { color:#999; }
+.an-tbl input.an-crit { width:74px; border:1px solid var(--ui-line); border-radius:4px; padding:3px 5px; font-size:11px; text-align:center; font-family:inherit; }
+.an-empty { padding:34px 20px; text-align:center; color:var(--soft); font-style:italic; }
+
 /* ============================================================
    PHONE / MOBILE LAYOUT  (field use on a handset, ~360–680px)
    One hosted app — these rules only reshape the small-screen view.
@@ -1722,6 +1757,10 @@ svg.leaflet-image-layer.leaflet-interactive path {
   .dash-head > div:last-child { display: flex; gap: 8px; }
   .dash-head > div:last-child button { flex: 1; }
   .stat-row { grid-template-columns: 1fr 1fr; gap: 10px; }
+
+  /* --- Lab Data view --- */
+  .an-wrap { padding: 18px 14px 48px; }
+  .an-settings { grid-template-columns: 1fr 1fr; }
 
   /* --- Logs builder: tighten the stacked sidebar --- */
   .sidebar { padding: 14px 14px 18px; }
@@ -1801,6 +1840,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     <nav>
       <button id="nav-dashboard" class="active" onclick="showAppView('dashboard')">Dashboard</button>
       <button id="nav-logs" onclick="showAppView('logs')">Soil Logs</button>
+      <button id="nav-analytical" onclick="showAppView('analytical')">Lab Data</button>
       <button id="nav-settings" onclick="showAppView('settings')">Settings</button>
     </nav>
     <div class="ab-right">
@@ -2171,6 +2211,64 @@ svg.leaflet-image-layer.leaflet-interactive path {
   </main>
 </div>
   </div><!-- /view-logs -->
+
+  <!-- ===== LAB DATA VIEW ===== -->
+  <div id="view-analytical" class="app-view">
+    <div class="an-wrap">
+      <div class="dash-head">
+        <div>
+          <h1>Lab Data &amp; Exceedance Summary</h1>
+          <div class="sub">Screen analytical results against Alberta Tier 1 / CCME and generate the exceedance summary table.</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn-forest" onclick="anExportCsv()">Export CSV</button>
+          <button class="btn-forest" style="background:#fff;color:var(--forest-dark);border:1px solid var(--forest);" onclick="anExportPdf()">Export PDF</button>
+        </div>
+      </div>
+
+      <div class="an-panel">
+        <div class="an-panel-head">Screening settings</div>
+        <div class="an-settings">
+          <div class="field"><label>Project</label><select id="an-project" onchange="anSetProject(this.value)"></select></div>
+          <div class="field"><label>Guideline</label>
+            <select id="an-guideline" disabled><option>Alberta Tier 1 (Aug 2022) — Surface Soil</option></select>
+          </div>
+          <div class="field"><label>Land use</label>
+            <select id="an-landuse" onchange="anSetting('landuse', this.value)">
+              <option value="natural">Natural Area</option>
+              <option value="agricultural">Agricultural</option>
+              <option value="residential">Residential / Parkland</option>
+              <option value="commercial">Commercial</option>
+              <option value="industrial">Industrial</option>
+            </select>
+          </div>
+          <div class="field"><label>Soil texture</label>
+            <select id="an-texture" onchange="anSetting('texture', this.value)">
+              <option value="coarse">Coarse-grained</option>
+              <option value="fine">Fine-grained</option>
+            </select>
+          </div>
+        </div>
+        <div class="an-note">Guideline values are seeded from <b>Alberta Tier 1 (Aug 2022)</b> surface-soil tables and are editable per analyte (Tier&nbsp;2 override) in the Guideline column below. Verify against the current guideline before reporting. Subsoil (&gt;1.5&nbsp;m) and groundwater tables are a later phase.</div>
+      </div>
+
+      <div class="an-panel">
+        <div class="an-panel-head">Import lab results <span class="an-help-link" onclick="anToggleHelp()">format?</span></div>
+        <div id="an-help" class="an-help-box" style="display:none;">
+          Paste straight from Excel or a CSV. The <b>first row is headers</b>. Include a <b>Sample ID</b> column and (optionally) a <b>Depth</b> column; every other column is an analyte — Benzene, Toluene, Ethylbenzene, Xylenes, F1, F2, F3, F4, EC, SAR, pH, and the metals. Values like <code>&lt;0.5</code>, <code>ND</code> or blank are read as non-detect (below guideline).
+        </div>
+        <textarea id="an-paste" class="an-paste" spellcheck="false" placeholder="Sample ID&#9;Depth&#9;Benzene&#9;F1&#9;F2&#9;F3&#9;F4&#9;EC&#10;BH1-0.5&#9;0.5&#9;&lt;0.01&#9;12&#9;45&#9;450&#9;1200&#9;1.2&#10;BH1-2.0&#9;2.0&#9;0.03&#9;800&#9;900&#9;2600&#9;4000&#9;6.1"></textarea>
+        <div class="an-paste-actions">
+          <button class="btn-forest" onclick="anImportPaste()">Import results</button>
+          <button class="an-btn-ghost" onclick="anLoadExample()">Load example</button>
+          <button class="an-btn-ghost" onclick="anClearData()">Clear all</button>
+          <span id="an-import-msg" class="an-import-msg"></span>
+        </div>
+      </div>
+
+      <div id="an-summary"></div>
+    </div>
+  </div>
 
   <!-- ===== SETTINGS VIEW ===== -->
   <div id="view-settings" class="app-view">
@@ -5776,6 +5874,17 @@ const Cloud = {
     if (!this.on || !this.tid) return;
     try { await this.tenantRef().collection('soilLogs').doc(id).delete(); } catch (e) {}
   },
+  // Lab data — isolated from loadAll so a not-yet-published rule can't flip the sync dot.
+  async writeAnalytical(projectId, data) {
+    if (!this.on || !this.tid || !projectId) return;
+    try { await this.tenantRef().collection('soilAnalytical').doc(projectId).set(Object.assign({}, data, { tid: this.tid, projectId: projectId, _ts: Date.now() })); }
+    catch (e) { console.warn('writeAnalytical', e); }
+  },
+  async loadAnalytical(projectId) {
+    if (!this.on || !this.tid || !projectId) return null;
+    try { const s = await this.tenantRef().collection('soilAnalytical').doc(projectId).get(); return s.exists ? s.data() : null; }
+    catch (e) { return null; }
+  },
   async loadUsers() {
     if (!this.on || !this.tid) return [];
     try { const q = await this.db.collection('users').where('tid', '==', this.tid).get(); return q.docs.map(d => d.data()); }
@@ -5866,13 +5975,14 @@ function syncShellLogos() {
 
 // ---------- View switching ----------
 function showAppView(v) {
-  ['dashboard','logs','settings'].forEach(name => {
+  ['dashboard','logs','analytical','settings'].forEach(name => {
     const view = $('view-' + name), nav = $('nav-' + name);
     if (view) view.classList.toggle('active', name === v);
     if (nav) nav.classList.toggle('active', name === v);
   });
   if (v === 'dashboard') renderDashboard();
   if (v === 'settings') renderSettings();
+  if (v === 'analytical') renderAnalytical();
   if (v === 'logs') { renderSheet(); if (leafletMap) setTimeout(() => leafletMap.invalidateSize(), 150); }
 }
 
@@ -6014,6 +6124,291 @@ async function boot() {
     showAppView('dashboard');
   }
 }
+
+// ============================================================
+//  LAB DATA  —  analytical results → criteria screening → tables
+// ============================================================
+const LANDUSES = ['natural','agricultural','residential','commercial','industrial'];
+const LANDUSE_LABELS = { natural:'Natural Area', agricultural:'Agricultural', residential:'Residential/Parkland', commercial:'Commercial', industrial:'Industrial' };
+
+// Alberta Tier 1 (Aug 2022) surface-soil guidelines. Per land use:
+// [natural, agricultural, residential, commercial, industrial]
+const CRITERIA = {
+  label: 'Alberta Tier 1 (Aug 2022) — Surface Soil',
+  analytes: [
+    { name:'Benzene',      group:'Hydrocarbons', unit:'mg/kg', fine:[0.046,0.046,0.046,0.046,0.046], coarse:[0.078,0.015,0.015,0.078,0.078] },
+    { name:'Toluene',      group:'Hydrocarbons', unit:'mg/kg', fine:[0.52,0.52,0.52,0.52,0.52],       coarse:[0.12,0.12,0.12,0.12,0.12] },
+    { name:'Ethylbenzene', group:'Hydrocarbons', unit:'mg/kg', fine:[0.073,0.073,0.073,0.073,0.073],   coarse:[0.14,0.14,0.14,0.14,0.14] },
+    { name:'Xylenes',      group:'Hydrocarbons', unit:'mg/kg', fine:[0.99,0.99,0.99,0.99,0.99],         coarse:[1.9,1.9,1.9,1.9,1.9] },
+    { name:'F1 (C6-C10)',  group:'Hydrocarbons', unit:'mg/kg', fine:[210,210,210,320,320],             coarse:[210,24,24,270,270] },
+    { name:'F2 (C10-C16)', group:'Hydrocarbons', unit:'mg/kg', fine:[150,150,150,260,260],             coarse:[150,130,130,260,260] },
+    { name:'F3 (C16-C34)', group:'Hydrocarbons', unit:'mg/kg', fine:[1300,1300,1300,2500,2500],        coarse:[300,300,300,1700,1700] },
+    { name:'F4 (C34-C50)', group:'Hydrocarbons', unit:'mg/kg', fine:[5600,5600,5600,6600,6600],        coarse:[2800,2800,2800,3300,3300] },
+    { name:'pH',           group:'Salinity / General', unit:'pH', type:'range', range:[6.0,8.5] },
+    { name:'EC',           group:'Salinity / General', unit:'dS/m', fine:[2,2,2,4,4], coarse:[2,2,2,4,4] },
+    { name:'SAR',          group:'Salinity / General', unit:'',     fine:[4,4,4,12,12], coarse:[4,4,4,12,12] },
+    { name:'Arsenic',      group:'Metals', unit:'mg/kg', fine:[17,17,17,26,26],       coarse:[17,17,17,26,26] },
+    { name:'Barium',       group:'Metals', unit:'mg/kg', fine:[750,750,500,2000,2000], coarse:[750,750,500,2000,2000] },
+    { name:'Boron (sat. paste)', group:'Metals', unit:'mg/L', fine:[3.3,3.3,3.3,5.0,5.0], coarse:[3.3,3.3,3.3,5.0,5.0] },
+    { name:'Cadmium',      group:'Metals', unit:'mg/kg', fine:[3.8,1.4,10,22,22],      coarse:[3.8,1.4,10,22,22] },
+    { name:'Chromium (total)', group:'Metals', unit:'mg/kg', fine:[64,64,64,87,87],    coarse:[64,64,64,87,87] },
+    { name:'Chromium (VI)',group:'Metals', unit:'mg/kg', fine:[0.4,0.4,0.4,1.4,1.4],   coarse:[0.4,0.4,0.4,1.4,1.4] },
+    { name:'Cobalt',       group:'Metals', unit:'mg/kg', fine:[20,20,20,300,300],      coarse:[20,20,20,300,300] },
+    { name:'Copper',       group:'Metals', unit:'mg/kg', fine:[63,63,63,91,91],        coarse:[63,63,63,91,91] },
+    { name:'Lead',         group:'Metals', unit:'mg/kg', fine:[70,70,140,260,600],     coarse:[70,70,140,260,600] },
+    { name:'Mercury',      group:'Metals', unit:'mg/kg', fine:[12,6.6,6.6,24,50],      coarse:[12,6.6,6.6,24,50] },
+    { name:'Molybdenum',   group:'Metals', unit:'mg/kg', fine:[4,4,4,40,40],           coarse:[4,4,4,40,40] },
+    { name:'Nickel',       group:'Metals', unit:'mg/kg', fine:[45,45,45,89,89],        coarse:[45,45,45,89,89] },
+    { name:'Selenium',     group:'Metals', unit:'mg/kg', fine:[1,1,1,2.9,2.9],         coarse:[1,1,1,2.9,2.9] },
+    { name:'Zinc',         group:'Metals', unit:'mg/kg', fine:[250,250,250,410,410],   coarse:[250,250,250,410,410] }
+  ]
+};
+const CRIT_BY_NAME = {}; CRITERIA.analytes.forEach(a => CRIT_BY_NAME[a.name] = a);
+
+const ALIASES = {
+  'benzene':'Benzene','toluene':'Toluene','ethylbenzene':'Ethylbenzene',
+  'xylenes':'Xylenes','xylene':'Xylenes','total xylenes':'Xylenes','xylenes (total)':'Xylenes',
+  'f1':'F1 (C6-C10)','f1 (c6-c10)':'F1 (C6-C10)','ccme f1':'F1 (C6-C10)','f1 c6-c10':'F1 (C6-C10)',
+  'f2':'F2 (C10-C16)','f2 (c10-c16)':'F2 (C10-C16)','ccme f2':'F2 (C10-C16)',
+  'f3':'F3 (C16-C34)','f3 (c16-c34)':'F3 (C16-C34)','ccme f3':'F3 (C16-C34)',
+  'f4':'F4 (C34-C50)','f4 (c34-c50)':'F4 (C34-C50)','f4g':'F4 (C34-C50)',
+  'ph':'pH','ec':'EC','electrical conductivity':'EC','conductivity':'EC',
+  'sar':'SAR','sodium adsorption ratio':'SAR',
+  'arsenic':'Arsenic','barium':'Barium','boron':'Boron (sat. paste)',
+  'cadmium':'Cadmium','chromium':'Chromium (total)','chromium (total)':'Chromium (total)','total chromium':'Chromium (total)',
+  'chromium (vi)':'Chromium (VI)','hexavalent chromium':'Chromium (VI)','chromium vi':'Chromium (VI)',
+  'cobalt':'Cobalt','copper':'Copper','lead':'Lead','mercury':'Mercury',
+  'molybdenum':'Molybdenum','nickel':'Nickel','selenium':'Selenium','zinc':'Zinc'
+};
+function canonAnalyte(h) {
+  let s = String(h || '').trim().toLowerCase();
+  s = s.replace(/\s*\([^)]*\/[^)]*\)\s*$/, '').trim();
+  if (ALIASES[s]) return ALIASES[s];
+  const noUnit = s.replace(/\s*\(.*?\)\s*/g,' ').replace(/\s+/g,' ').trim();
+  if (ALIASES[noUnit]) return ALIASES[noUnit];
+  const hit = CRITERIA.analytes.find(a => a.name.toLowerCase() === s || a.name.toLowerCase() === noUnit);
+  return hit ? hit.name : null;
+}
+function parseResult(v) {
+  if (v === null || v === undefined) return { nd:false, num:null, raw:'' };
+  const raw = String(v).trim();
+  if (raw === '' || raw === '—' || raw === '-') return { nd:false, num:null, raw };
+  if (/^nd$/i.test(raw) || /^<\s*/.test(raw) || /^bdl$/i.test(raw)) return { nd:true, num:null, raw };
+  const m = raw.replace(/,/g,'').match(/-?\d+(\.\d+)?/);
+  return { nd:false, num: m ? parseFloat(m[0]) : null, raw };
+}
+function criterionFor(name, settings, overrides) {
+  if (overrides && overrides[name] != null && overrides[name] !== '') {
+    const n = parseFloat(overrides[name]); if (!isNaN(n)) return { type:'max', value:n, source:'Tier 2' };
+  }
+  const a = CRIT_BY_NAME[name];
+  if (!a) return null;
+  if (a.type === 'range') return { type:'range', min:a.range[0], max:a.range[1], source:CRITERIA.label };
+  const idx = LANDUSES.indexOf(settings.landuse);
+  const arr = (settings.texture === 'fine') ? a.fine : a.coarse;
+  if (!arr || idx < 0) return null;
+  return { type:'max', value:arr[idx], source:CRITERIA.label };
+}
+function evalResult(name, rawVal, settings, overrides) {
+  const crit = criterionFor(name, settings, overrides);
+  const p = parseResult(rawVal);
+  if (!crit) return { status:'nocrit', p, crit:null };
+  if (p.nd || p.num == null) return { status:'pass', p, crit };
+  if (crit.type === 'range') {
+    const ex = p.num < crit.min || p.num > crit.max;
+    return { status: ex ? 'exceed' : 'pass', p, crit, ratio:null };
+  }
+  const ex = p.num > crit.value;
+  return { status: ex ? 'exceed' : 'pass', p, crit, ratio: crit.value ? p.num / crit.value : null };
+}
+function parsePaste(text) {
+  const lines = String(text || '').replace(/\r/g,'').split('\n').filter(l => l.trim() !== '');
+  if (lines.length < 2) return { samples:[], results:[], unmatched:[] };
+  const split = (l) => (l.indexOf('\t') >= 0 ? l.split('\t') : l.split(',')).map(c => c.trim());
+  const header = split(lines[0]);
+  let sampleCol = header.findIndex(h => /sample|^id$|location|borehole|test\s*pit|^bh|^tp/i.test(h));
+  if (sampleCol < 0) sampleCol = 0;
+  let depthCol = header.findIndex((h,i) => i !== sampleCol && /depth|interval|from/i.test(h));
+  const analyteCols = [], unmatched = [];
+  header.forEach((h,i) => {
+    if (i === sampleCol || i === depthCol) return;
+    const canon = canonAnalyte(h);
+    if (canon) analyteCols.push({ i, name:canon });
+    else if (h) { analyteCols.push({ i, name:h, custom:true }); unmatched.push(h); }
+  });
+  const samples = [], results = [];
+  for (let r = 1; r < lines.length; r++) {
+    const cells = split(lines[r]);
+    const sid = (cells[sampleCol] || ('Sample ' + r)).trim();
+    const depth = depthCol >= 0 ? (cells[depthCol] || '').trim() : '';
+    samples.push({ sid, depth });
+    analyteCols.forEach(c => { const v = (cells[c.i] || '').trim(); if (v !== '') results.push({ sid, analyte:c.name, value:v, custom:!!c.custom }); });
+  }
+  return { samples, results, unmatched };
+}
+
+// ---- state ----
+const AN_KEY = 'des-analytical-v1';
+let anData = {};
+let anProjectId = '';
+const AN_EXAMPLE = [
+  'Sample ID\tDepth\tBenzene\tToluene\tF1\tF2\tF3\tF4\tEC\tSAR\tLead\tBarium',
+  'BH1-0.5\t0.5\t<0.01\t0.05\t12\t45\t250\t3000\t1.1\t2.0\t22\t180',
+  'BH1-2.0\t2.0\t0.03\t0.4\t800\t900\t2600\t4200\t6.5\t14\t95\t2200',
+  'TP2-1.0\t1.0\tND\t<0.05\t8\t30\t180\t1500\t1.8\t3.1\t18\t150'
+].join('\n');
+
+function anLoadAll(){ try { anData = JSON.parse(localStorage.getItem(AN_KEY) || '{}'); } catch(e){ anData = {}; } }
+function anSaveLocal(){ try { localStorage.setItem(AN_KEY, JSON.stringify(anData)); } catch(e){} }
+function anSaveAll(){ anSaveLocal(); const d = anData[anProjectId]; if (d && typeof Cloud !== 'undefined' && Cloud.on) Cloud.writeAnalytical(anProjectId, d); }
+function anGet(){ if (!anProjectId) return null; if (!anData[anProjectId]) anData[anProjectId] = { settings:{ landuse:'agricultural', texture:'coarse' }, samples:[], results:[], overrides:{} }; return anData[anProjectId]; }
+
+function renderAnalytical(){
+  anLoadAll();
+  const projects = loadProjects();
+  const ids = Object.keys(projects);
+  if (!anProjectId || !projects[anProjectId]) anProjectId = (activeProjectId && projects[activeProjectId]) ? activeProjectId : (ids[0] || '');
+  const sel = $('an-project');
+  if (sel) {
+    sel.innerHTML = '<option value="">— Select project —</option>' + ids.map(id => `<option value="${id}" ${id===anProjectId?'selected':''}>${escapeHTML(projects[id].project || '(unnamed)')}</option>`).join('');
+    sel.value = anProjectId || '';
+  }
+  const d = anGet();
+  if (d) { if ($('an-landuse')) $('an-landuse').value = d.settings.landuse || 'agricultural'; if ($('an-texture')) $('an-texture').value = d.settings.texture || 'coarse'; }
+  anCloudLoadThenRender();
+}
+async function anCloudLoadThenRender(){
+  // Local-first: only pull the shared copy when this device has nothing yet.
+  const local = anData[anProjectId];
+  const empty = !local || (!local.samples || !local.samples.length);
+  if (empty && anProjectId && typeof Cloud !== 'undefined' && Cloud.on) {
+    const remote = await Cloud.loadAnalytical(anProjectId);
+    if (remote && remote.samples) {
+      anData[anProjectId] = { settings: remote.settings || { landuse:'agricultural', texture:'coarse' }, samples: remote.samples || [], results: remote.results || [], overrides: remote.overrides || {} };
+      anSaveLocal();
+      const d = anGet();
+      if ($('an-landuse')) $('an-landuse').value = d.settings.landuse; if ($('an-texture')) $('an-texture').value = d.settings.texture;
+    }
+  }
+  renderAnSummary();
+}
+function anSetProject(id){ anProjectId = id; const d = anGet(); if (d){ if ($('an-landuse')) $('an-landuse').value = d.settings.landuse||'agricultural'; if ($('an-texture')) $('an-texture').value = d.settings.texture||'coarse'; } anCloudLoadThenRender(); }
+function anSetting(k, v){ const d = anGet(); if (!d) return; d.settings = d.settings || {}; d.settings[k] = v; anSaveAll(); renderAnSummary(); }
+function anToggleHelp(){ const b = $('an-help'); if (b) b.style.display = (b.style.display === 'none' ? '' : 'none'); }
+function anOverride(analyte, val){ const d = anGet(); if (!d) return; d.overrides = d.overrides || {}; if (val === '' || val == null) delete d.overrides[analyte]; else d.overrides[analyte] = val; anSaveAll(); renderAnSummary(); }
+function anLoadExample(){ if (!anProjectId){ toast('Pick a project first'); return; } $('an-paste').value = AN_EXAMPLE; anImportPaste(); }
+function anClearData(){ if (!anProjectId) return; if (!confirm('Clear all lab data for this project?')) return; const d = anGet(); d.samples = []; d.results = []; d.overrides = {}; anSaveAll(); renderAnSummary(); }
+function anImportPaste(){
+  if (!anProjectId){ toast('Pick a project first'); return; }
+  const parsed = parsePaste($('an-paste').value);
+  if (!parsed.samples.length){ $('an-import-msg').textContent = 'Nothing parsed — check that the first row is headers with a Sample ID column.'; return; }
+  const d = anGet();
+  const sids = parsed.samples.map(s => s.sid);
+  d.samples = d.samples.filter(s => !sids.includes(s.sid)).concat(parsed.samples);
+  d.results = d.results.filter(r => !sids.includes(r.sid)).concat(parsed.results);
+  anSaveAll();
+  $('an-paste').value = '';
+  $('an-import-msg').textContent = `Imported ${parsed.samples.length} sample(s), ${parsed.results.length} result(s)` + (parsed.unmatched.length ? ` · unmatched (no guideline): ${parsed.unmatched.join(', ')}` : '');
+  renderAnSummary();
+}
+function anSummaryModel(){
+  const d = anGet(); if (!d || !d.samples.length) return null;
+  const settings = d.settings, ov = d.overrides || {};
+  const samples = d.samples.slice().sort((a,b) => String(a.sid).localeCompare(String(b.sid), undefined, { numeric:true }));
+  const seen = {}, present = [];
+  d.results.forEach(r => { if (!seen[r.analyte]){ seen[r.analyte] = true; present.push(r.analyte); } });
+  const order = CRITERIA.analytes.map(a => a.name);
+  present.sort((a,b) => (order.indexOf(a) < 0 ? 999 : order.indexOf(a)) - (order.indexOf(b) < 0 ? 999 : order.indexOf(b)));
+  const rmap = {}; d.results.forEach(r => { (rmap[r.sid] = rmap[r.sid] || {})[r.analyte] = r.value; });
+  return { d, settings, ov, samples, present, rmap };
+}
+function renderAnSummary(){
+  const host = $('an-summary'); if (!host) return;
+  if (!anProjectId){ host.innerHTML = '<div class="an-panel"><div class="an-empty">Select a project, then paste lab results above.</div></div>'; return; }
+  const m = anSummaryModel();
+  if (!m){ host.innerHTML = '<div class="an-panel"><div class="an-empty">No results yet. Paste lab data above, or press “Load example”.</div></div>'; return; }
+  const { settings, ov, samples, present, rmap } = m;
+  let totalEx = 0; const exA = {}, exS = {};
+  samples.forEach(s => present.forEach(an => { const v = rmap[s.sid] && rmap[s.sid][an]; if (v == null) return; if (evalResult(an, v, settings, ov).status === 'exceed'){ totalEx++; exA[an] = (exA[an]||0)+1; exS[s.sid] = (exS[s.sid]||0)+1; } }));
+  let rows = '', curGroup = '';
+  present.forEach(an => {
+    const a = CRIT_BY_NAME[an];
+    const grp = a ? a.group : 'Other parameters';
+    if (grp !== curGroup){ curGroup = grp; rows += `<tr class="an-group"><td class="an-analyte">${escapeHTML(grp)}</td><td></td><td></td>${samples.map(()=>'<td></td>').join('')}</tr>`; }
+    const crit = criterionFor(an, settings, ov);
+    const unit = a ? a.unit : '';
+    let gcell;
+    if (crit && crit.type === 'range') gcell = `${crit.min}–${crit.max}`;
+    else if (!crit) gcell = '<span style="color:#bbb">—</span>';
+    else { const cur = (ov[an] != null && ov[an] !== '') ? ov[an] : crit.value; gcell = `<input class="an-crit" type="number" step="any" value="${cur}" onchange="anOverride('${an.replace(/'/g,"\\'")}', this.value)" title="Edit to apply a Tier 2 override">`; }
+    rows += `<tr><td class="an-analyte">${escapeHTML(an)}</td><td class="an-unit">${escapeHTML(unit)}</td><td class="an-crit-cell">${gcell}</td>`;
+    samples.forEach(s => {
+      const v = rmap[s.sid] && rmap[s.sid][an];
+      if (v == null){ rows += '<td class="an-nd">·</td>'; return; }
+      const e = evalResult(an, v, settings, ov);
+      const cls = e.status === 'exceed' ? 'an-exceed' : (e.p && e.p.nd ? 'an-nd' : '');
+      const title = (e.status === 'exceed' && e.ratio) ? `${e.ratio.toFixed(1)}× guideline` : '';
+      rows += `<td class="${cls}" title="${title}">${escapeHTML(String(v))}</td>`;
+    });
+    rows += '</tr>';
+  });
+  const head = `<tr><th class="an-analyte">Analyte</th><th>Unit</th><th>Guideline</th>${samples.map(s => `<th>${escapeHTML(s.sid)}${s.depth ? `<div style="font-weight:400;font-size:10px;opacity:.85">${escapeHTML(s.depth)} m</div>` : ''}</th>`).join('')}</tr>`;
+  const exList = Object.keys(exA).length
+    ? `<div class="an-exceed-list">Exceedances: ${Object.keys(exA).map(a => `<b>${escapeHTML(a)}</b> (${exA[a]})`).join(', ')}</div>`
+    : '<div class="an-exceed-list">No exceedances against the selected guideline.</div>';
+  host.innerHTML = `
+    <div class="an-banner">
+      <div class="an-stat"><div class="n">${samples.length}</div><div class="l">Samples</div></div>
+      <div class="an-stat"><div class="n">${present.length}</div><div class="l">Analytes</div></div>
+      <div class="an-stat ${totalEx?'exceed':''}"><div class="n">${totalEx}</div><div class="l">Exceedances</div></div>
+      <div class="an-stat ${Object.keys(exS).length?'exceed':''}"><div class="n">${Object.keys(exS).length}</div><div class="l">Samples w/ exceedance</div></div>
+    </div>
+    ${exList}
+    <div class="an-tbl-wrap"><table class="an-tbl" id="an-table"><thead>${head}</thead><tbody>${rows}</tbody></table></div>
+    <div class="an-note" style="border:none;padding-top:8px;">${CRITERIA.label} · ${LANDUSE_LABELS[settings.landuse]} · ${settings.texture==='fine'?'Fine-grained':'Coarse-grained'}. Red cells exceed the guideline. Edit a Guideline value to apply a Tier 2 override.</div>`;
+}
+function anExportCsv(){
+  const m = anSummaryModel(); if (!m){ toast('No data to export'); return; }
+  const { settings, ov, samples, present } = m;
+  const rmap = m.rmap;
+  const esc = (x) => { x = String(x==null?'':x); return /[",\n]/.test(x) ? '"'+x.replace(/"/g,'""')+'"' : x; };
+  let out = [];
+  out.push(['Analyte','Unit','Guideline'].concat(samples.map(s => s.sid + (s.depth ? ` (${s.depth} m)` : ''))).map(esc).join(','));
+  present.forEach(an => {
+    const a = CRIT_BY_NAME[an]; const crit = criterionFor(an, settings, ov);
+    const g = crit ? (crit.type==='range' ? `${crit.min}-${crit.max}` : crit.value) : '';
+    const row = [an, a?a.unit:'', g];
+    samples.forEach(s => row.push((rmap[s.sid] && rmap[s.sid][an]) != null ? rmap[s.sid][an] : ''));
+    out.push(row.map(esc).join(','));
+  });
+  const projName = (loadProjects()[anProjectId] || {}).project || 'project';
+  const blob = new Blob([out.join('\n')], { type:'text/csv' });
+  const url = URL.createObjectURL(blob); const a = document.createElement('a');
+  a.href = url; a.download = (projName + ' - lab summary.csv').replace(/[^\w .()-]/g,'_'); a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+async function anExportPdf(){
+  const tbl = $('an-table'); if (!tbl){ toast('No table to export'); return; }
+  try {
+    const canvas = await html2canvas(tbl, { scale: 2, backgroundColor:'#fff', useCORS:true });
+    const img = canvas.toDataURL('image/png');
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF({ orientation:'landscape', unit:'pt', format:'letter' });
+    const pw = pdf.internal.pageSize.getWidth(), ph = pdf.internal.pageSize.getHeight();
+    const margin = 28; const availW = pw - margin*2, availH = ph - margin*2 - 40;
+    const ratio = canvas.height / canvas.width;
+    let w = availW, h = w * ratio; if (h > availH){ h = availH; w = h / ratio; }
+    const projName = (loadProjects()[anProjectId] || {}).project || 'Project';
+    pdf.setFontSize(13); pdf.text('Analytical Summary — ' + projName, margin, margin + 6);
+    pdf.setFontSize(9); pdf.setTextColor(110);
+    pdf.text(CRITERIA.label + ' · ' + LANDUSE_LABELS[anGet().settings.landuse] + ' · ' + (anGet().settings.texture==='fine'?'Fine-grained':'Coarse-grained'), margin, margin + 22);
+    pdf.setTextColor(0);
+    pdf.addImage(img, 'PNG', margin, margin + 34, w, h);
+    pdf.save((projName + ' - lab summary.pdf').replace(/[^\w .()-]/g,'_'));
+    toast('PDF saved');
+  } catch (e){ toast('PDF export failed: ' + e.message); }
+}
+anLoadAll();
 
 boot();
 </script>
