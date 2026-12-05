@@ -1675,6 +1675,62 @@ svg.leaflet-image-layer.leaflet-interactive path {
 
 /* make the logs sidebar sit under the appbar */
 #view-logs .sidebar { height: calc(100vh - 54px); top: 54px; }
+/* ============================================================
+   PHONE / MOBILE LAYOUT  (field use on a handset, ~360–680px)
+   One hosted app — these rules only reshape the small-screen view.
+   ============================================================ */
+@media (max-width: 680px) {
+  /* --- App bar: wrap to two rows so nothing gets pushed off-screen --- */
+  .appbar {
+    height: auto; flex-wrap: wrap; gap: 4px 10px; padding: 8px 12px;
+  }
+  .appbar .ab-brand img { height: 26px; }
+  .appbar .ab-brand .ab-name { font-size: 14px; }
+  .appbar .ab-brand .ab-sub { display: none; }
+  .appbar .ab-right { gap: 8px; }
+  .appbar .ab-user {
+    font-size: 11px; max-width: 46vw;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .appbar nav {
+    order: 3; width: 100%; margin-left: 0; gap: 0;
+    border-top: 1px solid var(--ui-line);
+  }
+  .appbar nav button {
+    flex: 1 1 0; padding: 12px 6px; font-size: 13px;
+    margin-bottom: 0; text-align: center;
+  }
+
+  /* --- Dashboard: title and actions stack; buttons go full width --- */
+  .dash-wrap { padding: 18px 14px 48px; }
+  .dash-head { flex-direction: column; align-items: stretch; gap: 10px; }
+  .dash-head h1 { font-size: 21px; }
+  .dash-head > div:last-child { display: flex; gap: 8px; }
+  .dash-head > div:last-child button { flex: 1; }
+  .stat-row { grid-template-columns: 1fr 1fr; gap: 10px; }
+
+  /* --- Logs builder: tighten the stacked sidebar --- */
+  .sidebar { padding: 14px 14px 18px; }
+  .brand-mark { width: 130px; height: 42px; }
+
+  /* --- Thumb-friendly form fields --- */
+  .field input, .field select, .field textarea { font-size: 16px; padding: 9px 10px; }
+
+  /* --- Toolbars: let segmented groups wrap instead of clipping; bigger taps --- */
+  .toolbar { gap: 6px; margin-bottom: 12px; }
+  .toolbar .log-type-toggle { flex-wrap: wrap; }
+  .toolbar .log-type-toggle button { padding: 10px 12px; font-size: 11px; }
+  .toolbar > button { padding: 10px 14px; min-height: 42px; }
+
+  /* --- Modals: use the full screen, keep actions reachable --- */
+  .modal-overlay { padding: 10px; align-items: flex-start; }
+  .modal {
+    max-width: none; width: 100%; padding: 16px; max-height: 94vh; border-radius: 8px;
+  }
+  .modal-actions {
+    position: sticky; bottom: 0; background: #fff; padding-bottom: 4px;
+  }
+}
 </style>
 </head>
 <body>
