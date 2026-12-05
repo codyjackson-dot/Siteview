@@ -1744,6 +1744,20 @@ svg.leaflet-image-layer.leaflet-interactive path {
   .modal-actions {
     position: sticky; bottom: 0; background: #fff; padding-bottom: 4px;
   }
+
+  /* --- Log sheet: reflow to fit the screen instead of panning a wide page.
+         (PDF export temporarily forces true 8.5in print width, so the
+         exported/printed log is unaffected.) --- */
+  .main-panel { overflow-x: hidden; padding: 0; }
+  .log-sheet {
+    width: 100%; min-width: 0; min-height: 0;
+    padding: 12px 10px; box-shadow: none; margin: 0;
+  }
+  .sheet-header .logo-mark { transform: none; margin-bottom: 0; }
+  .sheet-header .id-block  { transform: none; margin-bottom: 0; }
+  .sheet-header .logo-text .l1 { font-size: 12pt; }
+  .info-grid { font-size: 8.5px; }
+  .info-cell { padding: 4px 5px; }
 }
 </style>
 </head>
@@ -3704,6 +3718,7 @@ async function exportPDF() {
   const savedLogoMargin = logoMark ? logoMark.style.marginBottom : '';
   const savedIdTransform = idBlock ? idBlock.style.transform : '';
   const savedIdMargin = idBlock ? idBlock.style.marginBottom : '';
+  const savedSheetW = sheet.style.width; sheet.style.width = '8.5in';  // force print width (mobile reflows the live view)
   if (logoMark) { logoMark.style.transform = 'none'; logoMark.style.marginBottom = '0'; }
   if (idBlock) { idBlock.style.transform = 'none'; idBlock.style.marginBottom = '0'; }
   try {
@@ -3733,6 +3748,7 @@ async function exportPDF() {
     document.querySelectorAll('.bf-empty').forEach(b => b.style.visibility = '');
     if (logoMark) { logoMark.style.transform = savedLogoTransform; logoMark.style.marginBottom = savedLogoMargin; }
     if (idBlock) { idBlock.style.transform = savedIdTransform; idBlock.style.marginBottom = savedIdMargin; }
+    sheet.style.width = savedSheetW;
   }
 }
 
@@ -3745,6 +3761,7 @@ async function buildLogPdfBlob() {
   const idBlock = document.querySelector('.sheet-header .id-block');
   const sLT = logoMark ? logoMark.style.transform : '', sLM = logoMark ? logoMark.style.marginBottom : '';
   const sIT = idBlock ? idBlock.style.transform : '', sIM = idBlock ? idBlock.style.marginBottom : '';
+  const sW = sheet.style.width; sheet.style.width = '8.5in';  // force print width (mobile reflows the live view)
   if (logoMark) { logoMark.style.transform = 'none'; logoMark.style.marginBottom = '0'; }
   if (idBlock) { idBlock.style.transform = 'none'; idBlock.style.marginBottom = '0'; }
   try {
@@ -3762,6 +3779,7 @@ async function buildLogPdfBlob() {
     document.querySelectorAll('.bf-empty').forEach(b => b.style.visibility = '');
     if (logoMark) { logoMark.style.transform = sLT; logoMark.style.marginBottom = sLM; }
     if (idBlock) { idBlock.style.transform = sIT; idBlock.style.marginBottom = sIM; }
+    sheet.style.width = sW;
   }
 }
 
