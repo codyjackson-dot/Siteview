@@ -301,7 +301,7 @@ textarea.inp{min-height:76px;resize:vertical}
     <button data-nav="records"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4"/></svg><span>Tickets</span><b class="badge hidden" id="rejBadge"></b></button>
     <button data-nav="new" class="new"><div class="plus"><svg viewBox="0 0 24 24" style="stroke:#fff;stroke-width:2.4"><path d="M12 5v14M5 12h14"/></svg></div><span>New</span></button>
     <button data-nav="hours"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg><span>Hours</span><b class="badge hidden" id="apprBadge"></b></button>
-    <button data-nav="billing" class="hidden"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span>Billing</span><b class="badge hidden" id="billBadge"></b></button>
+    <button data-nav="money"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg><span id="moneyLbl">Receipts</span><b class="badge hidden" id="billBadge"></b></button>
     <button data-nav="more"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.2"/><path d="M5 20c1.2-3.6 4-5 7-5s5.8 1.4 7 5"/></svg><span>More</span></button>
   </nav>
 </div>
@@ -332,7 +332,7 @@ const GROUND = ['Dry / firm', 'Wet', 'Muddy', 'Frozen', 'Snow covered'];
 const EDIT_ROLES = ['Provider admin', 'Admin', 'Project manager'];
 const FIELD_ROLES = EDIT_ROLES.concat(['Field lead']);
 const FIELD_STATUS = ['Draft', 'Field complete', 'Rejected'];
-const COLL = { tickets: 'lems', reports: 'dailyReports', hours: 'timesheets', inv: 'invoices' };
+const COLL = { tickets: 'lems', reports: 'dailyReports', hours: 'timesheets', inv: 'invoices', rcpts: 'receipts' };
 
 /* ===================================================================== utilities */
 const $  = (s, r) => (r || document).querySelector(s);
@@ -388,7 +388,8 @@ const opts = (list, v) => list.map(x => `<option${x === v ? ' selected' : ''}>${
 const LS = {
   tickets: 'protech.v1.tickets', reports: 'protech.v1.reports', hours: 'protech.v1.hours',
   sites: 'protech.v1.sites', users: 'protech.v1.users', set: 'protech.v1.settings', site: 'protech.v1.site', refs: 'protech.v1.refs',
-  inv: 'protech.v1.invoices', rateBook: 'protech.v1.ratebook', clients: 'protech.v1.clients', billing: 'protech.v1.billing'
+  inv: 'protech.v1.invoices', rateBook: 'protech.v1.ratebook', clients: 'protech.v1.clients', billing: 'protech.v1.billing',
+  rcpts: 'protech.v1.receipts', rcfg: 'protech.v1.rcfg'
 };
 const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { console.warn('localStorage full', e); } };
@@ -402,7 +403,8 @@ const S = {
   sites: lsGet(LS.sites, []), users: lsGet(LS.users, []), refs: lsGet(LS.refs, { rates: [], scopes: [], afes: [] }),
   settings: Object.assign({}, DEFAULT_SETTINGS, lsGet(LS.set, {})),
   site: lsGet(LS.site, null),
-  inv: lsGet(LS.inv, {}), rateBook: lsGet(LS.rateBook, []), clients: lsGet(LS.clients, []), billing: lsGet(LS.billing, null), bv: 'ready',
+  inv: lsGet(LS.inv, {}), rateBook: lsGet(LS.rateBook, []), clients: lsGet(LS.clients, []), billing: lsGet(LS.billing, null), bv: 'rcpt',
+  rcpts: lsGet(LS.rcpts, {}), rcfg: lsGet(LS.rcfg, null), rcQ: '',
   view: 'home', param: null,
   filter: { scope: 'site', type: '', status: '', q: '' },
   hv: { tab: 'mine', week: null }
@@ -474,6 +476,11 @@ const Cloud = {
     this.listen('hours', isField()
       ? this.T().collection('timesheets').where('date', '>=', addDays(today(), -150))
       : this.T().collection('timesheets').where('uid', '==', this.uid));
+    this.listen('rcpts', isEdit() ? this.T().collection('receipts').orderBy('_ts', 'desc').limit(1500)
+      : this.T().collection('receipts').where('byUid', '==', this.uid));
+    this.unsub.push(this.T().collection('billing').doc('receipts').onSnapshot(d => {
+      if (d.exists) { const o = d.data(); delete o._ts; S.rcfg = o; lsSet(LS.rcfg, o); rerender(); }
+    }, e => console.warn('receipt setup', e)));
     if (isEdit()) {
       this.listen('inv', this.T().collection('invoices'));
       this.unsub.push(this.T().collection('billing').doc('settings').onSnapshot(d => {
@@ -895,6 +902,7 @@ async function retryPending() {
   filing = true;
   try {
     for (const k of ['tickets', 'reports']) for (const r of list(k).filter(x => x.filePending && x.byUid === Cloud.uid)) await fileToSiteView(k, r, { quiet: true });
+    for (const r of list('rcpts').filter(x => !x.imgUp && x.byUid === Cloud.uid)) { try { await Cloud.uploadReceipt(r); } catch (e) { console.warn('receipt upload', e); } }
   } finally { filing = false; }
 }
 
@@ -903,7 +911,7 @@ let ED = null;   // { kind, r } being edited
 function go(view, param) {
   if (ED && view !== 'edit') ED = null;
   S.view = view; S.param = param == null ? null : param;
-  $$('#bnav [data-nav]').forEach(b => b.classList.toggle('on', b.dataset.nav === view || ((view === 'tview' || view === 'rview') && b.dataset.nav === 'records') || (view === 'invview' && b.dataset.nav === 'billing')));
+  $$('#bnav [data-nav]').forEach(b => b.classList.toggle('on', b.dataset.nav === view || ((view === 'tview' || view === 'rview') && b.dataset.nav === 'records') || (view === 'invview' && b.dataset.nav === 'money')));
   $('#bnav').classList.toggle('hidden', view === 'edit');
   render(); window.scrollTo(0, 0);
 }
@@ -912,7 +920,7 @@ function render() {
   const v = S.view;
   const html = v === 'home' ? vHome() : v === 'new' ? vNew() : v === 'records' ? vRecords() : v === 'hours' ? vHours()
     : v === 'more' ? vMore() : v === 'tview' ? vTicket(S.param) : v === 'rview' ? vReport(S.param) : v === 'edit' ? vEdit()
-    : v === 'billing' ? vBilling() : v === 'invview' ? vInvoice(S.param) : vHome();
+    : v === 'money' || v === 'billing' ? vBilling() : v === 'invview' ? vInvoice(S.param) : vHome();
   $('#main').innerHTML = html;
   if (v === 'edit') afterEditRender();
   if (v === 'tview' || v === 'rview' || v === 'invview') fitSheet();
@@ -925,8 +933,9 @@ function renderBadges() {
   const b = $('#rejBadge'); if (b) { b.textContent = rej; b.classList.toggle('hidden', !rej); }
   const pend = isEdit() && !local() ? list('hours').filter(h => h.status === 'Submitted').length : 0;
   const a = $('#apprBadge'); if (a) { a.textContent = pend; a.classList.toggle('hidden', !pend); }
-  const bn = $('#bnav [data-nav="billing"]'); if (bn) bn.classList.toggle('hidden', !canBill());
-  const toBill = canBill() ? list('tickets').filter(t => ['Field complete', 'Submitted', 'Signed'].includes(t.status)).length : 0;
+  const bn = $('#moneyLbl'); if (bn) bn.textContent = canBill() ? 'Finance' : 'Receipts';
+  const toBill = canBill() ? list('tickets').filter(t => ['Field complete', 'Submitted', 'Signed'].includes(t.status)).length + list('rcpts').filter(r => r.status === 'Submitted').length
+    : list('rcpts').filter(r => r.byUid === me().uid && ['Draft', 'Rejected'].includes(r.status)).length;
   const bb = $('#billBadge'); if (bb) { bb.textContent = toBill; bb.classList.toggle('hidden', !toBill); }
 }
 function renderSitebar() {
@@ -1002,6 +1011,7 @@ function vNew() {
   return `<h1>New</h1><div class="card">
     <div class="row" data-act="new-ticket"><div class="ic">FT</div><div class="mid"><div class="t1">Daily field ticket</div><div class="t2">Labour, equipment, material and third party — client rep signs on site, office applies rates</div></div></div>
     <div class="row" data-act="new-report"><div class="ic">DR</div><div class="mid"><div class="t1">Daily report</div><div class="t2">Weather, crew, work completed, quantities, delays, safety, photos</div></div></div>
+    <label class="row" style="cursor:pointer"><div class="ic">RC</div><div class="mid"><div class="t1">Receipt</div><div class="t2">Snap it — total, GST and date are read for you</div></div><input type="file" accept="image/*" capture="environment" data-rcap="1" style="display:none"></label>
     <div class="row" data-act="new-hours"><div class="ic">HR</div><div class="mid"><div class="t1">Hours</div><div class="t2">Add a timesheet line${isField() ? ' for yourself or a crew member' : ''}</div></div></div>
   </div>
   ${openEntry() ? '' : '<button class="btn pri blk" data-act="clock-in" style="margin-top:6px">Clock in now</button>'}`;
@@ -1374,7 +1384,7 @@ function startReport(id) {
   ED = { kind: 'reports', r: newReport() }; go('edit');
   setTimeout(() => { if (ED && ED.kind === 'reports' && list('tickets').some(x => x.date === ED.r.date && x.siteId === ED.r.siteId)) fillFromTicket(); }, 50);
 }
-function vEdit() { if (!ED) return vHome(); return ED.kind === 'tickets' ? edTicket(ED.r) : ED.kind === 'price' ? edPrice(ED.r) : ED.kind === 'invb' ? edInvb(ED.r) : edReport(ED.r); }
+function vEdit() { if (!ED) return vHome(); return ED.kind === 'tickets' ? edTicket(ED.r) : ED.kind === 'price' ? edPrice(ED.r) : ED.kind === 'invb' ? edInvb(ED.r) : ED.kind === 'rcpt' ? edReceipt(ED.r) : edReport(ED.r); }
 
 const inp = (k, v, x) => `<input class="inp" data-k="${k}" value="${esc(v == null ? '' : v)}"${x || ''}>`;
 const numI = (k, v, x) => `<input class="inp" type="number" step="0.25" inputmode="decimal" data-k="${k}" value="${esc(v == null ? '' : v)}"${x || ''}>`;
@@ -1494,7 +1504,7 @@ function edReport(r) {
 }
 
 /* ---------- editor wiring ---------- */
-function afterEditRender() { $$('canvas[data-sig]').forEach(initSig); if (ED && ED.kind === 'price') priceLive(); if (ED && ED.kind === 'invb') invLive(); }
+function afterEditRender() { $$('canvas[data-sig]').forEach(initSig); if (ED && ED.kind === 'price') priceLive(); if (ED && ED.kind === 'invb') invLive(); if (ED && ED.kind === 'rcpt') rcAfterRender(); }
 function initSig(cv) {
   const box = cv.parentElement; const ratio = Math.max(1, window.devicePixelRatio || 1);
   cv.width = box.clientWidth * ratio; cv.height = box.clientHeight * ratio;
@@ -1520,7 +1530,7 @@ function onSigned(path, data) {
 let autoT = null;
 function queueAutosave() { clearTimeout(autoT); autoT = setTimeout(autosave, 1200); }
 function autosave() {
-  if (!ED || ED.kind === 'price' || ED.kind === 'invb') return;
+  if (!ED || ED.kind === 'price' || ED.kind === 'invb' || ED.kind === 'rcpt') return;
   const r = ED.r;
   if (ED.kind === 'tickets') {
     const cur = S.tickets[r.id];
@@ -1534,6 +1544,15 @@ function edInput(e) {
   if (el.dataset.pick) {
     const ids = new Set(r.ticketIds || []); el.checked ? ids.add(el.dataset.pick) : ids.delete(el.dataset.pick);
     r.ticketIds = Array.from(ids); return invLive();
+  }
+  if (ED.kind === 'rcpt') {
+    if (el.dataset.rcsite != null) { const s = siteById(el.value); r.siteId = s ? s.id : ''; r.siteName = s ? s.name : ''; return; }
+    const k = el.dataset.k; if (!k) return;
+    setP(r, k, el.type === 'checkbox' ? el.checked : el.value);
+    if (k === 'company' && e.type === 'change') { r.account = suggestAccount(r); return reEdit(); }
+    if (k === 'vendor' && e.type === 'change' && !r.account) { r.account = suggestAccount(r); const a = $('[data-k="account"]'); if (a) a.value = r.account; }
+    if (k === 'card4' && e.type === 'change') { const co = companyForCard(r.card4); if (co && co.id !== r.company) { r.company = co.id; r.account = suggestAccount(r); return reEdit(); } }
+    rcLive(); return;
   }
   if (ED.kind === 'price' || ED.kind === 'invb') {
     const k = el.dataset.k; if (!k) return;
@@ -1571,8 +1590,16 @@ async function edClick(e) {
   if (d.clrsig) { const cv = $(`canvas[data-sig="${d.clrsig}"]`); if (cv) { cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); const ph = $('.ph', cv.parentElement); if (ph) ph.style.display = ''; } setP(r, d.clrsig, ''); queueAutosave(); return true; }
   if (d.resign) { setP(r, d.resign, ''); if (d.resign === 'fieldSig') { r.fieldSignedAt = null; r.sigKey = ''; } queueAutosave(); reEdit(); return true; }
   if (t.matches('[data-rmph]')) { r.photos.splice(+d.rmph, 1); queueAutosave(); reEdit(); return true; }
+  if (ED.kind === 'rcpt') {
+    if (d.act === 'cancel') {
+      if (rcEditable(r) && ['Draft', 'Rejected', 'Submitted'].includes(r.status) && JSON.stringify(r) !== JSON.stringify(S.rcpts[r.id])) saveRec('rcpts', clone(r), true);
+      ED = null; go(S.prevView || 'money'); return true;
+    }
+    if (d.act && d.act.indexOf('rc-') === 0) { await rcAction(d.act, r); return true; }
+    return false;
+  }
   if (ED.kind === 'price' || ED.kind === 'invb') {
-    if (d.act === 'cancel') { const k = ED.kind, id = r.id; ED = null; if (k === 'invb' && S.inv[id]) go('invview', id); else go('billing'); return true; }
+    if (d.act === 'cancel') { const k = ED.kind, id = r.id; ED = null; if (k === 'invb' && S.inv[id]) go('invview', id); else go('money'); return true; }
     if (d.act && d.act.indexOf('price-') === 0) { await priceAction(d.act); return true; }
     if (d.act === 'inv-save') { saveInvoice(); return true; }
     return false;
@@ -1718,9 +1745,11 @@ function wire() {
   const main = $('#main');
   main.addEventListener('input', e => {
     if (S.view === 'edit') { if (e.target.dataset.siteOf) return; return edInput(e); }
+    if (e.target.id === 'rcSearch') { S.rcQ = e.target.value; render(); const el = $('#rcSearch'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); return; }
     if (e.target.id === 'recSearch') { S.filter.q = e.target.value; render(); const el = $('#recSearch'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
   });
   main.addEventListener('change', e => {
+    if (e.target.dataset.rcap) { const f = e.target.files; captureReceipts(f); e.target.value = ''; return; }
     if (S.view === 'edit') { if (e.target.dataset.photo) return edPhoto(e); return edInput(e); }
     const id = e.target.id;
     if (id === 'fScope') { S.filter.scope = e.target.value; render(); }
@@ -1730,6 +1759,7 @@ function wire() {
   });
   main.addEventListener('click', async e => {
     if (S.view === 'edit' && await edClick(e)) return;
+    if (S.view !== 'edit' && rcClick(e)) return;
     if (S.view !== 'edit' && canBill() && billClick(e)) return;
     const t = e.target.closest('[data-nav],[data-tick],[data-rep],[data-act],[data-hrs],[data-htab],[data-wk],[data-appr],[data-rej],[data-person]'); if (!t) return;
     const d = t.dataset;
@@ -1882,12 +1912,13 @@ const owing = i => cents(num(i.payable != null ? i.payable : i.total) - num(i.pa
 
 /* ===================================================================== VIEWS */
 function vBilling() {
-  if (!canBill()) return '<div class="empty">Billing is for office staff.</div>';
-  const tab = S.bv || 'ready';
-  let h = `<h1>Billing</h1><div class="tabs">${[['ready', 'Tickets'], ['invoices', 'Invoices'], ['setup', 'Setup']]
+  if (!canBill()) return '<h1>Receipts</h1>' + vMyReceipts();
+  const tab = S.bv || 'rcpt';
+  let h = `<h1>Finance</h1><div class="tabs">${[['rcpt', 'Receipts'], ['ready', 'Tickets'], ['invoices', 'Invoices'], ['setup', 'Setup']]
     .map(t => `<button data-btab="${t[0]}" class="${tab === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>`;
   const b = billing();
   const setupGaps = ['legalName', 'address', 'gstNo', 'remitName'].filter(k => !String(b[k] || '').trim());
+  if (tab === 'rcpt') return h + vOfficeReceipts();
   if (setupGaps.length && tab !== 'setup') h += `<div class="banner warn" data-btab="setup" style="cursor:pointer">Finish <b>Setup</b> before sending invoices — a proper invoice needs your business address, GST number and who to pay.</div>`;
 
   if (tab === 'ready') {
@@ -1945,7 +1976,7 @@ function vBilling() {
       .map(c => { const cb = b.clients[c.id] || {}; const cf = (k, l, ph, ta) => `<div class="fld"><label>${l}</label>${ta ? `<textarea class="inp" data-bcli="${esc(c.id)}" data-f="${k}" placeholder="${esc(ph || '')}">${esc(cb[k] || '')}</textarea>` : `<input class="inp" data-bcli="${esc(c.id)}" data-f="${k}" value="${esc(cb[k] || '')}" placeholder="${esc(ph || '')}">`}</div>`;
         return `<div class="card"><div class="card-b"><div style="font-weight:700">${esc(c.name)}</div>${cf('billTo', 'Bill-to address', 'Accounts payable, street, city, province, postal', 1)}
           <div class="g2">${cf('attn', 'Attention')}${cf('email', 'AP email')}</div>${cf('contractRef', 'Contract / MSA reference', 'MSA 2024-117, or written/verbal agreement dated …')}</div></div>`; }).join('') || '<div class="card"><div class="empty">Clients come from SiteView.</div></div>'}
-    <button class="btn pri blk" data-act="save-billing">Save setup</button>`;
+    <button class="btn pri blk" data-act="save-billing">Save invoicing setup</button><h2 style="margin-top:22px">Receipts → Xero</h2>` + vRcSetup();
   }
   return h;
 }
@@ -2024,7 +2055,7 @@ async function priceAction(act) {
   Cloud.postCosts(t);
   if (act !== 'price-save') Cloud.siteLog(t.siteId, 'Field ticket ' + t.number + (t.status === 'Approved' ? ' approved — ' + money(lemTotals(t).subtotal) : ' sent back to the crew') + ' — ' + Cloud.name);
   toast(act === 'price-approve' ? 'Approved — ' + money(lemTotals(t).subtotal) : act === 'price-reject' ? 'Sent back to the crew' : 'Prices saved');
-  if (act !== 'price-save') { ED = null; S.bv = 'ready'; go('billing'); }
+  if (act !== 'price-save') { ED = null; S.bv = 'ready'; go('money'); }
 }
 
 /* ---------- invoice builder ---------- */
@@ -2156,7 +2187,7 @@ function invAction(act, id) {
   if (act === 'inv-edit') return startInvoice(i.clientId, i.id);
   if (act === 'inv-send') {
     const gaps = [['legalName', 'business name'], ['address', 'business address'], ['gstNo', 'GST number'], ['remitName', 'who to pay']].filter(x => !String(b[x[0]] || '').trim()).map(x => x[1]);
-    if (gaps.length) { S.bv = 'setup'; go('billing'); return toast('Billing setup missing: ' + gaps.join(', '), true); }
+    if (gaps.length) { S.bv = 'setup'; go('money'); return toast('Billing setup missing: ' + gaps.join(', '), true); }
     if (!String(i.billTo || '').trim()) return toast('Add the bill-to address first (Edit)', true);
     modal('Mark ' + i.number + ' sent', `<div class="g2">
       <div class="fld"><label>Date sent</label><input class="inp" type="date" id="sD" value="${today()}"></div>
@@ -2283,7 +2314,7 @@ function invoiceSheet(i) {
 function billClick(e) {
   const t = e.target.closest('[data-btab],[data-price],[data-invnew],[data-inv],[data-act^="inv-"],[data-act="save-billing"]'); if (!t) return false;
   const d = t.dataset;
-  if (d.btab) { S.bv = d.btab; go('billing'); return true; }
+  if (d.btab) { S.bv = d.btab; go('money'); return true; }
   if (d.price) { startPrice(d.price); return true; }
   if (d.invnew != null) { startInvoice(d.invnew); return true; }
   if (d.inv) { go('invview', d.inv); return true; }
@@ -2295,6 +2326,455 @@ function billClick(e) {
     S.billing = b; lsSet(LS.billing, b); Cloud.saveBilling(b); toast('Billing setup saved'); return true;
   }
   if (d.act && d.act.indexOf('inv-') === 0 && d.id) { invAction(d.act, d.id); return true; }
+  return false;
+}
+
+/* =====================================================================
+   RECEIPTS — capture, read, code, approve, reimburse, export to Xero
+   Everyone captures their own; office staff review, approve and export
+   a Xero "bills" import file per company.
+   Records: /tenants/{tid}/receipts   Photos: Storage tenants/{tid}/receipts/{uid}/{id}.jpg
+   ===================================================================== */
+const PAY_METHODS = ['Company card', 'Fuel card', 'Personal — reimburse me', 'Cash — reimburse me'];
+const reimb = r => /reimburse/i.test(r.paid || '');
+const DEFAULT_CHART = `310, Cost of Goods Sold
+420, Entertainment / Meals
+425, Freight & Courier
+429, General Expenses
+449, Motor Vehicle Expenses / Fuel
+453, Office Expenses
+461, Printing & Stationery
+473, Repairs and Maintenance
+477, Small Tools & Supplies
+485, Subscriptions
+489, Telephone & Internet
+493, Travel - Lodging`;
+const DEFAULT_RCFG = {
+  companies: [
+    { id: 'des', name: 'Disruptive Energy Services Inc.', short: 'DES', cards: '', dateFmt: 'DD/MM/YYYY', taxRate: 'GST on Purchases', taxNone: 'Tax Exempt', tracking: '', chart: DEFAULT_CHART },
+    { id: 'dem', name: 'Disruptive Environmental Management', short: 'Retired', cards: '', dateFmt: 'DD/MM/YYYY', taxRate: 'GST on Purchases', taxNone: 'Tax Exempt', tracking: '', chart: DEFAULT_CHART }
+  ]
+};
+const rcfg = () => (S.rcfg && S.rcfg.companies && S.rcfg.companies.length) ? S.rcfg : DEFAULT_RCFG;
+const coById = id => rcfg().companies.find(c => c.id === id) || rcfg().companies[0];
+const chartOf = co => String((co || {}).chart || '').split('\n').map(l => { const [c, ...n] = l.split(','); return { code: (c || '').trim(), name: n.join(',').trim() }; }).filter(a => a.code);
+const KNOWN_VENDORS = ['Petro-Canada', 'Shell', 'Esso', 'Husky', 'Co-op', 'Fas Gas', 'Centex', 'Chevron', 'Mobil', 'Canadian Tire', 'Home Depot', 'Princess Auto', 'Rona', 'Home Hardware', 'Peavey Mart', 'TSC Stores', 'UFA', 'Costco', 'Walmart', 'Staples', 'Best Buy', 'NAPA', 'Lordco', 'Kal Tire', 'Fountain Tire', 'Tim Hortons', 'McDonald\'s', 'A&W', 'Boston Pizza', 'Subway', 'Starbucks', 'Denny\'s', 'Super 8', 'Days Inn', 'Best Western', 'Holiday Inn', 'Sandman', 'Lakeview Inn', 'Superstore', 'Sobeys', 'Safeway', 'Save-On-Foods', 'Wolseley', 'Acklands-Grainger', 'Fastenal', 'Brandt', 'Finning', 'Cervus', 'Rocky Mountain Equipment', 'United Rentals', 'Sunbelt Rentals', 'Telus', 'Rogers', 'Bell', 'Amazon'];
+const VENDOR_KIND = [
+  [/petro|shell|esso|husky|co-?op|fas gas|centex|chevron|mobil|gas bar|fuel|diesel/i, /fuel|motor vehicle/i],
+  [/tim hortons|mcdonald|a&w|pizza|subway|starbucks|denny|restaurant|grill|cafe|diner|kitchen|pub/i, /meal|entertain/i],
+  [/super 8|days inn|best western|holiday inn|sandman|inn|hotel|motel|lodge/i, /lodging|travel/i],
+  [/canadian tire|home depot|princess auto|rona|home hardware|peavey|tsc|ufa|wolseley|grainger|fastenal|napa|lordco/i, /tools|supplies|repairs/i],
+  [/kal tire|fountain tire|brandt|finning|cervus|rocky mountain/i, /repairs|motor vehicle/i],
+  [/staples|best buy|office/i, /office/i],
+  [/telus|rogers|bell/i, /telephone/i],
+  [/united rentals|sunbelt/i, /cost of goods|general/i]
+];
+
+/* ---------- photo store on the device (until uploaded) ---------- */
+const IDB = {
+  db: null,
+  open() {
+    if (this.db) return Promise.resolve(this.db);
+    return new Promise((res, rej) => {
+      const r = indexedDB.open('protech', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('img');
+      r.onsuccess = () => { this.db = r.result; res(this.db); };
+      r.onerror = () => rej(r.error);
+    });
+  },
+  async put(k, v) { const db = await this.open(); return new Promise((res, rej) => { const tx = db.transaction('img', 'readwrite'); tx.objectStore('img').put(v, k); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); }); },
+  async get(k) { try { const db = await this.open(); return await new Promise(res => { const q = db.transaction('img').objectStore('img').get(k); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch (e) { return null; } },
+  async del(k) { try { const db = await this.open(); db.transaction('img', 'readwrite').objectStore('img').delete(k); } catch (e) {} }
+};
+const urlCache = {};
+async function receiptImg(r) {
+  const loc = await IDB.get(r.id); if (loc) return loc;
+  if (urlCache[r.id]) return urlCache[r.id];
+  if (r.imgPath && Cloud.st) { try { urlCache[r.id] = await Cloud.st.ref(r.imgPath).getDownloadURL(); return urlCache[r.id]; } catch (e) { console.warn('receipt photo', e); } }
+  return r.thumb || '';
+}
+Cloud.uploadReceipt = async function (r) {
+  if (local() || !this.st || !navigator.onLine) return false;
+  const data = await IDB.get(r.id); if (!data) return false;
+  const blob = await (await fetch(data)).blob();
+  const path = 'tenants/' + this.tid + '/receipts/' + r.byUid + '/' + r.id + '.jpg';
+  await this.st.ref(path).put(blob, { contentType: 'image/jpeg' });
+  const cur = S.rcpts[r.id] || r; cur.imgPath = path; cur.imgUp = true; saveRec('rcpts', cur, true);
+  return true;
+};
+Cloud.saveRcfg = async function (c) {
+  if (local()) return;
+  try { await this.T().collection('billing').doc('receipts').set(Object.assign(cleanTree(clone(c)), { tenantId: this.tid, _ts: Date.now() })); }
+  catch (e) { toast('Could not save receipt setup — publish the updated rules', true); }
+};
+
+/* ---------- reading the receipt (on the phone, free OCR) ---------- */
+let tessLoad = null;
+function loadTesseract() {
+  if (window.Tesseract) return Promise.resolve();
+  if (!tessLoad) tessLoad = new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+    s.onload = res; s.onerror = () => { tessLoad = null; rej(new Error('Could not load the receipt reader')); }; document.head.appendChild(s);
+  });
+  return tessLoad;
+}
+async function ocrImage(dataUrl) {
+  await loadTesseract();
+  const w = await Tesseract.createWorker('eng');
+  try { const { data } = await w.recognize(dataUrl); return data.text || ''; } finally { try { await w.terminate(); } catch (e) {} }
+}
+const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12 };
+function parseReceipt(text) {
+  const lines = String(text || '').split('\n').map(l => l.trim()).filter(Boolean);
+  const amt = s => { const m = String(s).replace(/(\d)\s+(\d{2})\b/, '$1.$2').match(/-?\$?\s?(\d{1,3}(?:[,\s]\d{3})*|\d+)[.,](\d{2})(?!\d)/g); return m ? m.map(x => num(x.replace(/[$\s]/g, '').replace(/,(\d{2})$/, '.$1').replace(/,/g, ''))) : []; };
+  const out = {};
+  // total
+  const totLines = lines.filter(l => /\b(total|amount due|balance due|amount|montant|to pay|debit|visa|mastercard|amex)\b/i.test(l) && !/sub\s*-?\s*total|savings|points|tax\b|change/i.test(l));
+  const cands = totLines.map(l => amt(l)).flat().filter(n => n > 0);
+  const all = lines.map(l => amt(l)).flat().filter(n => n > 0 && n < 100000);
+  out.total = cands.length ? Math.max(...cands) : all.length ? Math.max(...all) : '';
+  // GST / HST
+  const g = lines.filter(l => /\b(g\.?s\.?t|h\.?s\.?t|tps|tvh)\b/i.test(l) && !/#|reg|registration|no\.|number/i.test(l)).map(l => amt(l).filter(n => n > 0)).find(a => a.length);
+  if (g) { const v = g[g.length - 1]; if (!out.total || v < out.total * 0.2) out.gst = v; }
+  // date
+  const T = lines.join(' ');
+  let d = null, m;
+  if ((m = T.match(/\b(20\d{2})[-\/.](\d{1,2})[-\/.](\d{1,2})\b/))) d = [+m[1], +m[2], +m[3]];
+  else if ((m = T.match(/\b(\d{1,2})[-\/.](\d{1,2})[-\/.](20\d{2}|\d{2})\b/))) {
+    let a = +m[1], b = +m[2], y = +m[3]; if (y < 100) y += 2000;
+    d = a > 12 ? [y, b, a] : [y, a, b];       // day > 12 means dd/mm; otherwise read as mm/dd (most Canadian till receipts)
+  } else if ((m = T.match(/\b(\d{1,2})[\s-]*(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*[\s,-]*(20\d{2})\b/i))) d = [+m[3], MONTHS[m[2].toLowerCase()], +m[1]];
+  else if ((m = T.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*[\s.-]*(\d{1,2})[\s,-]*(20\d{2})\b/i))) d = [+m[3], MONTHS[m[1].toLowerCase()], +m[2]];
+  if (d && d[1] >= 1 && d[1] <= 12 && d[2] >= 1 && d[2] <= 31) {
+    const s = d[0] + '-' + pad(d[1]) + '-' + pad(d[2]);
+    if (s <= addDays(today(), 1) && s >= addDays(today(), -400)) out.date = s;
+  }
+  // card last 4
+  if ((m = T.match(/(?:\*{2,}|x{3,}|#{3,})\s*(\d{4})\b/i)) || (m = T.match(/\b(?:card|acct|account)[^\d]{0,12}\d*[\s*x]*(\d{4})\b/i))) out.card4 = m[1];
+  // receipt / invoice number
+  if ((m = T.match(/\b(?:receipt|invoice|inv|trans(?:action)?|ref(?:erence)?|order)\s*(?:#|no\.?|number|num)?\s*[:#]?\s*([A-Z0-9][A-Z0-9-]{3,})/i))) out.receiptNo = m[1];
+  // vendor: a known chain anywhere, else the first line that reads like a name
+  // OCR splits names ("Petro- Canada"), so compare letters and digits only: the store name near the top first, then anywhere for longer names
+  const nz = x => String(x).toLowerCase().replace(/[^a-z0-9]/g, '');
+  const top = nz(lines.slice(0, 8).join(' ')), whole = nz(T);
+  const kv = KNOWN_VENDORS.find(v => top.includes(nz(v))) || KNOWN_VENDORS.find(v => nz(v).length >= 6 && whole.includes(nz(v)));
+  if (kv) out.vendor = kv;
+  else {
+    const l = lines.slice(0, 6).find(x => /[a-z]{3,}/i.test(x) && !/welcome|receipt|tel|phone|www|http|@|^\d|store\s*#|thank/i.test(x) && x.replace(/[^a-z]/gi, '').length >= 3);
+    if (l) out.vendor = l.replace(/[^\w&'.\- ]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40).replace(/\b\w+/g, w => w.length > 3 ? w[0].toUpperCase() + w.slice(1).toLowerCase() : w);
+  }
+  return out;
+}
+function suggestAccount(r) {
+  const co = coById(r.company); const ch = chartOf(co); if (!ch.length) return '';
+  const v = String(r.vendor || '').toLowerCase();
+  // what we coded this vendor to last time wins
+  const prev = list('rcpts').filter(x => x.id !== r.id && x.company === r.company && x.account && String(x.vendor || '').toLowerCase() === v && ['Approved', 'Exported'].includes(x.status)).sort((a, b) => b.at - a.at)[0];
+  if (prev && ch.some(a => a.code === prev.account)) return prev.account;
+  for (const [vre, are] of VENDOR_KIND) if (vre.test(v)) { const a = ch.find(x => are.test(x.name)); if (a) return a.code; }
+  return '';
+}
+function companyForCard(card4) {
+  if (!card4) return null;
+  return rcfg().companies.find(c => String(c.cards || '').split(/[\s,]+/).includes(String(card4))) || null;
+}
+
+/* ---------- records ---------- */
+function newReceipt() {
+  const s = S.site || {};
+  const last = list('rcpts').filter(x => x.byUid === me().uid).sort((a, b) => b.at - a.at)[0];
+  return {
+    id: uid('rc'), tid: Cloud.tid || '', company: last ? last.company : rcfg().companies[0].id,
+    vendor: '', date: today(), total: '', gst: '', receiptNo: '', card4: '', paid: last ? last.paid : 'Company card',
+    account: '', siteId: s.id || '', siteName: s.name || '', rebill: false, notes: '',
+    thumb: '', imgPath: '', imgUp: false, ocr: 'pending', ocrText: '',
+    status: 'Draft', by: me().name, byUid: me().uid, at: Date.now(), updated: Date.now(),
+    approvedBy: '', approvedAt: null, rejectNote: '', exportBatch: '', exportedAt: null, reimbursedAt: null
+  };
+}
+const rcEditable = r => local() || isEdit() ? r.status !== 'Exported' : (r.byUid === me().uid && ['Draft', 'Submitted', 'Rejected'].includes(r.status));
+function rcWarnings(r) {
+  const w = [];
+  const t = num(r.total), g = num(r.gst);
+  if (t && g && Math.abs(g - t * 5 / 105) > Math.max(0.06, t * 0.004)) w.push('GST is not 5% of the total — check it, or the receipt mixes taxable and exempt items');
+  if (t && !g && r.status !== 'Draft') w.push('No GST entered');
+  const dup = list('rcpts').find(x => x.id !== r.id && x.status !== 'Rejected' && x.company === r.company && x.date === r.date && Math.abs(num(x.total) - t) < 0.01 && t && String(x.vendor || '').toLowerCase() === String(r.vendor || '').toLowerCase());
+  if (dup) w.push('Possible duplicate of a receipt from ' + dup.by + ' (' + fmtD(dup.date) + ', ' + money(dup.total) + ')');
+  if (!r.imgPath && !r.thumb) w.push('No photo');
+  return w;
+}
+async function captureReceipts(files) {
+  files = Array.from(files || []); if (!files.length) return;
+  let firstId = null;
+  for (const f of files) {
+    try {
+      const full = await shrink(f, 1600, 0.72), thumb = await shrink(f, 220, 0.6);
+      const r = newReceipt(); r.thumb = thumb;
+      await IDB.put(r.id, full);
+      saveRec('rcpts', r, true); firstId = firstId || r.id;
+      Cloud.uploadReceipt(r).catch(e => console.warn('upload', e));
+      readReceipt(r.id, full);
+    } catch (e) { toast('Could not read that photo', true); }
+  }
+  if (files.length === 1 && firstId) startReceipt(firstId); else { toast(files.length + ' receipts added — reading them now'); rerender(); }
+}
+async function readReceipt(id, data) {
+  const r0 = S.rcpts[id]; if (!r0) return;
+  if (!navigator.onLine && !window.Tesseract) { r0.ocr = 'offline'; saveRec('rcpts', r0, true); return; }
+  try {
+    const text = await ocrImage(data || await IDB.get(id));
+    const p = parseReceipt(text);
+    const target = (ED && ED.kind === 'rcpt' && ED.r.id === id) ? ED.r : S.rcpts[id];
+    if (!target) return;
+    target.ocrText = text.slice(0, 4000); target.ocr = 'done';
+    const fill = {};
+    ['vendor', 'date', 'total', 'gst', 'receiptNo', 'card4'].forEach(k => { if (p[k] != null && p[k] !== '' && (!target[k] || (k === 'date' && target[k] === today() && p.date))) fill[k] = p[k]; });
+    Object.assign(target, fill);
+    const co = companyForCard(target.card4); if (co) { target.company = co.id; if (!/reimburse/i.test(target.paid)) target.paid = 'Company card'; }
+    if (!target.account) target.account = suggestAccount(target);
+    if (target !== S.rcpts[id]) {
+      // fill the open form without disturbing what the person is typing
+      Object.keys(Object.assign({}, fill, { account: target.account, company: target.company })).forEach(k => { const el = $(`[data-k="${k}"]`); if (el && el !== document.activeElement) el.value = target[k]; });
+      const st = $('#ocrState'); if (st) st.innerHTML = '✓ Read — check the details';
+      const cur = S.rcpts[id]; if (cur) { cur.ocrText = target.ocrText; cur.ocr = 'done'; }
+      rcLive();
+    }
+    saveRec('rcpts', target === S.rcpts[id] ? target : Object.assign(clone(S.rcpts[id]), fill, { ocr: 'done', ocrText: target.ocrText, account: target.account, company: target.company }), true);
+    if (S.view !== 'edit') rerender();
+  } catch (e) {
+    console.warn('OCR', e);
+    const cur = S.rcpts[id]; if (cur) { cur.ocr = 'failed'; saveRec('rcpts', cur, true); }
+    const st = $('#ocrState'); if (st) st.textContent = 'Could not read it — enter the details';
+  }
+}
+
+/* ---------- views ---------- */
+function rcRow(r) {
+  const co = coById(r.company);
+  const pill = r.status === 'Submitted' ? '<span class="pill open">Submitted</span>' : r.status === 'Approved' ? '<span class="pill ok">Approved</span>'
+    : r.status === 'Exported' ? '<span class="pill ok">In Xero</span>' : r.status === 'Rejected' ? '<span class="pill bad">Rejected</span>' : '<span class="pill draft">Draft</span>';
+  return `<div class="row" data-rc="${r.id}">${r.thumb ? `<img src="${r.thumb}" style="width:44px;height:44px;object-fit:cover;border-radius:8px;flex-shrink:0">` : '<div class="ic">RC</div>'}
+    <div class="mid"><div class="t1">${esc(r.vendor || (r.ocr === 'pending' ? 'Reading…' : 'Receipt'))} · ${money(r.total)}</div>
+    <div class="t2">${esc([fmtD(r.date), co.short, r.siteName, isEdit() && r.byUid !== me().uid ? r.by : '', reimb(r) ? (r.reimbursedAt ? 'reimbursed' : 'to reimburse') : ''].filter(Boolean).join(' · '))}</div>
+    ${r.status === 'Rejected' && r.rejectNote ? `<div class="t2" style="color:var(--red)">${esc(r.rejectNote)}</div>` : ''}</div>${pill}</div>`;
+}
+const captureButtons = () => `<div class="btnrow" style="margin-bottom:10px">
+    <label class="btn pri" style="flex:1;justify-content:center">📷 Snap receipt<input type="file" accept="image/*" capture="environment" data-rcap="1" style="display:none"></label>
+    <label class="btn" style="flex:1;justify-content:center">From photos<input type="file" accept="image/*" multiple data-rcap="1" style="display:none"></label></div>`;
+function vMyReceipts() {
+  const mine = list('rcpts').filter(r => r.byUid === me().uid).sort((a, b) => (b.date + b.at).localeCompare(a.date + a.at));
+  const owed = mine.filter(r => reimb(r) && !r.reimbursedAt && ['Approved', 'Exported', 'Submitted'].includes(r.status)).reduce((s, r) => s + num(r.total), 0);
+  const drafts = mine.filter(r => r.status === 'Draft');
+  return `${captureButtons()}
+    ${drafts.length ? `<div class="banner warn">${drafts.length} receipt${drafts.length > 1 ? 's' : ''} not submitted yet. <a href="#" data-act="rc-submit-all"><b>Submit all</b></a></div>` : ''}
+    <div class="stats"><div class="stat"><div class="n">${mine.filter(r => r.status === 'Submitted').length}</div><div class="l">Waiting approval</div></div>
+      <div class="stat"><div class="n">${money(owed).replace('.00', '')}</div><div class="l">Owed to me</div></div></div>
+    <div class="card">${mine.length ? mine.slice(0, 200).map(rcRow).join('') : '<div class="empty">No receipts yet. Snap one after every purchase — it reads the total, GST and date for you.</div>'}</div>`;
+}
+function vOfficeReceipts() {
+  const all = list('rcpts');
+  const review = all.filter(r => r.status === 'Submitted').sort((a, b) => a.date.localeCompare(b.date));
+  const ready = all.filter(r => r.status === 'Approved');
+  const owe = all.filter(r => reimb(r) && !r.reimbursedAt && ['Approved', 'Exported'].includes(r.status));
+  const byPerson = {}; owe.forEach(r => { (byPerson[r.byUid] = byPerson[r.byUid] || { name: r.by, rows: [] }).rows.push(r); });
+  let h = captureButtons();
+  h += `<h2>To review (${review.length})</h2><div class="card">${review.length ? review.map(rcRow).join('') : '<div class="empty">Nothing waiting.</div>'}</div>`;
+  h += `<h2>Approved — ready for Xero</h2>`;
+  h += rcfg().companies.map(co => { const rs = ready.filter(r => r.company === co.id);
+    return `<div class="card"><div class="card-b" style="display:flex;align-items:center;gap:10px"><div style="flex:1"><div style="font-weight:700">${esc(co.name)}</div>
+      <div style="font-size:12.5px;color:var(--soft)">${rs.length} receipt${rs.length === 1 ? '' : 's'} · ${money(rs.reduce((s, r) => s + num(r.total), 0))}</div></div>
+      ${rs.length ? `<button class="btn pri sm" data-act="rc-export" data-co="${co.id}">Export to Xero</button>` : ''}</div></div>`; }).join('');
+  h += `<h2>Reimbursements owing</h2><div class="card">${Object.keys(byPerson).length ? Object.entries(byPerson).map(([id, p]) => `<div class="row"><div class="mid"><div class="t1">${esc(p.name)}</div>
+      <div class="t2">${p.rows.length} receipt${p.rows.length > 1 ? 's' : ''}</div></div><div class="hrs">${money(p.rows.reduce((s, r) => s + num(r.total), 0))}</div>
+      <button class="btn sm" data-act="rc-reimb" data-uid="${esc(id)}">Paid</button></div>`).join('') : '<div class="empty">Nobody is owed anything.</div>'}</div>`;
+  const batches = {}; all.filter(r => r.exportBatch).forEach(r => { (batches[r.exportBatch] = batches[r.exportBatch] || []).push(r); });
+  const bl = Object.entries(batches).sort((a, b) => b[1][0].exportedAt - a[1][0].exportedAt).slice(0, 8);
+  if (bl.length) h += `<h2>Recent exports</h2><div class="card">${bl.map(([id, rs]) => `<div class="row"><div class="mid"><div class="t1">${esc(coById(rs[0].company).short)} · ${rs.length} receipts · ${money(rs.reduce((s, r) => s + num(r.total), 0))}</div>
+      <div class="t2">${esc(fmtTS(rs[0].exportedAt))}</div></div><button class="btn sm" data-act="rc-recsv" data-batch="${esc(id)}">CSV</button><button class="btn sm" data-act="rc-pack" data-batch="${esc(id)}">Photos PDF</button><button class="btn sm" data-act="rc-unexport" data-batch="${esc(id)}">Undo</button></div>`).join('')}</div>`;
+  h += `<h2>All receipts</h2><input class="search" id="rcSearch" placeholder="Search vendor, person, site…" value="${esc(S.rcQ || '')}">
+    <div class="card">${all.filter(r => !S.rcQ || JSON.stringify([r.vendor, r.by, r.siteName, r.total, r.receiptNo]).toLowerCase().includes(S.rcQ.toLowerCase()))
+      .sort((a, b) => (b.date + b.at).localeCompare(a.date + a.at)).slice(0, 150).map(rcRow).join('') || '<div class="empty">None.</div>'}</div>`;
+  return h;
+}
+function vRcSetup() {
+  const c = rcfg();
+  return `<div class="help" style="font-size:12.5px;color:var(--soft);margin:4px 0 10px">Names, account codes, tax rate names and the tracking category must match each company's Xero exactly, or Xero rejects the import.</div>
+  ${c.companies.map((co, i) => `<div class="card"><div class="card-b">
+    <div class="g2"><div class="fld full"><label>Company (legal name)</label><input class="inp" data-rcf="${i}.name" value="${esc(co.name)}"></div>
+    <div class="fld"><label>Short name</label><input class="inp" data-rcf="${i}.short" value="${esc(co.short)}"></div>
+    <div class="fld"><label>Company card last 4s</label><input class="inp" data-rcf="${i}.cards" value="${esc(co.cards)}" placeholder="4417, 8820"></div>
+    <div class="fld"><label>Xero date format</label><select class="inp" data-rcf="${i}.dateFmt">${opts(['DD/MM/YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD'], co.dateFmt)}</select></div>
+    <div class="fld"><label>Tracking category</label><input class="inp" data-rcf="${i}.tracking" value="${esc(co.tracking)}" placeholder="Job (optional)"></div>
+    <div class="fld"><label>GST tax rate name</label><input class="inp" data-rcf="${i}.taxRate" value="${esc(co.taxRate)}"></div>
+    <div class="fld"><label>No-GST tax rate name</label><input class="inp" data-rcf="${i}.taxNone" value="${esc(co.taxNone)}"></div>
+    <div class="fld full"><label>Expense accounts (code, name — one per line)</label><textarea class="inp" style="min-height:150px" data-rcf="${i}.chart">${esc(co.chart)}</textarea></div></div>
+  </div></div>`).join('')}
+  <div class="btnrow"><button class="btn" data-act="rc-addco">Add company</button><button class="btn pri" data-act="rc-savecfg">Save receipt setup</button></div>`;
+}
+
+/* ---------- one receipt ---------- */
+function startReceipt(id) { const r = S.rcpts[id]; if (!r) return; if (S.view !== 'edit') S.prevView = S.view; ED = { kind: 'rcpt', r: clone(r) }; go('edit'); }
+function edReceipt(r) {
+  const ro = !rcEditable(r) ? ' disabled' : '';
+  const co = coById(r.company); const ch = chartOf(co);
+  const sites = S.sites;
+  let h = `<div class="fhead"><div class="ft">Receipt ${r.status !== 'Draft' ? `<span class="pill ${r.status === 'Rejected' ? 'bad' : r.status === 'Submitted' ? 'open' : 'ok'}">${esc(r.status === 'Exported' ? 'In Xero' : r.status)}</span>` : ''}</div>
+    <div class="fs">${esc(r.by)} · added ${esc(fmtTS(r.at))}</div></div>
+    ${r.status === 'Rejected' ? `<div class="banner bad"><b>Sent back:</b> ${esc(r.rejectNote || '')}</div>` : ''}
+    <div class="card"><div class="card-b" style="text-align:center"><img id="rcImg" src="${r.thumb || ''}" style="max-width:100%;max-height:360px;border-radius:8px;cursor:zoom-in" data-act="rc-zoom">
+    <div id="ocrState" style="font-size:12.5px;color:var(--soft);margin-top:6px">${r.ocr === 'pending' ? 'Reading the receipt…' : r.ocr === 'done' ? 'Read automatically — check the details' : r.ocr === 'offline' ? 'Offline — enter the details, or open it again with signal' : r.ocr === 'failed' ? 'Could not read it — enter the details' : ''}</div>
+    ${r.ocr !== 'done' && r.ocr !== 'pending' && !ro ? '<button class="btn sm" data-act="rc-reread" style="margin-top:6px">Read again</button>' : ''}</div></div>
+    <div id="rcWarn"></div>`;
+  h += sec('Details', `<div class="g2">
+    ${fld('Company', `<select class="inp" data-k="company"${ro}>${rcfg().companies.map(c => `<option value="${c.id}"${c.id === r.company ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`, 'full')}
+    ${fld('Vendor <span class="rq">*</span>', inp('vendor', r.vendor, ' list="vendList"' + ro), 'full')}
+    ${fld('Date <span class="rq">*</span>', `<input class="inp" type="date" data-k="date" value="${esc(r.date)}"${ro}>`)}
+    ${fld('Receipt #', inp('receiptNo', r.receiptNo, ro))}
+    ${fld('Total paid (incl. GST) <span class="rq">*</span>', `<input class="inp" type="number" step="0.01" inputmode="decimal" data-k="total" value="${esc(r.total)}"${ro}>`)}
+    ${fld('GST', `<div style="display:flex;gap:6px"><input class="inp" type="number" step="0.01" inputmode="decimal" data-k="gst" value="${esc(r.gst)}"${ro}>${ro ? '' : '<button type="button" class="btn sm" data-act="rc-gst" title="GST = total × 5/105">5%</button>'}</div>`)}
+    ${fld('Paid with', `<select class="inp" data-k="paid"${ro}>${opts(PAY_METHODS, r.paid)}</select>`)}
+    ${fld('Card last 4', inp('card4', r.card4, ' inputmode="numeric" maxlength="4"' + ro))}
+    ${fld('Expense account', `<select class="inp" data-k="account"${ro}><option value="">— pick —</option>${ch.map(a => `<option value="${esc(a.code)}"${a.code === r.account ? ' selected' : ''}>${esc(a.code + ' · ' + a.name)}</option>`).join('')}</select>`, 'full')}
+    ${fld('Site / job', `<select class="inp" data-rcsite="1"${ro}><option value="">Shop / overhead</option>${sites.map(s => `<option value="${s.id}"${s.id === r.siteId ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}${!r.siteId && r.siteName ? `<option selected>${esc(r.siteName)}</option>` : ''}</select>`, 'full')}
+    ${fld('What was it for?', `<textarea class="inp" data-k="notes" placeholder="Fuel for EX-07, fittings for the vac truck…"${ro}>${esc(r.notes)}</textarea>`, 'full')}
+    </div><label class="ck-l"><input type="checkbox" data-k="rebill"${r.rebill ? ' checked' : ''}${ro}> Rebill to the client</label>`);
+  h += `<datalist id="vendList">${Array.from(new Set(list('rcpts').map(x => x.vendor).filter(Boolean).concat(KNOWN_VENDORS))).map(v => `<option value="${esc(v)}">`).join('')}</datalist>`;
+  const btns = [];
+  btns.push('<button class="btn" data-act="cancel">Close</button>');
+  if (!ro && (r.byUid === me().uid || isEdit()) && r.status !== 'Approved') btns.push('<button class="btn dgr" data-act="rc-del">Delete</button>');
+  if (!ro && ['Draft', 'Rejected'].includes(r.status)) btns.push('<button class="btn" data-act="rc-save">Save</button><button class="btn pri" data-act="rc-submit">Submit</button>');
+  else if (!ro && r.status === 'Submitted' && !(isEdit() && !local())) btns.push('<button class="btn pri" data-act="rc-save">Save</button>');
+  if (isEdit() && r.status === 'Submitted') btns.push('<button class="btn" data-act="rc-reject">Send back</button><button class="btn pri" data-act="rc-approve">Approve</button>');
+  if (isEdit() && r.status === 'Approved') btns.push('<button class="btn" data-act="rc-unapprove">Unapprove</button><button class="btn pri" data-act="rc-save">Save</button>');
+  if (isEdit() && r.status === 'Draft' && r.byUid !== me().uid) btns.push('<button class="btn pri" data-act="rc-approve">Approve</button>');
+  h += `<div class="actionbar">${btns.join('')}</div>`;
+  return h;
+}
+function rcLive() {
+  const el = $('#rcWarn'); if (!el || !ED || ED.kind !== 'rcpt') return;
+  const w = rcWarnings(ED.r);
+  el.innerHTML = w.map(x => `<div class="banner warn">${esc(x)}</div>`).join('');
+}
+async function rcAfterRender() {
+  if (!ED || ED.kind !== 'rcpt') return;
+  rcLive();
+  const r = ED.r; const src = await receiptImg(r); const im = $('#rcImg'); if (im && src) im.src = src;
+}
+function rcValidate(r) {
+  if (!String(r.vendor || '').trim()) return 'Vendor';
+  if (!r.date) return 'Date';
+  if (!num(r.total)) return 'Total paid';
+  if (num(r.gst) > num(r.total)) return 'GST is more than the total';
+  return null;
+}
+async function rcAction(act, r) {
+  const fin = (msg, view) => { toast(msg); ED = null; S.bv = 'rcpt'; go(view || 'money'); };
+  switch (act) {
+    case 'rc-gst': r.gst = cents(num(r.total) * 5 / 105); const g = $('[data-k="gst"]'); if (g) g.value = r.gst; rcLive(); return;
+    case 'rc-zoom': { const src = await receiptImg(r); if (src) { const w = window.open(); if (w) w.document.write('<title>Receipt</title><body style="margin:0;background:#111"><img src="' + src + '" style="width:100%">'); } return; }
+    case 'rc-reread': r.ocr = 'pending'; S.rcpts[r.id] = Object.assign(S.rcpts[r.id] || {}, { ocr: 'pending' }); const st = $('#ocrState'); if (st) st.textContent = 'Reading the receipt…'; readReceipt(r.id); return;
+    case 'rc-save': saveRec('rcpts', clone(r), true); return fin('Saved');
+    case 'rc-submit': { const e = rcValidate(r); if (e) return toast(e, true); r.status = 'Submitted'; r.submittedAt = Date.now(); r.rejectNote = ''; if (!r.account) r.account = suggestAccount(r); saveRec('rcpts', clone(r), true); return fin('Receipt submitted'); }
+    case 'rc-approve': {
+      const e = rcValidate(r); if (e) return toast(e, true);
+      if (!r.account) return toast('Pick the expense account', true);
+      const w = rcWarnings(r).filter(x => /duplicate/i.test(x)); if (w.length && !confirm(w[0] + '. Approve anyway?')) return;
+      r.status = 'Approved'; r.approvedBy = me().name; r.approvedAt = Date.now(); saveRec('rcpts', clone(r), true); return fin('Approved');
+    }
+    case 'rc-reject': { const why = prompt('Why is this receipt going back?', r.rejectNote || ''); if (why === null) return; r.status = 'Rejected'; r.rejectNote = why; saveRec('rcpts', clone(r), true); return fin('Sent back to ' + r.by); }
+    case 'rc-unapprove': r.status = 'Submitted'; r.approvedBy = ''; r.approvedAt = null; saveRec('rcpts', clone(r), true); return reEdit();
+    case 'rc-del': if (!confirm('Delete this receipt?')) return; deleteRec('rcpts', r); IDB.del(r.id); if (r.imgPath && Cloud.st) Cloud.st.ref(r.imgPath).delete().catch(() => {}); return fin('Deleted');
+  }
+}
+
+/* ---------- Xero export ---------- */
+const XERO_COLS = ['*ContactName', 'EmailAddress', 'POAddressLine1', 'POAddressLine2', 'POAddressLine3', 'POAddressLine4', 'POCity', 'PORegion', 'POPostalCode', 'POCountry',
+  '*InvoiceNumber', '*InvoiceDate', '*DueDate', 'InventoryItemCode', 'Description', '*Quantity', '*UnitAmount', '*AccountCode', '*TaxType', 'TaxAmount',
+  'TrackingName1', 'TrackingOption1', 'TrackingName2', 'TrackingOption2', 'Currency'];
+function xeroDate(s, f) { const [y, m, d] = s.split('-'); return f === 'MM/DD/YYYY' ? m + '/' + d + '/' + y : f === 'YYYY-MM-DD' ? s : d + '/' + m + '/' + y; }
+function xeroCsv(rows, co) {
+  const q = v => { const s = String(v == null ? '' : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const used = {};
+  const lines = rows.map(r => {
+    const acct = chartOf(co).find(a => a.code === r.account);
+    let no = String(r.receiptNo || '').trim() || ('RC-' + r.date.replace(/-/g, '') + '-' + r.id.slice(-4).toUpperCase());
+    const key = (r.vendor + '|' + no).toLowerCase(); if (used[key]) no += '-' + r.id.slice(-3); used[key] = 1;
+    const desc = [r.notes || (acct ? acct.name : 'Purchase'), r.siteName ? '— ' + r.siteName : '', reimb(r) ? '— paid personally by ' + r.by + ', reimburse' : r.card4 ? '— card ' + r.card4 : '', r.rebill ? '— rebill to client' : ''].filter(Boolean).join(' ');
+    const row = {
+      '*ContactName': r.vendor, '*InvoiceNumber': no, '*InvoiceDate': xeroDate(r.date, co.dateFmt), '*DueDate': xeroDate(r.date, co.dateFmt),
+      Description: desc, '*Quantity': 1, '*UnitAmount': cents(r.total).toFixed(2), '*AccountCode': r.account,
+      '*TaxType': num(r.gst) ? co.taxRate : co.taxNone, TaxAmount: cents(r.gst).toFixed(2),
+      TrackingName1: co.tracking && r.siteName ? co.tracking : '', TrackingOption1: co.tracking && r.siteName ? r.siteName : '', Currency: 'CAD'
+    };
+    return XERO_COLS.map(c => q(row[c])).join(',');
+  });
+  return [XERO_COLS.join(',')].concat(lines).join('\r\n');
+}
+function download(name, text, type) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(text instanceof Blob ? text : new Blob([text], { type: type || 'text/csv' }));
+  a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+function exportCompany(coId) {
+  const co = coById(coId);
+  const rows = list('rcpts').filter(r => r.status === 'Approved' && r.company === coId).sort((a, b) => a.date.localeCompare(b.date));
+  if (!rows.length) return;
+  const bad = rows.find(r => !r.account || !chartOf(co).some(a => a.code === r.account));
+  if (bad) { toast('A receipt from ' + bad.vendor + ' has no valid account for ' + co.short, true); return startReceipt(bad.id); }
+  const batch = 'x' + Date.now().toString(36);
+  download('Xero bills ' + co.short + ' ' + today() + '.csv', xeroCsv(rows, co));
+  rows.forEach(r => { r.status = 'Exported'; r.exportBatch = batch; r.exportedAt = Date.now(); saveRec('rcpts', r, true); });
+  rerender();
+  modal('Import into Xero', `<p>The file for <b>${esc(co.name)}</b> has downloaded (${rows.length} receipts, ${money(rows.reduce((s, r) => s + num(r.total), 0))}).</p>
+    <ol style="padding-left:18px;font-size:14px;line-height:1.5"><li>In ${esc(co.short)}'s Xero: <b>Business → Bills to pay → New bill ▾ → Import</b>.</li>
+    <li>Choose the file and pick <b>Tax inclusive</b>.</li><li>The bills arrive as drafts — approve them, then match them to the card or bank lines when they come through.</li></ol>
+    <p style="font-size:13px;color:var(--soft)">Want the photos for your records? Download the photo PDF from Recent exports and attach it in Xero or keep it with the month.</p>`,
+    [{ label: 'Done', cls: 'btn pri', fn: closeModal }]);
+}
+async function receiptPack(batch) {
+  const rows = list('rcpts').filter(r => r.exportBatch === batch).sort((a, b) => a.date.localeCompare(b.date)); if (!rows.length) return;
+  toast('Building the photo PDF…');
+  const { jsPDF } = window.jspdf || {}; if (!jsPDF) return toast('PDF tools not loaded', true);
+  const pdf = new jsPDF({ unit: 'pt', format: 'letter' }); let first = true;
+  for (const r of rows) {
+    const src = await receiptImg(r); if (!first) pdf.addPage(); first = false;
+    pdf.setFontSize(10); pdf.text([coById(r.company).short + ' · ' + r.vendor + ' · ' + fmtD(r.date) + ' · ' + money(r.total) + ' (GST ' + money(r.gst) + ')',
+      'Account ' + r.account + (r.siteName ? ' · ' + r.siteName : '') + ' · ' + r.by + (reimb(r) ? ' · reimburse' : '') + (r.receiptNo ? ' · #' + r.receiptNo : '')], 30, 32);
+    if (src) {
+      try {
+        const im = await new Promise((res, rej) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = rej; i.src = src; });
+        const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; c.getContext('2d').drawImage(im, 0, 0);
+        const s = Math.min(552 / im.width, 700 / im.height);
+        pdf.addImage(c.toDataURL('image/jpeg', 0.8), 'JPEG', 30, 56, im.width * s, im.height * s);
+      } catch (e) { pdf.text('(photo could not be loaded)', 30, 70); }
+    }
+  }
+  download('Receipts ' + coById(rows[0].company).short + ' ' + fmtD(today()) + '.pdf', pdf.output('blob'));
+}
+
+/* ---------- wiring ---------- */
+function rcClick(e) {
+  const t = e.target.closest('[data-rc],[data-act^="rc-"]'); if (!t) return false;
+  const d = t.dataset;
+  if (d.rc) { startReceipt(d.rc); return true; }
+  switch (d.act) {
+    case 'rc-submit-all': e.preventDefault(); {
+      const rows = list('rcpts').filter(r => r.byUid === me().uid && r.status === 'Draft');
+      const bad = rows.find(r => rcValidate(r)); if (bad) { toast('Finish this one first: ' + rcValidate(bad), true); startReceipt(bad.id); return true; }
+      rows.forEach(r => { r.status = 'Submitted'; r.submittedAt = Date.now(); if (!r.account) r.account = suggestAccount(r); saveRec('rcpts', r, true); });
+      rerender(); toast(rows.length + ' submitted'); return true; }
+    case 'rc-export': exportCompany(d.co); return true;
+    case 'rc-recsv': { const rows = list('rcpts').filter(r => r.exportBatch === d.batch); if (rows.length) download('Xero bills ' + coById(rows[0].company).short + ' (again).csv', xeroCsv(rows, coById(rows[0].company))); return true; }
+    case 'rc-pack': receiptPack(d.batch); return true;
+    case 'rc-unexport': if (!confirm('Put these receipts back to Approved? Only do this if the import into Xero failed.')) return true;
+      list('rcpts').filter(r => r.exportBatch === d.batch).forEach(r => { r.status = 'Approved'; r.exportBatch = ''; r.exportedAt = null; saveRec('rcpts', r, true); }); rerender(); return true;
+    case 'rc-reimb': { const rows = list('rcpts').filter(r => r.byUid === d.uid && reimb(r) && !r.reimbursedAt && ['Approved', 'Exported'].includes(r.status));
+      if (!confirm('Mark ' + money(rows.reduce((s, r) => s + num(r.total), 0)) + ' as paid back to ' + (rows[0] || {}).by + '?')) return true;
+      rows.forEach(r => { r.reimbursedAt = Date.now(); r.reimbursedBy = me().name; saveRec('rcpts', r, true); }); rerender(); toast('Marked reimbursed'); return true; }
+    case 'rc-addco': { const c = clone(rcfg()); c.companies.push({ id: uid('co'), name: 'New company', short: 'NEW', cards: '', dateFmt: 'DD/MM/YYYY', taxRate: 'GST on Purchases', taxNone: 'Tax Exempt', tracking: '', chart: DEFAULT_CHART }); S.rcfg = c; render(); return true; }
+    case 'rc-savecfg': { const c = clone(rcfg());
+      $$('[data-rcf]').forEach(el => { const [i, k] = el.dataset.rcf.split('.'); c.companies[+i][k] = el.value.trim(); });
+      S.rcfg = c; lsSet(LS.rcfg, c); Cloud.saveRcfg(c); toast('Receipt setup saved'); return true; }
+  }
   return false;
 }
 

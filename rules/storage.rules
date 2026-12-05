@@ -51,6 +51,19 @@ service firebase.storage {
       allow delete: if inTenant() && (adminRole() || (editRole() && (formAttachment() || logtechAttachment())));
     }
 
+    // ProTech receipt photos: tenants/{tid}/receipts/{uid}/{id}.jpg — the person who took it, and office staff.
+    match /tenants/{t}/receipts/{owner}/{id} {
+      function rp() { return firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data; }
+      function member() {
+        return request.auth != null && firestore.exists(/databases/(default)/documents/users/$(request.auth.uid))
+          && rp().active == true && (rp().tid == t || rp().role == 'Provider admin');
+      }
+      function office() { return member() && rp().role in ['Provider admin', 'Admin', 'Project manager']; }
+      allow read:   if member() && (request.auth.uid == owner || office());
+      allow write:  if member() && request.auth.uid == owner && request.resource.size < 12 * 1024 * 1024;
+      allow delete: if member() && (request.auth.uid == owner || office());
+    }
+
     match /{path=**} { allow read, write: if false; }
   }
 }

@@ -211,7 +211,22 @@ service cloud.firestore {
       }
       match /invoices/{id} { allow read: if inTenant(t); allow write: if canEdit(t); }
       // ProTech billing setup: contractor details, remit-to and client bill-to addresses for proper invoices
-      match /billing/{id}  { allow read: if inTenant(t) && editRole(); allow write: if canEdit(t); }
+      // (the receipts setup — companies, cards, expense accounts — is readable by everyone who captures receipts)
+      match /billing/{id}  { allow read: if inTenant(t) && (editRole() || id == 'receipts'); allow write: if canEdit(t); }
+
+      // ---------- receipts (ProTech) ----------
+      // Everyone captures and sees their own; office staff review, approve and export all of them.
+      match /receipts/{id} {
+        allow read:   if inTenant(t) && (editRole() || resource.data.byUid == request.auth.uid);
+        allow create: if inTenant(t) && licenceOk(t) && request.resource.data.byUid == request.auth.uid
+                      && request.resource.data.status in ['Draft', 'Submitted'];
+        allow update: if canEdit(t)
+                      || (inTenant(t) && licenceOk(t) && resource.data.byUid == request.auth.uid
+                          && resource.data.status in ['Draft', 'Submitted', 'Rejected']
+                          && request.resource.data.status in ['Draft', 'Submitted'] && unchanged('byUid'));
+        allow delete: if canEdit(t)
+                      || (inTenant(t) && resource.data.byUid == request.auth.uid && resource.data.status in ['Draft', 'Submitted', 'Rejected']);
+      }
       match /rates/{id}    { allow read: if inTenant(t); allow write: if canAdmin(t); }
 
       // ---------- hours (ProTech timesheets) ----------
