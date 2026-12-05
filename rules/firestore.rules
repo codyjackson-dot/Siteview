@@ -151,13 +151,26 @@ service cloud.firestore {
       match /soilProjects/{id} { allow read: if inTenant(t); allow write: if canField(t); }
       match /soilLogs/{id}     { allow read: if inTenant(t); allow write: if canField(t); }
 
+      // ---------- field safety (SafeTech) ----------
+      // Every active member of the workspace can complete safety paperwork —
+      // an FLHA can't wait for a role change. A record is created under the
+      // author's own uid; crews then revise and close it out together.
+      // Deleting one is for project staff only.
+      match /safetyRecords/{id} {
+        allow read:   if inTenant(t);
+        allow create: if inTenant(t) && licenceOk(t) && request.resource.data.byUid == request.auth.uid;
+        allow update: if inTenant(t) && licenceOk(t) && unchanged('byUid');
+        allow delete: if canEdit(t) || (inTenant(t) && resource.data.byUid == request.auth.uid && resource.data.status == 'Draft');
+      }
+
       // ---------- documents, folders and map layers: administrators only ----------
       // Exception: LogTech (the soil-logging app) may file a log PDF here. Such a
       // document is tagged source == 'logtech' and may be created by field staff;
       // editing or deleting any document stays with administrators.
       match /docs/{id} {
         allow read:   if inTenant(t);
-        allow create: if canAdmin(t) || (canField(t) && request.resource.data.source == 'logtech');
+        allow create: if canAdmin(t) || (canField(t) && request.resource.data.source == 'logtech')
+                      || (inTenant(t) && licenceOk(t) && request.resource.data.source == 'safetech');
         allow update, delete: if canAdmin(t);
       }
       match /folders/{id} { allow read: if inTenant(t); allow write: if canAdmin(t); }
@@ -192,7 +205,8 @@ service cloud.firestore {
       // Reassigning it, or changing what it is, needs edit rights.
       match /tasks/{id} {
         allow read:   if inTenant(t);
-        allow create: if canField(t);
+        // SafeTech raises a task for each corrective action, whoever filled the form
+        allow create: if canField(t) || (inTenant(t) && licenceOk(t) && request.resource.data.source == 'safetech');
         allow delete: if canEdit(t);
         allow update: if canEdit(t)
                       || (inTenant(t) && licenceOk(t)

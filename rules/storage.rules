@@ -32,6 +32,8 @@ service firebase.storage {
       function formAttachment() { return id.matches('form(img|file)_.*'); }
       // LogTech files a soil-log PDF as logtech_*.pdf; field staff may upload those.
       function logtechAttachment() { return id.matches('logtech_.*'); }
+      // SafeTech files safety-form PDFs as safetech_*; any active member may upload those.
+      function safetechAttachment() { return id.matches('safetech_.*'); }
 
       allow read: if inTenant();
 
@@ -41,7 +43,7 @@ service firebase.storage {
       function mapLayer() { return id.matches('layer_.*'); }
 
       allow write: if inTenant()
-                   && (adminRole() || (editRole() && (formAttachment() || logtechAttachment())))
+                   && (adminRole() || (editRole() && (formAttachment() || logtechAttachment())) || safetechAttachment())
                    && request.resource.size < (mapLayer() ? 60 : 25) * 1024 * 1024;
 
       allow delete: if inTenant() && (adminRole() || (editRole() && (formAttachment() || logtechAttachment())));
