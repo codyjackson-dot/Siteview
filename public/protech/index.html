@@ -2352,18 +2352,36 @@ function billClick(e) {
    ===================================================================== */
 const PAY_METHODS = ['Company card', 'Fuel card', 'Personal — reimburse me', 'Cash — reimburse me'];
 const reimb = r => /reimburse/i.test(r.paid || '');
-const DEFAULT_CHART = `310, Cost of Goods Sold
-420, Entertainment / Meals
-425, Freight & Courier
-429, General Expenses
-449, Motor Vehicle Expenses / Fuel
-453, Office Expenses
-461, Printing & Stationery
-473, Repairs and Maintenance
-477, Small Tools & Supplies
-485, Subscriptions
-489, Telephone & Internet
-493, Travel - Lodging`;
+const DEFAULT_CHART = `5030, Job Travel & Lodging
+5040, Job Meals
+5200, Equipment Rental - Third Party
+5400, Waste Disposal & Landfill Fees
+5500, Fill, Topsoil & Aggregate
+5510, Reclamation Materials
+5520, Field Supplies & Sampling Consumables
+5600, Fuel - Job Equipment
+5700, Permits & Regulatory Fees
+5800, Rebillable Third-Party Costs
+6040, Training & Certifications
+6050, Safety Program & PPE
+6100, Advertising & Marketing
+6110, Meals & Entertainment
+6220, Memberships & Dues
+6230, Business Licences & Permits
+6300, Office Supplies & Postage
+6310, Software & Subscriptions
+6320, Telephone & Internet
+6340, Utilities
+6350, Repairs & Maintenance - Building
+6360, Small Tools & Equipment
+6400, Travel - General
+7000, Fuel - Vehicles (non-job)
+7010, Repairs & Maintenance - Heavy Equipment
+7020, Repairs & Maintenance - Trucks & Trailers
+7030, Tires
+7040, Registration & Inspections
+7060, GPS, Telematics & Machine Control
+7070, Equipment Transport - Non-job`;
 const DEFAULT_RCFG = {
   cardOwner: 'des',
   companies: [
@@ -2383,7 +2401,7 @@ const VENDOR_KIND = [
   [/kal tire|fountain tire|brandt|finning|cervus|rocky mountain/i, /repairs|motor vehicle/i],
   [/staples|best buy|office/i, /office/i],
   [/telus|rogers|bell/i, /telephone/i],
-  [/united rentals|sunbelt/i, /cost of goods|general/i]
+  [/united rentals|sunbelt|rental/i, /rental/i]
 ];
 
 /* ---------- photo store on the device (until uploaded) ---------- */
@@ -2639,7 +2657,7 @@ function vRcSetup() {
   <div class="card"><div class="card-b"><div class="fld" style="margin-top:0"><label>Cards used for both companies (last 4)</label><input class="inp" id="rcShared" value="${esc(c.shared || '')}" placeholder="4417">
     <label style="display:block;margin-top:10px">Card is owned by</label><select class="inp" id="rcOwner">${c.companies.map(x => `<option value="${x.id}"${x.id === (c.cardOwner || c.companies[0].id) ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
     <div class="help" style="font-size:12px;color:var(--soft);margin-top:4px">A card listed under both companies above counts as shared too. Shared cards never pick the company — the person does.</div></div></div></div>
-  <div class="btnrow"><button class="btn" data-act="rc-addco">Add company</button><button class="btn pri" data-act="rc-savecfg">Save receipt setup</button></div>`;
+  <div class="btnrow"><button class="btn" data-act="rc-stdchart">Use the standard chart of accounts</button><button class="btn" data-act="rc-addco">Add company</button><button class="btn pri" data-act="rc-savecfg">Save receipt setup</button></div>`;
 }
 
 /* one card statement, two sets of books: what each company owes for the card's charges */
@@ -2831,6 +2849,8 @@ function rcClick(e) {
     case 'rc-reimb': { const rows = list('rcpts').filter(r => r.byUid === d.uid && reimb(r) && !r.reimbursedAt && ['Approved', 'Exported'].includes(r.status));
       if (!confirm('Mark ' + money(rows.reduce((s, r) => s + num(r.total), 0)) + ' as paid back to ' + (rows[0] || {}).by + '?')) return true;
       rows.forEach(r => { r.reimbursedAt = Date.now(); r.reimbursedBy = me().name; saveRec('rcpts', r, true); }); rerender(); toast('Marked reimbursed'); return true; }
+    case 'rc-stdchart': { if (!confirm('Replace each company\'s expense account list with the standard Retired / Disruptive chart (codes 5020–7070)? Save afterwards.')) return true;
+      const c = clone(rcfg()); c.companies.forEach(co => { co.chart = DEFAULT_CHART; }); S.rcfg = c; render(); toast('Standard accounts loaded — tap Save receipt setup'); return true; }
     case 'rc-addco': { const c = clone(rcfg()); c.companies.push({ id: uid('co'), name: 'New company', short: 'NEW', cards: '', dateFmt: 'DD/MM/YYYY', taxRate: 'GST on Purchases', taxNone: 'Tax Exempt', tracking: '', chart: DEFAULT_CHART }); S.rcfg = c; render(); return true; }
     case 'rc-savecfg': { const c = clone(rcfg());
       $$('[data-rcf]').forEach(el => { const [i, k] = el.dataset.rcf.split('.'); c.companies[+i][k] = el.value.trim(); });
@@ -2853,7 +2873,7 @@ const isAdmin = () => local() || ['Provider admin', 'Admin'].includes(Cloud.role
 const PAY_FREQ = ['Weekly', 'Bi-weekly', 'Semi-monthly', 'Monthly'];
 const DEFAULT_PCFG = {
   freq: 'Bi-weekly', anchor: '2026-11-30', payLag: 5, otMult: 1.5, vacPct: 4, vacOnCheque: true,
-  subTaxable: false, burdenPct: 18, postCost: true, contractorAccount: '', provider: 'Wagepoint'
+  subTaxable: false, burdenPct: 18, postCost: true, contractorAccount: '5110', provider: 'Wagepoint'
 };
 const pcfg = () => Object.assign({}, DEFAULT_PCFG, S.pcfg || {});
 const payOf = uid => (S.payPeople || {})[uid] || null;
