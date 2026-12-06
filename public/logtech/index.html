@@ -1608,6 +1608,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
 .cloud-dot.ok, .cloud-dot.syncing { background: var(--forest); }
 .cloud-dot.local { background: #d0a63c; }
 .cloud-dot.error { background: #c0392b; }
+.autosave-status { font-size: 11px; color: var(--soft); white-space: nowrap; }
 .ab-install {
   font-size: 12px; font-weight: 700; color: #fff; background: var(--forest);
   border: 1px solid var(--forest); border-radius: 5px; padding: 6px 11px; cursor: pointer;
@@ -1872,6 +1873,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
       <button id="nav-settings" onclick="showAppView('settings')">Settings</button>
     </nav>
     <div class="ab-right">
+      <span class="autosave-status" id="autosave-status" title="Autosave"></span>
       <button class="ab-install" id="ab-install" onclick="lt_install()" style="display:none;" title="Install LogTech on this device for offline use">⬇ Install app</button>
       <span class="cloud-dot local" id="cloudDot" title="Data sync status"></span>
       <span class="ab-user" id="ab-user"></span>
@@ -3518,6 +3520,35 @@ const AUTOSAVE_KEY = 'des-soil-log-current';
 
 function autosave() {
   try { localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(state)); } catch(e) {}
+  updateAutosaveStatus();
+}
+
+// Belt-and-suspenders autosave: a 30-second timer plus saves whenever the app
+// is backgrounded or closed, so an in-progress log survives a dead battery or
+// a closed tab even between the on-change saves above.
+let _lastAutosaveAt = 0;
+function updateAutosaveStatus(){
+  const el = document.getElementById('autosave-status');
+  if (!el) return;
+  const t = new Date().toLocaleTimeString([], { hour:'numeric', minute:'2-digit' });
+  el.textContent = 'Saved ' + t;
+  el.title = 'Log autosaved at ' + t;
+}
+function autosaveAll(){
+  try { autosave(); } catch(e){}
+  try { if (typeof autosaveSection === 'function') autosaveSection(); } catch(e){}
+  try { if (typeof autosaveFigures === 'function') autosaveFigures(); } catch(e){}
+  _lastAutosaveAt = Date.now();
+  updateAutosaveStatus();
+}
+let _autosaveTimer = null;
+function startAutosaveTimer(){
+  if (_autosaveTimer) return;
+  _autosaveTimer = setInterval(autosaveAll, 30000);
+  // Mobile-reliable lifecycle events: fire when the app is hidden or closed.
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') autosaveAll(); });
+  window.addEventListener('pagehide', autosaveAll);
+  updateAutosaveStatus();
 }
 
 // Apply backwards-compat defaults to a state object loaded from storage/JSON.
@@ -6163,6 +6194,7 @@ function settingsResetLogo() { state.customLogo = null; renderLogo(); syncShellL
 // ---------- Boot ----------
 async function boot() {
   init();  // build the app (renders sheet, restores local state)
+  startAutosaveTimer();  // 30s + on-background autosave backstop
   const ok = await Cloud.init();
   if (ok) {
     // Hosted mode: require sign-in.
