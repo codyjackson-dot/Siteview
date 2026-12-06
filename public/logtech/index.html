@@ -2039,6 +2039,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
       </div>
       <button onclick="addInterval()">+ Soil Interval</button>
       <button onclick="addSample()">+ Sample</button>
+      <button onclick="addScreen()">+ Field Screening</button>
       <button onclick="addBackfill()">+ Backfill</button>
       <button onclick="addWell()">+ Well</button>
       <div class="spacer"></div>
@@ -2421,15 +2422,32 @@ svg.leaflet-image-layer.leaflet-interactive path {
         <option>B/J/V</option>
       </select>
     </div>
-    <div class="field-row">
-      <div class="field"><label>Vapour (ppm)</label><input id="s-vapour" type="number" step="0.1"></div>
-      <div class="field"><label>EC (mS/cm)</label><input id="s-ec" placeholder="0.59 or NM/ND"></div>
-    </div>
     <div class="field"><label>Notes (optional)</label><textarea id="s-notes"></textarea></div>
     <div class="modal-actions">
       <button class="danger" id="s-delete-btn" onclick="deleteSample()">Delete</button>
       <button onclick="closeModal('sample-modal')">Cancel</button>
       <button class="primary" onclick="saveSample()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============== FIELD SCREENING MODAL ============== -->
+<div class="modal-overlay" id="screen-modal">
+  <div class="modal">
+    <h2>Field Screening</h2>
+    <div class="field-row">
+      <div class="field"><label>Depth Top (m)</label><input id="fs-from" type="number" step="0.01"></div>
+      <div class="field"><label>Depth Bottom (m)</label><input id="fs-to" type="number" step="0.01"></div>
+    </div>
+    <div class="field-row">
+      <div class="field"><label>Vapour / PID (ppm)</label><input id="fs-vapour" type="number" step="0.1" placeholder="e.g. 25 or ND"></div>
+      <div class="field"><label>EC (mS/cm)</label><input id="fs-ec" placeholder="0.59 or NM/ND"></div>
+    </div>
+    <div class="field"><label>Notes (optional)</label><textarea id="fs-notes"></textarea></div>
+    <div class="modal-actions">
+      <button class="danger" id="fs-delete-btn" onclick="deleteScreen()">Delete</button>
+      <button onclick="closeModal('screen-modal')">Cancel</button>
+      <button class="primary" onclick="saveScreen()">Save</button>
     </div>
   </div>
 </div>
@@ -2801,6 +2819,7 @@ function defaultState() {
     },
     intervals: [],
     samples: [],
+    fieldScreening: [],   // [{from, to, vapour, ec, notes}] — field screening readings (PID vapour, EC)
     backfillEntries: [],  // [{from, to, material, label, id}] — annular materials
     wellEntries: []       // [{from, to, material, label, id}] — well construction (riser, screen, etc.)
   };
@@ -3033,8 +3052,18 @@ function renderTable() {
     const handler = `onclick="editSample(${idx})"`;
     $('td-stype').insertAdjacentHTML('beforeend', `<div class="sample-marker" style="top:${top}px;height:${h}px;display:grid;place-items:center" ${handler}>${escapeHTML(s.type)}</div>`);
     $('td-sdepth').insertAdjacentHTML('beforeend', `<div class="sample-marker" style="top:${top}px;height:${h}px;display:grid;place-items:center" ${handler}>${sFromTo}</div>`);
-    $('td-vapour').insertAdjacentHTML('beforeend', `<div class="sample-marker" style="top:${top}px;height:${h}px;display:grid;place-items:center" ${handler}>${s.vapour ?? ''}</div>`);
-    $('td-ec').insertAdjacentHTML('beforeend', `<div class="sample-marker" style="top:${top}px;height:${h}px;display:grid;place-items:center" ${handler}>${escapeHTML(s.ec ?? '')}</div>`);
+  });
+
+  // ===== Field screening columns (Vapour / EC) — independent of samples =====
+  (state.fieldScreening || []).forEach((f, idx) => {
+    const y1 = depthToPx(f.from, totalDepth, H);
+    const y2 = depthToPx(f.to, totalDepth, H);
+    const h = Math.max(y2 - y1, 14);
+    const handler = `onclick="editScreen(${idx})"`;
+    if (f.vapour !== undefined && f.vapour !== '')
+      $('td-vapour').insertAdjacentHTML('beforeend', `<div class="sample-marker" style="top:${y1}px;height:${h}px;display:grid;place-items:center" ${handler}>${escapeHTML(String(f.vapour))}</div>`);
+    if (f.ec !== undefined && f.ec !== '')
+      $('td-ec').insertAdjacentHTML('beforeend', `<div class="sample-marker" style="top:${y1}px;height:${h}px;display:grid;place-items:center" ${handler}>${escapeHTML(String(f.ec))}</div>`);
   });
 
   // ===== Well construction column =====
@@ -3313,8 +3342,6 @@ function addSample() {
   $('s-from').value = lastTo;
   $('s-to').value = Math.min(lastTo + 0.3, totalDepth);
   $('s-type').value = 'B';
-  $('s-vapour').value = '';
-  $('s-ec').value = '';
   $('s-notes').value = '';
   $('s-delete-btn').style.display = 'none';
   openModal('sample-modal');
@@ -3326,8 +3353,6 @@ function editSample(idx) {
   $('s-from').value = s.from;
   $('s-to').value = s.to;
   $('s-type').value = s.type;
-  $('s-vapour').value = s.vapour ?? '';
-  $('s-ec').value = s.ec ?? '';
   $('s-notes').value = s.notes ?? '';
   $('s-delete-btn').style.display = '';
   openModal('sample-modal');
@@ -3343,8 +3368,6 @@ function saveSample() {
   const s = {
     from, to,
     type: $('s-type').value,
-    vapour: $('s-vapour').value,
-    ec: $('s-ec').value,
     notes: $('s-notes').value
   };
   if (editingSampleIdx !== null) {
@@ -3354,6 +3377,55 @@ function saveSample() {
   }
   state.samples.sort((a, b) => a.from - b.from);
   closeModal('sample-modal');
+  renderSheet();
+  autosave();
+}
+
+// ============== FIELD SCREENING CRUD ==============
+let editingScreenIdx = null;
+function addScreen() {
+  if (!Array.isArray(state.fieldScreening)) state.fieldScreening = [];
+  editingScreenIdx = null;
+  const list = state.fieldScreening;
+  const lastTo = list.length ? list[list.length - 1].to : 0;
+  const totalDepth = state.header.depth || 6;
+  $('fs-from').value = lastTo;
+  $('fs-to').value = Math.min(lastTo + 0.5, totalDepth);
+  $('fs-vapour').value = '';
+  $('fs-ec').value = '';
+  $('fs-notes').value = '';
+  $('fs-delete-btn').style.display = 'none';
+  openModal('screen-modal');
+}
+function editScreen(idx) {
+  editingScreenIdx = idx;
+  const f = state.fieldScreening[idx];
+  $('fs-from').value = f.from;
+  $('fs-to').value = f.to;
+  $('fs-vapour').value = f.vapour ?? '';
+  $('fs-ec').value = f.ec ?? '';
+  $('fs-notes').value = f.notes ?? '';
+  $('fs-delete-btn').style.display = '';
+  openModal('screen-modal');
+}
+function saveScreen() {
+  const from = parseFloat($('fs-from').value);
+  const to = parseFloat($('fs-to').value);
+  if (isNaN(from) || isNaN(to) || to <= from) { toast('Invalid depth range'); return; }
+  if (!Array.isArray(state.fieldScreening)) state.fieldScreening = [];
+  const f = { from, to, vapour: $('fs-vapour').value, ec: $('fs-ec').value, notes: $('fs-notes').value };
+  if (editingScreenIdx !== null) state.fieldScreening[editingScreenIdx] = f;
+  else state.fieldScreening.push(f);
+  state.fieldScreening.sort((a, b) => a.from - b.from);
+  closeModal('screen-modal');
+  renderSheet();
+  autosave();
+}
+function deleteScreen() {
+  if (editingScreenIdx === null) return;
+  if (!confirm('Delete this screening reading?')) return;
+  state.fieldScreening.splice(editingScreenIdx, 1);
+  closeModal('screen-modal');
   renderSheet();
   autosave();
 }
@@ -3559,6 +3631,20 @@ function migrateState() {
   if (!Array.isArray(state.wellEntries)) state.wellEntries = [];
   if (!Array.isArray(state.backfillEntries)) state.backfillEntries = [];
   if (state.projectId === undefined) state.projectId = '';
+  // Field screening used to live on samples (s.vapour / s.ec). Move those into
+  // their own list so screening can be recorded without taking a sample.
+  if (!Array.isArray(state.fieldScreening)) state.fieldScreening = [];
+  if (Array.isArray(state.samples)) {
+    state.samples.forEach(s => {
+      const hasV = s.vapour !== undefined && s.vapour !== null && s.vapour !== '';
+      const hasE = s.ec !== undefined && s.ec !== null && s.ec !== '';
+      if (hasV || hasE) {
+        const dup = state.fieldScreening.some(f => f.from === s.from && f.to === s.to);
+        if (!dup) state.fieldScreening.push({ from: s.from, to: s.to, vapour: hasV ? s.vapour : '', ec: hasE ? s.ec : '', notes: '' });
+      }
+      delete s.vapour; delete s.ec;
+    });
+  }
 }
 
 // ============== PROJECTS (JOB-LEVEL DATA) ==============
