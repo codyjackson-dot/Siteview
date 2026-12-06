@@ -631,7 +631,8 @@ function newTicket() {
   return {
     id: uid('lem'), tenantId: Cloud.tid || '', number: nextLem(),
     siteId: s.id || '', siteName: s.name || '', siteLoc: s.loc || '', client: s.client || '', clientId: s.clientId || '',
-    scopeId: '', afeId: '', date: today(), supervisor: me().name, workDesc: '', weather: '', notes: '', crewNotes: '',
+    scopeId: '', afeId: '', workType: ((list('tickets').filter(x => x.siteId && x.siteId === s.id && x.workType).sort((a, b) => b.updated - a.updated)[0]) || {}).workType || '',
+    date: today(), supervisor: me().name, workDesc: '', weather: '', notes: '', crewNotes: '',
     labour: [], equip: [], material: [], third: [],
     status: 'Draft', signedBy: '', signedAt: null, sig: '', approvedBy: '', approvedAt: null, invoiceId: null,
     by: me().name, at: Date.now(), source: 'protech', byUid: me().uid,
@@ -1424,6 +1425,7 @@ function edTicket(t) {
       ${fld('Supervisor', inp('supervisor', t.supervisor, ' list="teamList"'))}
       ${scopes.length ? fld('Scope', `<select class="inp" data-k="scopeId"><option value="">Not scope specific</option>${scopes.map(x => `<option value="${x.id}"${t.scopeId === x.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`) : ''}
       ${afes.length ? fld('AFE', `<select class="inp" data-k="afeId"><option value="">—</option>${afes.map(x => `<option value="${x.id}"${t.afeId === x.id ? ' selected' : ''}>${esc(x.number)}</option>`).join('')}</select>`) : ''}
+      ${fld('Work type', `<select class="inp" data-k="workType"><option value="">— pick —</option>${opts(WORK_TYPES, t.workType)}</select>`, 'full')}
       ${fld('Conditions', inp('weather', t.weather, ' placeholder="Overcast, 8 C, ground firm"'), 'full')}
     </div>`);
   h += sec('Work performed <span class="rq">*</span>', `<div class="fld"><textarea class="inp" data-k="workDesc" placeholder="What the crew did today, where, and how much">${esc(t.workDesc)}</textarea></div>`);
@@ -1667,7 +1669,7 @@ function ticketSheet(t) {
   const scope = (S.refs.scopes || []).find(x => x.id === t.scopeId); const afe = (S.refs.afes || []).find(x => x.id === t.afeId);
   let h = `<div class="sheet">${sheetTop('FIELD TICKET', t.number + (t.rev ? ' rev ' + t.rev : '') + ' · ' + fmtD(t.date))}` +
     kv([['Client', t.client || site.client || ''], ['Date', fmtD(t.date)], ['Site', t.siteName || site.name || ''], ['Location', t.siteLoc || site.loc || ''],
-      ['Supervisor', t.supervisor], ['Conditions', t.weather], ['Scope', scope ? scope.name : ''], ['AFE', afe ? afe.number : '']]);
+      ['Supervisor', t.supervisor], ['Conditions', t.weather], ['Scope', scope ? scope.name : ''], ['AFE', afe ? afe.number : ''], ['Work type', t.workType || '']]);
   h += secT('Work performed') + `<table><tr><td style="min-height:40px">${txt(t.workDesc)}</td></tr></table>`;
   if ((t.labour || []).length) h += secT('Labour') + `<table><tr><th>Name</th><th>Position</th><th class="num">ST h</th><th class="num">OT h</th><th class="num">Travel h</th><th>Sub</th></tr>
     ${t.labour.map(l => `<tr><td>${esc(l.name)}</td><td>${esc(l.cls)}</td><td class="num">${hh(l.st)}</td><td class="num">${hh(l.ot)}</td><td class="num">${num(l.travelHrs) ? hh(l.travelHrs) : ''}</td><td>${l.subDay ? 'Yes' : ''}</td></tr>`).join('')}
@@ -1764,6 +1766,7 @@ function wire() {
     if (e.target.dataset.rcap) { const f = e.target.files; captureReceipts(f); e.target.value = ''; return; }
     if (S.view === 'edit') { if (e.target.dataset.photo) return edPhoto(e); return edInput(e); }
     const id = e.target.id;
+    if (id === 'anPeriod') { S.anP = e.target.value; return render(); }
     if (id === 'fScope') { S.filter.scope = e.target.value; render(); }
     if (id === 'fType') { S.filter.type = e.target.value; render(); }
     if (id === 'fStatus') { S.filter.status = e.target.value; render(); }
@@ -1772,6 +1775,7 @@ function wire() {
   main.addEventListener('click', async e => {
     if (S.view === 'edit' && await edClick(e)) return;
     if (S.view !== 'edit' && rcClick(e)) return;
+    if (S.view === 'money' && canBill() && anClick(e)) return;
     if (S.view !== 'edit' && isAdmin() && payClick(e)) return;
     if (S.view !== 'edit' && canBill() && billClick(e)) return;
     const t = e.target.closest('[data-nav],[data-tick],[data-rep],[data-act],[data-hrs],[data-htab],[data-wk],[data-appr],[data-rej],[data-person]'); if (!t) return;
@@ -1928,12 +1932,13 @@ const owing = i => cents(num(i.payable != null ? i.payable : i.total) - num(i.pa
 function vBilling() {
   if (!canBill()) return '<h1>Receipts</h1>' + vMyReceipts();
   const tab = S.bv || 'rcpt';
-  let h = `<h1>Finance</h1><div class="tabs">${[['rcpt', 'Receipts'], ['ready', 'Tickets'], ['invoices', 'Invoices']].concat(isAdmin() ? [['pay', 'Payroll']] : []).concat([['setup', 'Setup']])
+  let h = `<h1>Finance</h1><div class="tabs">${[['rcpt', 'Receipts'], ['ready', 'Tickets'], ['invoices', 'Invoices'], ['an', 'Projects']].concat(isAdmin() ? [['pay', 'Payroll']] : []).concat([['setup', 'Setup']])
     .map(t => `<button data-btab="${t[0]}" class="${tab === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>`;
   const b = billing();
   const setupGaps = ['legalName', 'address', 'gstNo', 'remitName'].filter(k => !String(b[k] || '').trim());
   if (tab === 'rcpt') return h + vOfficeReceipts();
   if (tab === 'pay') return h + vPayroll();
+  if (tab === 'an') return h + vAnalytics();
   if (setupGaps.length && tab !== 'setup') h += `<div class="banner warn" data-btab="setup" style="cursor:pointer">Finish <b>Setup</b> before sending invoices — a proper invoice needs your business address, GST number and who to pay.</div>`;
 
   if (tab === 'ready') {
@@ -2013,6 +2018,7 @@ function edPrice(t) {
     <div class="fs">${esc([t.siteName, fmtD(t.date), t.client || clientName(t.clientId), t.supervisor].filter(Boolean).join(' · '))}</div></div>
     ${t.fieldSig ? `<div class="banner info">Signed on site by <b>${esc(t.fieldSignedBy || 'client rep')}</b>${t.fieldSignedTitle ? ', ' + esc(t.fieldSignedTitle) : ''}${t.fieldSignedAt ? ' · ' + esc(fmtTS(t.fieldSignedAt)) : ''}.</div>` : t.sig ? '' : '<div class="banner warn">No client signature on this ticket.</div>'}
     ${lock ? '<div class="banner info">Already invoiced — void the invoice to change prices.</div>' : ''}`;
+  h += sec('Work type', `<div class="fld"><select class="inp" data-k="workType"${ro}><option value="">— pick —</option>${opts(WORK_TYPES, t.workType)}</select></div>`);
   h += sec('Work performed', `<div style="margin-top:8px;white-space:pre-wrap">${esc(t.workDesc)}</div>${t.crewNotes ? `<div class="help" style="margin-top:8px;font-size:12.5px;color:var(--soft)"><b>Crew notes:</b> ${esc(t.crewNotes)}</div>` : ''}`);
   if ((t.labour || []).length) h += sec('Labour' + (num(mk.labour) ? ' · markup ' + num(mk.labour) + '%' : ''), t.labour.map((l, i) => `<div class="line"><span class="ln">${i + 1}</span>
     <div style="font-weight:700;margin-top:6px">${esc(l.name)} <span style="font-weight:400;color:var(--soft)">· ${esc(l.cls || 'no position')}</span></div>
@@ -3168,6 +3174,226 @@ function payInput(e) {
   const [u, f] = k.split('.'); const r = run.rows.find(x => x.uid === u); if (r) { r[f] = num(e.target.value); }
   if (e.type === 'change') { saveRec('payRuns', run, true); render(); }
   return true;
+}
+
+/* =====================================================================
+   PROJECTS & PROFITABILITY — revenue by client, margin by work type,
+   project (site) P&L and monthly trend.
+   Revenue: priced field tickets (pre-GST, markup included).
+   Costs: crew hours × each person's pay rates (+ burden, vacation, subsistence,
+   travel), receipts charged to the site (net of GST), third-party lines on tickets.
+   Owned-equipment ownership costs and overhead are not allocated: the margin
+   shown is the job's contribution.
+   ===================================================================== */
+const WORK_TYPES = ['Environmental assessment', 'Remediation', 'Reclamation', 'Risk management & regulatory', 'Decommissioning & surface abandonment',
+  'Earthworks & heavy civil', 'Demolition', 'Field services', 'Project & program management', 'Waste hauling & disposal', 'Equipment rental'];
+const UNASSIGNED = 'Unassigned';
+const VIZ = { s1: '#257de0', s2: '#f47230', grid: '#e6ebe8', text: '#191919', soft: '#666666', bad: '#c62828' };
+const AN_PERIODS = [['m0', 'This month'], ['m1', 'Last month'], ['q0', 'This quarter'], ['ytd', 'Year to date'], ['l12', 'Last 12 months'], ['all', 'All time']];
+function anRange(k) {
+  const t = today(), [y, m] = t.split('-').map(Number);
+  const first = (yy, mm) => yy + '-' + pad(mm) + '-01';
+  const last = (yy, mm) => yy + '-' + pad(mm) + '-' + pad(new Date(yy, mm, 0).getDate());
+  if (k === 'm0') return [first(y, m), t];
+  if (k === 'm1') { const d = new Date(y, m - 2, 1); return [first(d.getFullYear(), d.getMonth() + 1), last(d.getFullYear(), d.getMonth() + 1)]; }
+  if (k === 'q0') { const qm = Math.floor((m - 1) / 3) * 3 + 1; return [first(y, qm), t]; }
+  if (k === 'ytd') return [y + '-01-01', t];
+  if (k === 'l12') { const d = new Date(y, m - 12, 1); return [first(d.getFullYear(), d.getMonth() + 1), t]; }
+  return ['2000-01-01', t];
+}
+const pct = (a, b) => b ? Math.round(a / b * 1000) / 10 : 0;
+const money0 = v => (v < 0 ? '−' : '') + '$' + Math.round(Math.abs(v)).toLocaleString('en-CA');
+
+/* ---------- the numbers ---------- */
+function anCompute(from, to) {
+  const c = typeof pcfg === 'function' ? pcfg() : { burdenPct: 18, otMult: 1.5, vacPct: 4 };
+  const inR = d => d && d >= from && d <= to;
+  const tix = list('tickets').filter(visible).filter(t => inR(t.date));
+  const earned = tix.filter(t => ['Approved', 'Invoiced'].includes(t.status));
+  const pending = tix.filter(t => ['Field complete', 'Submitted', 'Signed'].includes(t.status));
+  const clientOfSite = id => { const s = siteById(id); return s ? (s.clientId || s.client || '') : ''; };
+  const clientLabel = id => (S.clients.find(x => x.id === id) || {}).name || (S.sites.find(s => s.clientId === id) || {}).client || id || 'No client';
+  // which work type a day on a site was: the ticket written for it, else what the site mostly is
+  const dayWT = {}, siteCount = {};
+  list('tickets').forEach(t => { if (!t.workType) return; dayWT[t.siteId + '|' + t.date] = t.workType; const k = t.siteId; siteCount[k] = siteCount[k] || {}; siteCount[k][t.workType] = (siteCount[k][t.workType] || 0) + 1; });
+  const siteWT = id => { const m = siteCount[id]; if (!m) return UNASSIGNED; return Object.entries(m).sort((a, b) => b[1] - a[1])[0][0]; };
+  const wtFor = (siteId, date) => dayWT[siteId + '|' + date] || siteWT(siteId);
+
+  const items = []; // {siteId, client, wt, date, rev, labour, receipts, third, hours, kind, ref}
+  earned.forEach(t => {
+    const x = lemTotals(t);
+    const third = (t.third || []).filter(y => !y.direct).reduce((s, y) => s + num(y.amount), 0);
+    items.push({ siteId: t.siteId, client: t.clientId || clientOfSite(t.siteId), wt: t.workType || wtFor(t.siteId, t.date), date: t.date, rev: x.subtotal, third, ref: t });
+  });
+  let labourHidden = !isAdmin(), noRateHours = 0;
+  if (!labourHidden) {
+    list('hours').filter(h => inR(h.date) && hType(h) === 'Field' && h.siteId && !['Rejected', 'Open'].includes(h.status)).forEach(h => {
+      const p = payOf(h.uid);
+      if (!p || (!num(p.fieldRate) && p.basis !== 'Salary')) { noRateHours += num(h.st) + num(h.ot); return; }
+      const contractor = p.type === 'Contractor';
+      const fr = p.basis === 'Salary' ? num(p.salary) / 2080 : num(p.fieldRate);
+      const ot = num(p.otMult) || num(c.otMult) || 1.5; const vac = (p.vacPct !== undefined && p.vacPct !== '' ? num(p.vacPct) : num(c.vacPct)) / 100;
+      let wages = num(h.st) * fr + num(h.ot) * fr * (contractor ? 1 : ot) + num(h.travel) * (num(p.travelRate) || num(p.shopRate) || fr);
+      if (!contractor) wages *= (1 + num(c.burdenPct) / 100) * (1 + vac);
+      const sub = h.sub ? num(p.subRate) : 0;
+      items.push({ siteId: h.siteId, client: clientOfSite(h.siteId), wt: wtFor(h.siteId, h.date), date: h.date, labour: wages + sub, hours: num(h.st) + num(h.ot) });
+    });
+  }
+  list('rcpts').filter(r => inR(r.date) && r.siteId && ['Approved', 'Exported', 'Submitted'].includes(r.status)).forEach(r => {
+    items.push({ siteId: r.siteId, client: clientOfSite(r.siteId), wt: wtFor(r.siteId, r.date), date: r.date, receipts: num(r.total) - num(r.gst) });
+  });
+  const blank = () => ({ rev: 0, labour: 0, receipts: 0, third: 0, hours: 0, tickets: 0 });
+  const add = (o, it) => { o.rev += num(it.rev); o.labour += num(it.labour); o.receipts += num(it.receipts); o.third += num(it.third); o.hours += num(it.hours); if (it.ref) o.tickets++; };
+  const fin = o => { o.cost = o.labour + o.receipts + o.third; o.margin = o.rev - o.cost; o.marginPct = pct(o.margin, o.rev); return o; };
+  const tot = blank(), byClient = {}, byWT = {}, bySite = {};
+  items.forEach(it => {
+    add(tot, it);
+    add(byClient[it.client || ''] = byClient[it.client || ''] || blank(), it);
+    add(byWT[it.wt || UNASSIGNED] = byWT[it.wt || UNASSIGNED] || blank(), it);
+    const s = bySite[it.siteId] = bySite[it.siteId] || Object.assign(blank(), { siteId: it.siteId, name: (siteById(it.siteId) || {}).name || (it.ref && it.ref.siteName) || 'Site', client: it.client, wts: {} });
+    add(s, it); if (it.ref) s.wts[it.wt] = 1;
+  });
+  fin(tot);
+  const clients = Object.entries(byClient).map(([k, o]) => fin(Object.assign(o, { key: k, name: clientLabel(k) }))).sort((a, b) => b.rev - a.rev);
+  const wts = Object.entries(byWT).map(([k, o]) => fin(Object.assign(o, { key: k, name: k }))).sort((a, b) => b.rev - a.rev);
+  const sites = Object.values(bySite).map(fin).sort((a, b) => b.rev - a.rev);
+  const invs = list('inv').filter(i => i.status !== 'Void');
+  return {
+    tot, clients, wts, sites, labourHidden, noRateHours,
+    pendingRev: pending.reduce((s, t) => s + lemTotals(t).subtotal, 0), pendingCount: pending.length,
+    unassigned: tix.filter(t => !t.workType && !['Draft', 'Rejected'].includes(t.status)),
+    invoiced: invs.filter(i => inR(i.date)).reduce((s, i) => s + num(i.subtotal), 0),
+    outstanding: invs.filter(i => ['Sent', 'Overdue'].includes(i.status)).reduce((s, i) => s + owing(i), 0)
+  };
+}
+function anMonthly() {
+  const out = []; const t = today(); const [y, m] = t.split('-').map(Number);
+  for (let i = 11; i >= 0; i--) {
+    const d = new Date(y, m - 1 - i, 1); const yy = d.getFullYear(), mm = d.getMonth() + 1;
+    const from = yy + '-' + pad(mm) + '-01', to = yy + '-' + pad(mm) + '-' + pad(new Date(yy, mm, 0).getDate());
+    const r = anCompute(from, to).tot;
+    out.push({ label: d.toLocaleDateString('en-CA', { month: 'short' }).slice(0, 3), full: d.toLocaleDateString('en-CA', { month: 'long', year: 'numeric' }), rev: r.rev, cost: r.cost, margin: r.margin });
+  }
+  return out;
+}
+
+/* ---------- charts (plain SVG: thin bars, rounded ends, one axis) ---------- */
+function hbarChart(rows, opt) {
+  opt = opt || {}; if (!rows.length) return '<div class="empty">No data in this period.</div>';
+  const W = 380, lw = 112, rw = 100, bh = opt.paired ? 9 : 14, gap = opt.paired ? 2 : 0, rowH = opt.paired ? 34 : 28, top = opt.paired ? 26 : 6;
+  const max = Math.max(1, ...rows.map(r => Math.max(r.a, r.b || 0)));
+  const sx = v => Math.max(0, v) / max * (W - lw - rw - 10);
+  let g = '';
+  if (opt.paired) g += `<g font-size="11" fill="${VIZ.text}"><rect x="${lw}" y="6" width="10" height="10" rx="2" fill="${VIZ.s1}"/><text x="${lw + 14}" y="15">${esc(opt.aName)}</text>
+    <rect x="${lw + 90}" y="6" width="10" height="10" rx="2" fill="${VIZ.s2}"/><text x="${lw + 104}" y="15">${esc(opt.bName)}</text></g>`;
+  rows.forEach((r, i) => {
+    const y = top + i * rowH;
+    const bar = (v, yy, col) => { const w = sx(v); return w ? `<path d="M${lw},${yy} h${Math.max(0, w - 4)} a4,4 0 0 1 4,4 v${bh - 8} a4,4 0 0 1 -4,4 h-${Math.max(0, w - 4)} z" fill="${col}"/>` : ''; };
+    g += `<g class="hb" ${r.attr || ''}><title>${esc(r.tip || r.label)}</title><rect x="0" y="${y}" width="${W}" height="${rowH}" fill="transparent"/>
+      <text x="${lw - 8}" y="${y + rowH / 2 + 4}" text-anchor="end" font-size="11" fill="${VIZ.text}">${esc(r.label.length > 17 ? r.label.slice(0, 16) + '…' : r.label)}</text>
+      ${bar(r.a, y + (rowH - (opt.paired ? bh * 2 + gap : bh)) / 2, VIZ.s1)}${opt.paired ? bar(r.b, y + (rowH - bh * 2 - gap) / 2 + bh + gap, VIZ.s2) : ''}
+      <text x="${W - 4}" y="${y + rowH / 2 + 4}" text-anchor="end" font-size="11" fill="${r.bad ? VIZ.bad : VIZ.text}" font-weight="600">${esc(r.right || '')}</text></g>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${top + rows.length * rowH + 4}" width="100%" role="img" aria-label="${esc(opt.title || 'chart')}" style="display:block;font-family:inherit">${g}</svg>`;
+}
+function colChart(months) {
+  const W = 380, H = 190, l = 34, b = 22, t = 26, cw = (W - l - 6) / months.length, bw = Math.min(14, cw / 2 - 3);
+  const max = Math.max(1, ...months.map(m => Math.max(m.rev, m.cost)));
+  const nice = Math.pow(10, Math.floor(Math.log10(max))); const top = Math.ceil(max / nice) * nice;
+  const sy = v => (H - b) - Math.max(0, v) / top * (H - b - t);
+  let g = `<g font-size="11" fill="${VIZ.text}"><rect x="${l}" y="6" width="10" height="10" rx="2" fill="${VIZ.s1}"/><text x="${l + 14}" y="15">Revenue</text>
+    <rect x="${l + 80}" y="6" width="10" height="10" rx="2" fill="${VIZ.s2}"/><text x="${l + 94}" y="15">Job cost</text></g>`;
+  [0, 0.5, 1].forEach(f => { const v = top * f, y = sy(v); g += `<line x1="${l}" x2="${W}" y1="${y}" y2="${y}" stroke="${VIZ.grid}"/><text x="${l - 6}" y="${y + 4}" text-anchor="end" font-size="10" fill="${VIZ.soft}">${v >= 1000 ? '$' + Math.round(v / 1000) + 'k' : '$' + v}</text>`; });
+  months.forEach((m, i) => {
+    const x = l + i * cw + cw / 2;
+    const col = (v, xx, c) => { const y = sy(v), h = (H - b) - y; return h > 0 ? `<path d="M${xx},${H - b} v-${Math.max(0, h - 4)} a4,4 0 0 1 4,-4 h${bw - 8} a4,4 0 0 1 4,4 v${Math.max(0, h - 4)} z" fill="${c}"/>` : ''; };
+    g += `<g><title>${esc(m.full)}: revenue ${money0(m.rev)}, cost ${money0(m.cost)}, margin ${money0(m.margin)} (${pct(m.margin, m.rev)}%)</title>
+      <rect x="${x - cw / 2}" y="${t}" width="${cw}" height="${H - b - t}" fill="transparent"/>
+      ${col(m.rev, x - bw - 1, VIZ.s1)}${col(m.cost, x + 1, VIZ.s2)}
+      <text x="${x}" y="${H - 8}" text-anchor="middle" font-size="8.5" fill="${VIZ.soft}">${esc(m.label)}</text></g>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Revenue and job cost by month" style="display:block;font-family:inherit">${g}</svg>`;
+}
+
+/* ---------- view ---------- */
+function vAnalytics() {
+  const k = S.anP || 'ytd'; const [from, to] = anRange(k);
+  const a = anCompute(from, to);
+  const sortK = S.anSort || 'rev';
+  const sites = a.sites.slice().sort((x, y) => sortK === 'name' ? x.name.localeCompare(y.name) : (y[sortK] || 0) - (x[sortK] || 0));
+  const mp = (o) => `<span style="color:${o.margin < 0 ? VIZ.bad : 'inherit'}">${o.rev ? o.marginPct + '%' : '—'}</span>`;
+  let h = `<div style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><select class="inp" id="anPeriod" style="flex:1">${AN_PERIODS.map(p => `<option value="${p[0]}"${p[0] === k ? ' selected' : ''}>${p[1]}</option>`).join('')}</select>
+    <button class="btn sm" data-act="an-csv">CSV</button></div>`;
+  if (a.labourHidden) h += `<div class="banner info">Labour cost needs pay rates, which only administrators can see — margins here count receipts and third-party costs only.</div>`;
+  else if (a.noRateHours) h += `<div class="banner warn">${hh(a.noRateHours)} field hours have no pay rate, so their labour cost is missing. <a href="#" data-pv="people"><b>Set rates</b></a></div>`;
+  if (a.unassigned.length) h += `<div class="banner warn">${a.unassigned.length} ticket${a.unassigned.length > 1 ? 's have' : ' has'} no work type. <a href="#" data-act="an-assign"><b>Assign work types</b></a></div>`;
+  h += `<div class="stats">
+    <div class="stat"><div class="n">${money0(a.tot.rev)}</div><div class="l">Revenue (priced tickets)</div></div>
+    <div class="stat${a.tot.margin < 0 ? ' warn' : ''}"><div class="n">${money0(a.tot.margin)}</div><div class="l">Job margin · ${a.tot.rev ? a.tot.marginPct + '%' : '—'}</div></div>
+    <div class="stat"><div class="n">${money0(a.pendingRev)}</div><div class="l">Not priced yet (${a.pendingCount})</div></div>
+    <div class="stat"><div class="n">${money0(a.outstanding)}</div><div class="l">Owed to us now</div></div></div>`;
+  h += `<h2>Revenue by client</h2><div class="card"><div class="card-b">${hbarChart(a.clients.slice(0, 10).map(c => ({ label: c.name, a: c.rev, right: money0(c.rev) + ' · ' + (c.rev ? c.marginPct + '%' : '—'), bad: c.margin < 0,
+      tip: `${c.name}: revenue ${money0(c.rev)}, cost ${money0(c.cost)}, margin ${money0(c.margin)} (${c.marginPct}%), ${c.tickets} tickets`, attr: `data-anclient="${esc(c.key)}" style="cursor:pointer"` })), { title: 'Revenue by client' })}
+    ${a.clients.length > 10 ? `<div style="font-size:12px;color:${VIZ.soft}">Top 10 of ${a.clients.length} clients shown; all are in the CSV.</div>` : ''}</div></div>`;
+  h += `<h2>Profitability by work type</h2><div class="card"><div class="card-b">${hbarChart(a.wts.map(w => ({ label: w.name, a: w.rev, b: w.cost, right: w.rev ? w.marginPct + '%' : '—', bad: w.margin < 0,
+      tip: `${w.name}: revenue ${money0(w.rev)}, cost ${money0(w.cost)} (labour ${money0(w.labour)}, receipts ${money0(w.receipts)}, third party ${money0(w.third)}), margin ${money0(w.margin)}` })), { paired: true, aName: 'Revenue', bName: 'Job cost', title: 'Revenue and cost by work type' })}
+    <div class="scroll-x"><table class="tbl" style="margin-top:8px"><thead><tr><th>Work type</th><th class="n">Revenue</th><th class="n">Cost</th><th class="n">Margin</th><th class="n">%</th><th class="n">$/h</th></tr></thead><tbody>
+    ${a.wts.map(w => `<tr><td>${esc(w.name)}</td><td class="n">${money0(w.rev)}</td><td class="n">${money0(w.cost)}</td><td class="n">${money0(w.margin)}</td><td class="n">${mp(w)}</td><td class="n">${w.hours ? money0(w.rev / w.hours) : '—'}</td></tr>`).join('')}
+    </tbody></table></div></div></div>`;
+  h += `<h2>Last 12 months</h2><div class="card"><div class="card-b">${colChart(anMonthly())}</div></div>`;
+  const th = (k2, l, n) => `<th class="${n ? 'n' : ''}" data-ansort="${k2}" style="cursor:pointer">${l}${sortK === k2 ? ' ▾' : ''}</th>`;
+  h += `<h2>Projects</h2><div class="card"><div class="scroll-x"><table class="tbl"><thead><tr>${th('name', 'Site')}${th('rev', 'Revenue', 1)}${th('cost', 'Cost', 1)}${th('margin', 'Margin', 1)}${th('marginPct', '%', 1)}${th('hours', 'Hours', 1)}</tr></thead><tbody>
+    ${sites.map(s => `<tr class="click" data-ansite="${esc(s.siteId)}"><td>${esc(s.name)}<div style="font-size:11px;color:${VIZ.soft}">${esc([(a.clients.find(c => c.key === s.client) || {}).name, Object.keys(s.wts).join(', ')].filter(Boolean).join(' · '))}</div></td>
+      <td class="n">${money0(s.rev)}</td><td class="n">${money0(s.cost)}</td><td class="n">${money0(s.margin)}</td><td class="n">${mp(s)}</td><td class="n">${hh(s.hours)}</td></tr>`).join('') || '<tr><td colspan="6" class="note">No projects in this period.</td></tr>'}
+    ${sites.length ? `<tr class="tot"><td>Total</td><td class="n">${money0(a.tot.rev)}</td><td class="n">${money0(a.tot.cost)}</td><td class="n">${money0(a.tot.margin)}</td><td class="n">${mp(a.tot)}</td><td class="n">${hh(a.tot.hours)}</td></tr>` : ''}
+    </tbody></table></div></div>
+    <div style="font-size:12px;color:${VIZ.soft};margin-top:6px">Revenue is priced field tickets before GST (${esc(fmtD(from))} – ${esc(fmtD(to))}). Cost is field labour at pay rates with ${num(pcfg().burdenPct)}% burden and vacation pay, receipts charged to the site (before GST) and third-party lines on tickets. Equipment ownership and overhead aren't allocated, so this is each job's contribution.</div>`;
+  return h;
+}
+function anSiteDialog(siteId) {
+  const k = S.anP || 'ytd'; const [from, to] = anRange(k); const a = anCompute(from, to);
+  const s = a.sites.find(x => x.siteId === siteId); if (!s) return;
+  const tix = list('tickets').filter(t => t.siteId === siteId && t.date >= from && t.date <= to && ['Approved', 'Invoiced'].includes(t.status)).sort((x, y) => x.date.localeCompare(y.date));
+  const rc = list('rcpts').filter(r => r.siteId === siteId && r.date >= from && r.date <= to && ['Approved', 'Exported', 'Submitted'].includes(r.status));
+  modal(s.name, `<table class="tbl" style="margin-top:10px"><tbody>
+      <tr><td>Revenue</td><td class="n">${money(s.rev)}</td></tr><tr><td>Field labour${a.labourHidden ? ' (hidden)' : ''}</td><td class="n">${money(s.labour)}</td></tr>
+      <tr><td>Receipts</td><td class="n">${money(s.receipts)}</td></tr><tr><td>Third party</td><td class="n">${money(s.third)}</td></tr>
+      <tr class="tot"><td>Margin</td><td class="n" style="color:${s.margin < 0 ? VIZ.bad : 'inherit'}">${money(s.margin)} · ${s.marginPct}%</td></tr>
+      <tr><td>Field hours</td><td class="n">${hh(s.hours)}${s.hours ? ' · ' + money(s.rev / s.hours) + '/h billed' : ''}</td></tr></tbody></table>
+    <h2>Tickets</h2><div class="card">${tix.map(t => `<div class="row"><div class="mid"><div class="t1">${esc(t.number)} · ${esc(t.workType || UNASSIGNED)}</div><div class="t2">${esc(fmtD(t.date))}</div></div><div class="hrs">${money(lemTotals(t).subtotal)}</div></div>`).join('') || '<div class="empty">None priced.</div>'}</div>
+    ${rc.length ? `<h2>Receipts</h2><div class="card">${rc.map(r => `<div class="row"><div class="mid"><div class="t1">${esc(r.vendor)}</div><div class="t2">${esc(fmtD(r.date))} · ${esc(r.by)}</div></div><div class="hrs">${money(num(r.total) - num(r.gst))}</div></div>`).join('')}</div>` : ''}`,
+    [{ label: 'Close', cls: 'btn', fn: closeModal }]);
+}
+function anAssignDialog() {
+  const [from, to] = anRange(S.anP || 'ytd');
+  const un = list('tickets').filter(visible).filter(t => !t.workType && t.date >= from && t.date <= to && !['Draft', 'Rejected'].includes(t.status));
+  const bySite = {}; un.forEach(t => { (bySite[t.siteId] = bySite[t.siteId] || []).push(t); });
+  modal('Assign work types', `<div class="help" style="font-size:12.5px;color:var(--soft);margin:8px 0">Pick the work type for each site's tickets that have none. You can change single tickets on the pricing screen.</div>
+    ${Object.entries(bySite).map(([sid, ts]) => `<div class="fld"><label>${esc((siteById(sid) || {}).name || ts[0].siteName || 'Site')} · ${ts.length} ticket${ts.length > 1 ? 's' : ''}</label>
+      <select class="inp" data-wtsite="${esc(sid)}"><option value="">— leave —</option>${opts(WORK_TYPES, '')}</select></div>`).join('')}`,
+    [{ label: 'Cancel', cls: 'btn', fn: closeModal }, { label: 'Apply', cls: 'btn pri', fn: () => {
+      let n = 0; $$('[data-wtsite]').forEach(el => { if (!el.value) return; (bySite[el.dataset.wtsite] || []).forEach(t => { t.workType = el.value; saveRec('tickets', t, true); n++; }); });
+      closeModal(); render(); toast(n + ' ticket' + (n === 1 ? '' : 's') + ' updated');
+    } }]);
+}
+function anCsv() {
+  const [from, to] = anRange(S.anP || 'ytd'); const a = anCompute(from, to);
+  const q = v => { const s = String(v == null ? '' : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const L = [['Section', 'Name', 'Revenue', 'Labour', 'Receipts', 'Third party', 'Cost', 'Margin', 'Margin %', 'Field hours', 'Tickets'].join(',')];
+  const row = (sec, o) => L.push([sec, o.name, cents(o.rev), cents(o.labour), cents(o.receipts), cents(o.third), cents(o.cost), cents(o.margin), o.marginPct, hh(o.hours), o.tickets].map(q).join(','));
+  a.clients.forEach(o => row('Client', o)); a.wts.forEach(o => row('Work type', o)); a.sites.forEach(o => row('Project', o));
+  download('Project profitability ' + from + ' to ' + to + '.csv', L.join('\r\n'));
+}
+function anClick(e) {
+  const t = e.target.closest('[data-ansite],[data-ansort],[data-anclient],[data-act^="an-"]'); if (!t) return false;
+  const d = t.dataset;
+  if (d.ansite) { anSiteDialog(d.ansite); return true; }
+  if (d.ansort) { S.anSort = d.ansort; render(); return true; }
+  if (d.anclient != null) { const [from, to] = anRange(S.anP || 'ytd'); const c = anCompute(from, to).clients.find(x => x.key === d.anclient);
+    if (c) toast(`${c.name}: ${money0(c.rev)} revenue, ${money0(c.margin)} margin (${c.marginPct}%), ${c.tickets} tickets`); return true; }
+  if (d.act === 'an-csv') { anCsv(); return true; }
+  if (d.act === 'an-assign') { e.preventDefault(); anAssignDialog(); return true; }
+  return false;
 }
 
 /* ===================================================================== BOOT */
