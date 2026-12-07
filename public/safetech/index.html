@@ -139,6 +139,10 @@ textarea.inp{min-height:76px;resize:vertical}
 .rows .ritem{border:1px solid #dfe7e1;border-radius:9px;padding:4px 10px 10px;margin-top:10px;position:relative;background:#fbfcfb}
 .rows .ritem .rn{position:absolute;top:-9px;left:10px;background:var(--forest);color:#fff;border-radius:10px;font-size:11px;padding:1px 8px;font-weight:700}
 .rows .ritem .rdel{position:absolute;top:4px;right:6px;border:0;background:none;color:var(--red);font-size:20px;cursor:pointer;line-height:1}
+.rows.nested{margin-top:6px}
+.rows.nested>label{color:var(--forest)}
+.rows.nested .ritem{background:#fff;border-color:#cfe0d5;border-left:4px solid var(--forest)}
+.rows.nested .ritem .rn{background:#4f8a69}
 .rgrid{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
 .rgrid .full{grid-column:1/-1}
 @media(max-width:480px){.rgrid{grid-template-columns:1fr}}
@@ -265,7 +269,7 @@ textarea.inp{min-height:76px;resize:vertical}
    24 April 2023) section that requires the record.
    ===================================================================== */
 
-const BUILD = '2026-12-04a';
+const BUILD = '2026-12-07a';
 
 /* ---------- shared option lists ---------- */
 const PPE = ['Hard hat','Safety glasses','Steel-toe boots','Hi-vis','FR coveralls','Work gloves','Hearing protection',
@@ -328,9 +332,11 @@ const FORMS = [
     ...Object.keys(HZ).map((k,i) => F('hz'+i, k, 'multi', {opts:HZ[k]})),
     F('hzo','Other hazards','text'),
     F('h3','Hazards and controls','h'),
-    F('controls','Task / hazard / control','rows',{req:1, min:1, word:'Hazard', cols:[
-      F('step','Task step','text'), F('hazard','Hazard','text',{req:1}), F('risk','Risk','seg',{opts:RISK}),
-      F('control','Control','area',{req:1,full:1}), F('after','Risk after control','seg',{opts:RISK})]}),
+    F('controls','Tasks, hazards and controls','rows',{req:1, min:1, word:'Task', cols:[
+      F('step','Task step','text',{req:1,full:1,ph:'e.g. Travel to site'}),
+      F('hz','Hazards for this task','rows',{min:1, word:'Hazard', full:1, nested:1, cols:[
+        F('hazard','Hazard','text',{req:1,full:1}), F('risk','Risk','seg',{opts:RISK}), F('after','Risk after control','seg',{opts:RISK}),
+        F('control','Controls','area',{req:1,full:1,ph:'One or more controls for this hazard'})]})]}),
     F('h4','Pre-job check','h'),
     F('pre','Before starting','yn',{items:['Every worker is fit for duty (rested, unimpaired)','Work area walked and inspected',
       'Required permits are in place','Workers hold the tickets / training the job needs','Emergency plan and muster point reviewed',
@@ -882,6 +888,27 @@ let rulesShown = false;
 function rulesBanner(on) { rulesShown = on; if (on) rerender(); }
 
 /* ===================================================================== records */
+// a new row for a repeating field, with any nested lists started at their minimum
+function blankRow(x) {
+  const o = {};
+  (x.cols || []).forEach(c => { if (c.t === 'rows') o[c.id] = Array.from({ length: c.min || 1 }, () => blankRow(c)); });
+  return o;
+}
+const hasVal = v => Array.isArray(v) ? v.some(hasVal) : v && typeof v === 'object' ? Object.values(v).some(hasVal) : v !== '' && v != null;
+// FLHAs saved before tasks could hold several hazards: one row per hazard → hazards grouped under their task
+function normalize(r) {
+  if (!r || r.type !== 'flha' || !Array.isArray(r.data && r.data.controls)) return r;
+  const rows = r.data.controls; if (!rows.some(x => x && !Array.isArray(x.hz))) return r;
+  const out = [];
+  rows.forEach(x => {
+    if (!x) return;
+    if (Array.isArray(x.hz)) { out.push(x); return; }
+    const h = { hazard: x.hazard || '', risk: x.risk || '', control: x.control || '', after: x.after || '' };
+    const prev = out[out.length - 1];
+    if (prev && (x.step || '') === (prev.step || '') && x.step) prev.hz.push(h); else out.push({ step: x.step || '', hz: [h] });
+  });
+  r.data.controls = out; return r;
+}
 function newRecord(type) {
   const f = FORM[type]; const site = S.site || {};
   const n = recList().filter(r => r.type === type && r.date === today()).length + 1;
@@ -895,7 +922,7 @@ function newRecord(type) {
   // seeded rows and smart defaults
   f.fields.forEach(x => {
     if (x.t === 'rows' && x.seed) r.data[x.id] = x.seed();
-    else if (x.t === 'rows' && x.min) r.data[x.id] = Array.from({ length: x.min }, () => ({}));
+    else if (x.t === 'rows' && x.min) r.data[x.id] = Array.from({ length: x.min }, () => blankRow(x));
     if (x.t === 'crew') r.data[x.id] = [{ name: me().name, sig: '' }];
     if (x.t === 'dt') r.data[x.id] = nowDT();
     if (x.t === 'time' && x.id === 'time') r.data[x.id] = nowTime();
@@ -966,12 +993,7 @@ function validate(f, data, fields) {
   for (const x of (fields || f.fields)) {
     const v = data[x.id];
     if (x.t === 'yn') { const miss = (x.items || []).findIndex((it, i) => !(v && v[i])); if (miss > -1) return x.l + ': answer “' + ynQ(x.items[miss]) + '”'; continue; }
-    if (x.t === 'rows') {
-      const rows = (v || []).filter(r => r && Object.keys(r).some(k => !empty(r[k])));
-      if (x.req && rows.length < (x.min || 1)) return x.l + ': add at least ' + (x.min || 1);
-      for (let i = 0; i < rows.length; i++) for (const c of x.cols) if (c.req && empty(rows[i][c.id])) return x.l + ' ' + (i + 1) + ': ' + c.l;
-      continue;
-    }
+    if (x.t === 'rows') { const e = validateRows(x, v, x.l); if (e) return e; continue; }
     if (x.t === 'crew') {
       const ok = (v || []).filter(p => p && p.name);
       if (x.req && !ok.length) return x.l + ': at least one person';
@@ -980,6 +1002,18 @@ function validate(f, data, fields) {
     }
     if (x.t === 'multi' && x.all && x.req && (v || []).length < x.opts.length) return x.l + ': cover every topic';
     if (x.req && empty(v)) return 'Required: ' + x.l;
+  }
+  return null;
+}
+
+function validateRows(x, v, where) {
+  const empty = v => v == null || v === '' || (Array.isArray(v) && !v.length);
+  const rows = (v || []).filter(hasVal);
+  if ((x.req || x.nested) && rows.length < (x.min || 1)) return where + ': add at least ' + (x.min || 1) + ' ' + (x.word || 'row').toLowerCase();
+  for (let i = 0; i < rows.length; i++) for (const c of x.cols) {
+    const at = where + ' — ' + (x.word || 'Row') + ' ' + (i + 1);
+    if (c.t === 'rows') { const e = validateRows(c, rows[i][c.id], at); if (e) return e; }
+    else if (c.req && empty(rows[i][c.id])) return at + ': ' + c.l;
   }
   return null;
 }
@@ -1266,7 +1300,7 @@ function startRevise(id) {
     { label: 'Cancel', fn: closeModal },
     { label: 'Update', cls: 'pri', fn: () => {
       const why = $('#rvWhy').value.trim(); if (!why) return toast('Say what changed', true);
-      const w = clone(r);
+      const w = normalize(clone(r));
       w.history = (w.history || []).concat([{ rev: w.rev || 0, at: Date.now(), by: me().name, reason: why, data: lighten(r.data) }]);
       w.rev = (w.rev || 0) + 1; w._why = why;
       (FORM[w.type].fields.filter(x => x.t === 'crew')).forEach(x => (w.data[x.id] || []).forEach(p => p.sig = ''));
@@ -1275,7 +1309,7 @@ function startRevise(id) {
     }}]);
 }
 function lighten(o) { return JSON.parse(JSON.stringify(o, (k, v) => typeof v === 'string' && v.startsWith('data:image') ? '[image]' : v)); }
-function startClose(id) { const r = S.records[id]; if (!r) return; ED = { r: clone(r), mode: 'close' }; go('edit'); }
+function startClose(id) { const r = S.records[id]; if (!r) return; ED = { r: normalize(clone(r)), mode: 'close' }; go('edit'); }
 function logCheckin(id) {
   const r = S.records[id]; if (!r) return; const rows = r.data.ci = r.data.ci || [];
   const nx = rows.find(c => c && c.sched && !c.act);
@@ -1290,7 +1324,7 @@ function logCheckin(id) {
 /* ===================================================================== EDITOR */
 function openRecord(id) {
   const r = S.records[id]; if (!r) return;
-  if (r.status === 'Draft') { ED = { r: clone(r), mode: 'edit' }; go('edit'); }
+  if (r.status === 'Draft') { ED = { r: normalize(clone(r)), mode: 'edit' }; go('edit'); }
   else go('view', id);
 }
 function edFields() {
@@ -1348,7 +1382,7 @@ function fieldHtml(x, p, v) {
           <input class="inp note" data-p="${p}.n${i}" value="${esc(v && v['n' + i] || '')}" placeholder="What’s wrong? (becomes a corrective action)"></div>`; }).join('')}</div>`;
     case 'rows': {
       const rows = Array.isArray(v) ? v : [];
-      return `<div class="fld rows">${lbl(x)}${rows.map((row, i) => `<div class="ritem"><span class="rn">${esc(x.word || 'Row')} ${i + 1}</span>
+      return `<div class="fld rows${x.full ? ' full' : ''}${x.nested ? ' nested' : ''}">${lbl(x)}${rows.map((row, i) => `<div class="ritem"><span class="rn">${esc(x.word || 'Row')} ${i + 1}</span>
           <button type="button" class="rdel" data-delrow="${p}.${i}" title="Remove">×</button><div class="rgrid">
           ${x.cols.map(c => fieldHtml(c, p + '.' + i + '.' + c.id, row ? row[c.id] : '')).join('')}</div></div>`).join('')}
         <div style="margin-top:10px"><button type="button" class="btn sm" data-addrow="${p}">＋ Add ${esc((x.word || 'row').toLowerCase())}</button></div></div>`;
@@ -1451,7 +1485,7 @@ async function edClick(e) {
     row.classList.toggle('def', !!bad); if (bad) setTimeout(() => $('.note', row).focus(), 30);
     renderDefs(); queueAutosave(); return true;
   }
-  if (d.addrow) { const arr = getP(ED.r, d.addrow) || []; arr.push({}); setP(ED.r, d.addrow, arr); reEdit(); queueAutosave(); return true; }
+  if (d.addrow) { const def = findDef(d.addrow); const arr = getP(ED.r, d.addrow) || []; arr.push(def ? blankRow(def) : {}); setP(ED.r, d.addrow, arr); reEdit(); queueAutosave(); return true; }
   if (d.delrow) { const ks = d.delrow.split('.'); const i = +ks.pop(); const arr = getP(ED.r, ks.join('.')) || [];
     const row = arr[i]; if (row && Object.values(row).some(x => x) && !confirm('Remove this entry?')) return true;
     arr.splice(i, 1); reEdit(); queueAutosave(); return true; }
@@ -1467,6 +1501,12 @@ async function edClick(e) {
   }
   if (d.ed) { await edCommand(d.ed); return true; }
   return false;
+}
+// walk a value path (data.controls.0.hz) back to its field definition
+function findDef(path) {
+  const ks = path.split('.'); let def = findField(ks[0] + '.' + ks[1]);
+  for (let i = 2; i < ks.length && def; i++) { if (/^\d+$/.test(ks[i])) continue; def = (def.cols || []).find(c => c.id === ks[i]); }
+  return def;
 }
 function findField(path) {
   const [base, id] = path.split('.'); const f = FORM[ED.r.type];
@@ -1565,6 +1605,7 @@ function sheetFields(list, data) {
         x.items.map((it, i) => { const a = v && v[i]; const bad = a && a === ynBad(it);
           return `<tr${bad ? ' class="defrow"' : ''}><td>${esc(ynQ(it))}</td><td>${box(a === 'Y', bad)}</td><td>${box(a === 'N', bad)}</td><td>${box(a === 'NA')}</td><td>${esc(v && v['n' + i] || '')}</td></tr>`; }).join('') + '</table>';
       return; }
+    if (x.t === 'rows' && x.cols.some(c => c.t === 'rows')) { flush(); h += nestedTable(x, v); return; }
     if (x.t === 'rows') { flush();
       const rows = (v || []).filter(r => r && Object.values(r).some(z => z !== '' && z != null));
       h += `<table><tr><th style="width:22px">#</th>${x.cols.map(c => `<th>${esc(c.l)}</th>`).join('')}</tr>` +
@@ -1581,7 +1622,23 @@ function sheetFields(list, data) {
   });
   flush(); return h;
 }
+function nestedTable(x, v) {
+  const outer = x.cols.filter(c => c.t !== 'rows'), inner = x.cols.find(c => c.t === 'rows');
+  const ic = inner.cols;
+  let h = `<table><tr><th style="width:22px">#</th>${outer.map(c => `<th style="width:22%">${esc(c.l)}</th>`).join('')}${ic.map(c => `<th${c.t === 'seg' ? ' style="width:56px"' : ''}>${esc(c.l)}</th>`).join('')}</tr>`;
+  const rows = (v || []).filter(hasVal);
+  if (!rows.length) return h + `<tr><td colspan="${outer.length + ic.length + 1}" style="color:#888">None recorded</td></tr></table>`;
+  rows.forEach((row, i) => {
+    const kids = (row[inner.id] || []).filter(hasVal); const n = Math.max(1, kids.length);
+    (kids.length ? kids : [{}]).forEach((k, j) => {
+      h += '<tr>' + (j ? '' : `<td rowspan="${n}">${i + 1}</td>` + outer.map(c => `<td rowspan="${n}"><b>${sheetVal(c, row[c.id])}</b></td>`).join(''))
+        + ic.map(c => `<td>${sheetVal(c, k[c.id])}</td>`).join('') + '</tr>';
+    });
+  });
+  return h + '</table>';
+}
 function sheetHtml(r) {
+  r = normalize(clone(r));
   const f = FORM[r.type] || { name: r.title, fields: [] };
   const st = r.status === 'Open' && f.living ? 'Active' : r.status;
   let h = `<div class="sheet"><div class="sh-top"><img src="${LOGO_BIG}"><div class="ttl"><b>${esc(f.name)}</b>
