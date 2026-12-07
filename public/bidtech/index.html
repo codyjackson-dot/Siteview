@@ -1,0 +1,1508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d6b45">
+<title>BidTech — Retired Environmental</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-storage-compat.js"></script>
+<style>
+:root{
+  --ink:#16241c; --soft:#6b7a70; --bg:#eef2ee; --panel:#fff; --line:#d3ddd6;
+  --forest:#1d6b45; --forest-d:#124a2e; --forest-l:#e8f1ec;
+  --red:#b42318; --red-l:#fdecea; --amber:#b58105; --amber-l:#fff4d6; --blue:#1f5f99; --blue-l:#e7f0f9;
+  --t-dec:#8a5a12; --t-rem:#a13a2a; --t-rec:#2f7d3a; --t-drl:#1f5f99; --t-gen:#555;
+  --r:10px; --safe-b:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:15px;background:var(--bg);color:var(--ink);-webkit-tap-highlight-color:transparent}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--forest)}
+.hidden{display:none!important}
+.num,.mono{font-variant-numeric:tabular-nums}
+
+/* gate */
+.gate{position:fixed;inset:0;background:linear-gradient(160deg,#e8f1ec,#cfe0d5);display:flex;align-items:center;justify-content:center;padding:20px;z-index:100}
+.gc{background:#fff;border-radius:16px;padding:26px 22px;width:100%;max-width:380px;box-shadow:0 10px 40px rgba(0,0,0,.12);text-align:center}
+.gc img{width:190px;max-width:70%;margin-bottom:6px}
+.gc h3{font-size:24px;color:var(--forest-d);margin:4px 0}
+.gc p{color:var(--soft);font-size:13.5px;line-height:1.45}
+.gc .fld{text-align:left}
+.err{background:var(--red-l);color:var(--red);border-radius:8px;padding:9px 11px;margin-top:12px;font-size:13px;text-align:left}
+
+/* top bar */
+.topbar{position:sticky;top:0;z-index:30;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:8px 14px}
+.topbar img{height:34px;width:auto}
+.topbar .tt{display:flex;flex-direction:column;line-height:1.1}
+.topbar .tt b{font-size:17px;color:var(--forest-d);letter-spacing:.3px}
+.topbar .tt span{font-size:11px;color:var(--soft)}
+.topbar .sp{flex:1}
+.cloud-dot{width:10px;height:10px;border-radius:50%;background:#bbb;display:inline-block;flex-shrink:0}
+.cloud-dot.ok{background:#2e9d5b}.cloud-dot.syncing{background:#e3a008}.cloud-dot.error{background:var(--red)}.cloud-dot.local{background:#999}.cloud-dot.offline{background:#e3a008}
+.who{font-size:12px;color:var(--soft);text-align:right;line-height:1.2}
+.who b{color:var(--ink)}
+.dnav{display:none;gap:4px}
+.dnav button{border:0;background:none;padding:8px 12px;border-radius:8px;font-weight:600;color:var(--soft);cursor:pointer}
+.dnav button.on{background:var(--forest-l);color:var(--forest-d)}
+@media(min-width:900px){.dnav{display:flex}.bnav{display:none!important}main{padding-bottom:40px!important}}
+
+main{max-width:1100px;margin:0 auto;padding:14px 12px calc(90px + var(--safe-b))}
+
+/* bottom nav */
+.bnav{position:fixed;left:0;right:0;bottom:0;z-index:40;background:#fff;border-top:1px solid var(--line);display:flex;padding-bottom:var(--safe-b)}
+.bnav button{flex:1;background:none;border:0;padding:8px 2px 7px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--soft);cursor:pointer}
+.bnav button svg{width:23px;height:23px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.bnav button.on{color:var(--forest)}
+.bnav button.new .plus{background:var(--forest);border-radius:50%;width:44px;height:44px;display:flex;align-items:center;justify-content:center;margin-top:-20px;box-shadow:0 3px 10px rgba(0,0,0,.2)}
+.bnav button.new span{color:var(--forest)}
+
+h1{font-size:20px;margin:4px 2px 10px;color:var(--forest-d)}
+h2{font-size:12.5px;text-transform:uppercase;letter-spacing:1.1px;color:var(--soft);margin:18px 2px 8px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);margin-bottom:10px;overflow:hidden}
+.card-b{padding:12px 14px}
+.row{display:flex;align-items:center;gap:10px;padding:11px 14px;border-top:1px solid #edf1ee;cursor:pointer}
+.row:first-child{border-top:0}
+.row:active{background:var(--forest-l)}
+.row .mid{flex:1;min-width:0}
+.row .t1{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .t2{font-size:12.5px;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .amt{font-weight:700;text-align:right;white-space:nowrap}
+.pill{font-size:11px;font-weight:700;border-radius:20px;padding:3px 9px;white-space:nowrap;background:#eef0ee;color:#555;display:inline-block}
+.pill.Draft{background:var(--amber-l);color:#8a6100}.pill.Sent{background:var(--blue-l);color:var(--blue)}
+.pill.Won{background:#e3f4e9;color:#1d6b45}.pill.Lost{background:var(--red-l);color:var(--red)}
+.pill.Superseded,.pill.Cancelled{background:#eee;color:#888}
+.tag{font-size:10.5px;font-weight:700;border-radius:4px;padding:2px 6px;color:#fff;display:inline-block;letter-spacing:.2px}
+.tag.Decommissioning{background:var(--t-dec)}.tag.Remediation{background:var(--t-rem)}.tag.Reclamation{background:var(--t-rec)}.tag.Drilling{background:var(--t-drl)}.tag.General{background:var(--t-gen)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:6px}
+.stat{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:11px 10px}
+.stat .n{font-size:20px;font-weight:800;color:var(--forest-d)}
+.stat .l{font-size:11.5px;color:var(--soft)}
+@media(max-width:560px){.stats{grid-template-columns:repeat(2,1fr)}}
+.typebar{display:flex;height:9px;border-radius:5px;overflow:hidden;background:#e5ebe7;margin:8px 0 4px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--soft)}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+
+/* forms */
+.fld{margin-bottom:10px}
+.fld label{display:block;font-size:12px;font-weight:600;color:var(--soft);margin-bottom:4px}
+.inp,select.inp,textarea.inp{width:100%;border:1px solid #c9d4cc;border-radius:8px;padding:9px 10px;background:#fff;font-size:15px}
+textarea.inp{min-height:80px;resize:vertical;line-height:1.4}
+.inp:focus{outline:2px solid var(--forest);outline-offset:-1px;border-color:var(--forest)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0 10px}
+@media(max-width:560px){.grid3{grid-template-columns:1fr 1fr}}
+.hint{font-size:12px;color:var(--soft);margin-top:3px;line-height:1.35}
+.chk{display:flex;align-items:center;gap:8px;padding:6px 0;cursor:pointer;font-size:14.5px}
+.chk input{width:18px;height:18px;accent-color:var(--forest)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid #c9d4cc;background:#fff;border-radius:20px;padding:6px 12px;font-size:13px;font-weight:600;cursor:pointer}
+.chip.on{background:var(--forest);border-color:var(--forest);color:#fff}
+
+.btn{border:1px solid #c9d4cc;background:#fff;border-radius:8px;padding:9px 14px;font-weight:700;cursor:pointer;font-size:14px;display:inline-flex;align-items:center;gap:6px;justify-content:center}
+.btn.pri{background:var(--forest);border-color:var(--forest);color:#fff}
+.btn.bad{color:var(--red);border-color:#e7b7b2}
+.btn.sm{padding:6px 10px;font-size:12.5px}
+.btn.blk{width:100%}
+.btn:disabled{opacity:.5}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.banner{border-radius:var(--r);padding:10px 12px;margin-bottom:10px;font-size:13.5px;line-height:1.4}
+.banner.bad{background:var(--red-l);color:var(--red)}.banner.info{background:var(--blue-l);color:var(--blue)}.banner.warn{background:var(--amber-l);color:#7a5600}
+.empty{text-align:center;color:var(--soft);padding:26px 10px;font-size:14px}
+
+/* editor */
+.ehead{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:10px 14px;margin-bottom:10px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
+.ehead .ttl{flex:1;min-width:200px}
+.ehead .ttl b{font-size:16px;display:block}
+.ehead .ttl span{font-size:12.5px;color:var(--soft)}
+.tabs{display:flex;border:1px solid #c9d4cc;border-radius:9px;overflow:hidden;margin-bottom:10px;background:#fff;position:sticky;top:51px;z-index:20}
+.tabs button{flex:1;border:0;background:#fff;padding:10px 6px;font-weight:700;cursor:pointer;border-left:1px solid #c9d4cc;font-size:13.5px}
+.tabs button:first-child{border-left:0}
+.tabs button.on{background:var(--forest);color:#fff}
+.totbar{background:var(--forest-d);color:#fff;border-radius:var(--r);padding:10px 14px;margin-bottom:10px;display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.totbar div{font-size:11px;opacity:.85;text-transform:uppercase;letter-spacing:.6px}
+.totbar b{display:block;font-size:17px;opacity:1;letter-spacing:0;text-transform:none;font-variant-numeric:tabular-nums}
+@media(max-width:560px){.totbar{grid-template-columns:repeat(2,1fr)}}
+.sec{background:#fff;border:1px solid var(--line);border-radius:var(--r);margin-bottom:12px;overflow:hidden}
+.sec.opt{border-style:dashed}
+.sec-h{display:flex;gap:8px;align-items:center;padding:9px 12px;background:#f7faf8;border-bottom:1px solid #edf1ee;flex-wrap:wrap}
+.sec-h .inp{flex:1;min-width:160px;font-weight:700}
+.sec-h select.inp{flex:0 0 auto;width:auto;font-weight:600}
+.sec-f{display:flex;gap:8px;align-items:center;padding:9px 12px;border-top:1px solid #edf1ee;flex-wrap:wrap;background:#fbfcfb}
+.sec-f .sp{flex:1}
+.sec-f .tt{font-size:13px;color:var(--soft)}
+.sec-f .tt b{color:var(--ink);font-size:15px}
+.lines{width:100%}
+.ln{display:grid;grid-template-columns:118px 1fr 74px 84px 88px 88px 100px 30px;gap:6px;padding:6px 12px;border-top:1px solid #f0f3f1;align-items:center}
+.ln:first-child{border-top:0}
+.ln.hd{font-size:11px;font-weight:700;color:var(--soft);text-transform:uppercase;letter-spacing:.5px;padding-top:8px;padding-bottom:4px}
+.ln .inp{padding:6px 7px;font-size:13.5px;border-radius:6px}
+.ln .am{text-align:right;font-weight:700;font-size:13.5px}
+.ln .x{border:0;background:none;color:#aaa;font-size:20px;cursor:pointer;line-height:1}
+.ln input[type=number]{text-align:right}
+.ln .mk{font-size:10.5px;color:var(--soft);text-align:right}
+@media(max-width:760px){
+  .ln{grid-template-columns:1fr 1fr 1fr;gap:5px 6px;padding:10px 12px}
+  .ln.hd{display:none}
+  .ln .c-desc{grid-column:1/4;order:-1}
+  .ln .c-cat{grid-column:1/3}
+  .ln .am{grid-column:1/3;text-align:right;align-self:center}
+  .ln .c-x{grid-column:3;text-align:right}
+  .ln .lbl{display:block!important}
+}
+.ln .lbl{display:none;font-size:10.5px;color:var(--soft);font-weight:600}
+.narr{padding:8px 12px 2px}
+.narr textarea{min-height:56px;font-size:13.5px}
+.mkgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.sumtab{width:100%;border-collapse:collapse;font-size:14px}
+.sumtab td{padding:6px 4px;border-top:1px solid #eef2ef}
+.sumtab td.r{text-align:right;font-variant-numeric:tabular-nums}
+.sumtab tr.t td{font-weight:800;border-top:2px solid var(--ink)}
+
+/* library */
+.lib-row{display:grid;grid-template-columns:90px 1fr 60px 90px 90px;gap:8px;padding:9px 14px;border-top:1px solid #edf1ee;cursor:pointer;align-items:center;font-size:14px}
+.lib-row:first-child{border-top:0}
+.lib-row .r{text-align:right;font-variant-numeric:tabular-nums}
+.lib-row.hd{font-size:11px;font-weight:700;color:var(--soft);text-transform:uppercase;cursor:default}
+@media(max-width:560px){.lib-row{grid-template-columns:1fr 70px 70px}.lib-row .c-code,.lib-row .c-unit{display:none}}
+
+/* proposal preview */
+.prop{background:#fff;border:1px solid var(--line);border-radius:4px;padding:34px 38px;max-width:820px;margin:0 auto 14px;font-size:13px;line-height:1.5;color:#222;box-shadow:0 2px 12px rgba(0,0,0,.06)}
+.prop .lh{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid var(--forest);padding-bottom:10px;margin-bottom:14px}
+.prop .lh img{width:170px}
+.prop .lh .ad{text-align:right;font-size:11.5px;color:#555}
+.prop h3{font-size:14px;color:var(--forest-d);margin:16px 0 6px;text-transform:uppercase;letter-spacing:.6px}
+.prop h4{font-size:13.5px;margin:12px 0 4px}
+.prop table{width:100%;border-collapse:collapse;margin:6px 0;font-size:12px}
+.prop th{background:var(--forest);color:#fff;text-align:left;padding:5px 6px;font-weight:700}
+.prop td{padding:4px 6px;border-bottom:1px solid #e3e8e4;vertical-align:top}
+.prop td.r,.prop th.r{text-align:right;font-variant-numeric:tabular-nums}
+.prop tr.tot td{font-weight:800;border-top:2px solid #222;border-bottom:0}
+.prop ul{margin:4px 0 4px 20px}
+.prop .sig{display:grid;grid-template-columns:1fr 1fr;gap:30px;margin-top:20px}
+.prop .sig div{border-top:1px solid #333;padding-top:4px;font-size:11.5px;margin-top:40px}
+@media(max-width:600px){.prop{padding:18px 14px;font-size:12.5px}.prop .lh img{width:120px}}
+
+/* modal + toast */
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:200;display:flex;align-items:flex-end;justify-content:center}
+@media(min-width:640px){.modal{align-items:center}}
+.mb{background:#fff;width:100%;max-width:620px;max-height:92vh;border-radius:16px 16px 0 0;display:flex;flex-direction:column}
+@media(min-width:640px){.mb{border-radius:14px}}
+.mb .mh{padding:14px 16px;border-bottom:1px solid var(--line);font-weight:800;font-size:16px;display:flex;align-items:center}
+.mb .mh button{margin-left:auto;border:0;background:none;font-size:24px;color:#999;cursor:pointer}
+.mb .mc{padding:14px 16px;overflow:auto;flex:1}
+.mb .mf{padding:12px 16px calc(12px + var(--safe-b));border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.toast{position:fixed;left:50%;bottom:calc(84px + var(--safe-b));transform:translateX(-50%);background:#16241c;color:#fff;padding:10px 16px;border-radius:24px;z-index:300;font-size:14px;max-width:90vw;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.toast.bad{background:var(--red)}
+.pick{max-height:52vh;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.pick .row{padding:9px 12px}
+.pick .row.sel{background:var(--forest-l)}
+.qty-in{width:70px;text-align:right}
+</style>
+</head>
+<body>
+
+<div class="gate hidden" id="gate">
+  <div class="gc">
+    <img id="gLogo" alt="Retired Environmental">
+    <h3>BidTech</h3>
+    <p>Estimates and proposals for decommissioning, remediation, reclamation and drilling.<br>Sign in with your SiteView account.</p>
+    <div class="fld" style="margin-top:14px"><label>Email</label><input class="inp" id="gEmail" type="email" autocomplete="username"></div>
+    <div class="fld"><label>Password</label><input class="inp" id="gPw" type="password" autocomplete="current-password"></div>
+    <div style="margin-top:16px"><button class="btn pri blk" id="gGo">Sign in</button></div>
+    <div class="err hidden" id="gErr"></div>
+    <p style="margin:14px 0 0;font-size:12px">No account? Ask your administrator to invite you in SiteView — the same login works here.</p>
+  </div>
+</div>
+
+<div id="app" class="hidden">
+  <header class="topbar">
+    <img id="tLogo" alt="">
+    <div class="tt"><b>BidTech</b><span>Retired Environmental</span></div>
+    <nav class="dnav" id="dnav">
+      <button data-nav="home">Dashboard</button><button data-nav="list">Estimates</button>
+      <button data-nav="new">+ New estimate</button><button data-nav="lib">Rate library</button><button data-nav="more">Settings</button>
+    </nav>
+    <div class="sp"></div>
+    <div class="who" id="who"></div>
+    <span class="cloud-dot" id="cloudDot" title="Sync status"></span>
+  </header>
+  <main id="main"></main>
+  <nav class="bnav" id="bnav">
+    <button data-nav="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/></svg><span>Dashboard</span></button>
+    <button data-nav="list"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4"/></svg><span>Estimates</span></button>
+    <button data-nav="new" class="new"><div class="plus"><svg viewBox="0 0 24 24" style="stroke:#fff;stroke-width:2.4"><path d="M12 5v14M5 12h14"/></svg></div><span>New</span></button>
+    <button data-nav="lib"><svg viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h10"/></svg><span>Rates</span></button>
+    <button data-nav="more"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg><span>Settings</span></button>
+  </nav>
+</div>
+<script>
+const LOGO_BIG = 'data:image/png;base64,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';
+const LOGO_SMALL = 'data:image/png;base64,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';
+
+'use strict';
+/* =====================================================================
+   BidTech — estimating and proposals for Retired Environmental.
+   Same accounts and backend as SiteView (siteview-cloud):
+     • estimates      → /tenants/{tid}/estimates/{id}
+     • rate library   → /tenants/{tid}/estLib/library   (items array)
+     • settings       → /tenants/{tid}/estLib/settings
+   Proposals can be filed as PDFs into a SiteView site's "Proposals" folder,
+   and a won estimate can be pushed to the site as awarded scopes with budget lines.
+   Office roles only (Admin, Project manager, Provider admin) — pricing is not for the field.
+   ===================================================================== */
+const BUILD = '2026-12-06a';
+const TYPES = ['Decommissioning', 'Remediation', 'Reclamation', 'Drilling', 'General'];
+const TYPE_COL = { Decommissioning: '#8a5a12', Remediation: '#a13a2a', Reclamation: '#2f7d3a', Drilling: '#1f5f99', General: '#555555' };
+const CATS = ['Labour', 'Equipment', 'Trucking', 'Disposal', 'Materials', 'Subcontract', 'Analytical', 'Travel & LOA', 'Other'];
+const UNITS = ['hr', 'day', 'wk', 'ea', 'LS', 'm', 'm3', 't', 'ha', 'km', 'kg', 'L', 'load', 'sample', 'pers-day'];
+const STATUSES = ['Draft', 'Sent', 'Won', 'Lost', 'Cancelled', 'Superseded'];
+const OPEN = ['Draft', 'Sent'];
+const EDIT_ROLES = ['Provider admin', 'Admin', 'Project manager'];
+const LS = { est: 'bidtech.v1.est', lib: 'bidtech.v1.lib', set: 'bidtech.v1.settings', sites: 'bidtech.v1.sites', clients: 'bidtech.v1.clients', users: 'bidtech.v1.users', ui: 'bidtech.v1.ui' };
+const SCOPE_MAP = { Decommissioning: 'Surface decommissioning', Remediation: 'Remediation — excavation', Reclamation: 'Reclamation earthworks', Drilling: 'Phase II ESA', General: 'Field services' };
+const COST_MAP = { Labour: 'Labour', Equipment: 'Equipment', Trucking: 'Trucking', Disposal: 'Disposal', Materials: 'Materials', Subcontract: 'Subcontract', Analytical: 'Consulting', 'Travel & LOA': 'Other', Other: 'Other' };
+
+/* ---------- little helpers ---------- */
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const num = v => { const n = parseFloat(String(v == null ? '' : v).replace(/[$,\s]/g, '')); return isFinite(n) ? n : 0; };
+const blankNum = v => v === '' || v == null || !isFinite(parseFloat(v));
+const r2 = n => Math.round((n + Number.EPSILON) * 100) / 100;
+const money = n => (n < 0 ? '-$' : '$') + Math.abs(n).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const money0 = n => (n < 0 ? '-$' : '$') + Math.round(Math.abs(n)).toLocaleString('en-CA');
+const kfmt = n => Math.abs(n) >= 1e6 ? '$' + (n / 1e6).toFixed(2) + 'M' : Math.abs(n) >= 1e4 ? '$' + Math.round(n / 1e3) + 'k' : money0(n);
+const qfmt = n => { const v = r2(num(n)); return v.toLocaleString('en-CA', { maximumFractionDigits: 2 }); };
+const pad = (n, w) => String(n).padStart(w || 2, '0');
+const today = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+const addDays = (s, n) => { const d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+const daysBetween = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5);
+const fdate = s => { if (!s) return ''; const d = new Date(s + 'T12:00:00'); return d.toLocaleDateString('en-CA', { year: 'numeric', month: 'long', day: 'numeric' }); };
+const uid = p => (p || 'x') + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const clone = o => JSON.parse(JSON.stringify(o));
+const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { console.warn('localStorage full', e); } };
+function cleanTree(v) {
+  if (Array.isArray(v)) return v.map(cleanTree);
+  if (v && typeof v === 'object') { const o = {}; Object.keys(v).forEach(k => { if (v[k] !== undefined) o[k] = cleanTree(v[k]); }); return o; }
+  return v;
+}
+let toastT = null;
+function toast(msg, bad) {
+  let el = $('#toast'); if (el) el.remove();
+  el = document.createElement('div'); el.id = 'toast'; el.className = 'toast' + (bad ? ' bad' : ''); el.textContent = msg;
+  document.body.appendChild(el); clearTimeout(toastT); toastT = setTimeout(() => el.remove(), bad ? 4200 : 2600);
+}
+function openModal(title, body, buttons, wide) {
+  closeModal();
+  const m = document.createElement('div'); m.className = 'modal'; m.id = 'modal';
+  m.innerHTML = `<div class="mb" style="${wide ? 'max-width:860px' : ''}"><div class="mh">${esc(title)}<button data-x>×</button></div><div class="mc">${body}</div><div class="mf"></div></div>`;
+  const f = m.querySelector('.mf');
+  (buttons || [{ label: 'Close', cls: 'btn', fn: closeModal }]).forEach(b => {
+    const el = document.createElement('button'); el.className = b.cls || 'btn'; el.textContent = b.label; el.onclick = b.fn; f.appendChild(el);
+  });
+  m.querySelector('[data-x]').onclick = closeModal;
+  m.addEventListener('click', e => { if (e.target === m) closeModal(); });
+  document.body.appendChild(m);
+  const first = m.querySelector('.mc input, .mc select, .mc textarea'); if (first && window.innerWidth > 700) first.focus();
+  return m;
+}
+function closeModal() { const m = $('#modal'); if (m) m.remove(); }
+const mv = n => { const el = document.querySelector('#modal [name="' + n + '"]'); if (!el) return ''; return el.type === 'checkbox' ? el.checked : el.value.trim(); };
+const opts = (arr, sel) => arr.map(v => `<option${v === sel ? ' selected' : ''}>${esc(v)}</option>`).join('');
+function download(name, text, type) {
+  const b = new Blob([text], { type: type || 'text/plain' }); const a = document.createElement('a');
+  a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+const fileSafe = s => String(s || '').replace(/[^A-Za-z0-9 ._-]+/g, ' ').replace(/\s+/g, ' ').trim();
+
+/* ===================================================================== defaults */
+/* Starting rates — typical Alberta 2026 field rates, meant to be edited to the company's own. cost = what it costs us; sell = what we charge (blank = cost + category markup). */
+const L = (code, cat, desc, unit, cost, sell) => ({ id: 'lib_' + code.toLowerCase().replace(/[^a-z0-9]/g, ''), code, cat, desc, unit, cost, sell });
+const DEFAULT_LIB = [
+  L('PM', 'Labour', 'Project manager', 'hr', 78, 145), L('ENV', 'Labour', 'Environmental scientist / technologist', 'hr', 58, 118),
+  L('SUP', 'Labour', 'Site supervisor / foreman', 'hr', 62, 112), L('OP', 'Labour', 'Equipment operator', 'hr', 48, 96),
+  L('LAB', 'Labour', 'General labourer', 'hr', 36, 74), L('SAFE', 'Labour', 'Safety coordinator', 'hr', 52, 98),
+  L('RPT', 'Labour', 'Report preparation / senior review', 'hr', 70, 135), L('DRAFT', 'Labour', 'Drafting / GIS', 'hr', 50, 98),
+  L('EX20', 'Equipment', 'Excavator 20–25 t c/w bucket', 'hr', 105, 175), L('EX30', 'Equipment', 'Excavator 30–35 t c/w bucket', 'hr', 140, 225),
+  L('MINI', 'Equipment', 'Mini excavator', 'hr', 50, 98), L('DOZ6', 'Equipment', 'Dozer D6 class', 'hr', 130, 205),
+  L('SKID', 'Equipment', 'Skid steer c/w attachments', 'hr', 55, 105), L('LOAD', 'Equipment', 'Wheel loader 950 class', 'hr', 105, 170),
+  L('GRAD', 'Equipment', 'Motor grader', 'hr', 120, 190), L('TRAC', 'Equipment', 'Tractor c/w disc / harrow / seeder', 'hr', 65, 125),
+  L('HVAC', 'Equipment', 'Hydrovac truck c/w operator', 'hr', 175, 260), L('VAC', 'Equipment', 'Vacuum truck c/w operator', 'hr', 145, 205),
+  L('PICK', 'Equipment', 'Picker truck c/w operator', 'hr', 145, 215), L('WATR', 'Equipment', 'Water truck c/w operator', 'hr', 105, 165),
+  L('PKUP', 'Equipment', 'Crew pickup truck', 'day', 115, 185), L('LITE', 'Equipment', 'Light tower', 'day', 45, 85),
+  L('PACK', 'Equipment', 'Packer / compactor', 'day', 180, 290), L('SHAK', 'Equipment', 'Site trailer / shack c/w generator', 'day', 85, 150),
+  L('LOWB', 'Trucking', 'Lowboy c/w operator (mob/demob)', 'hr', 150, 215), L('TRI', 'Trucking', 'Tridem end dump c/w operator', 'hr', 115, 160),
+  L('SUPB', 'Trucking', 'Super B c/w operator', 'hr', 130, 180), L('HOT', 'Trucking', 'Hot shot / picker freight', 'hr', 95, 140),
+  L('LF2', 'Disposal', 'Class II landfill — hydrocarbon soil', 't', 42, 55), L('LF2S', 'Disposal', 'Class II landfill — salt-impacted soil', 't', 48, 62),
+  L('SLUR', 'Disposal', 'Hydrovac slurry / fluids disposal', 'm3', 55, 75), L('SCRAP', 'Disposal', 'Scrap steel and debris disposal', 'load', 650, 850),
+  L('CLAY', 'Materials', 'Clay backfill — supplied', 'm3', 14, 22), L('GRAV', 'Materials', 'Pit-run gravel — supplied', 't', 16, 24),
+  L('SEED', 'Materials', 'Certified seed mix', 'kg', 8.5, 12.5), L('ERO', 'Materials', 'Erosion control (wattles / blanket)', 'm', 6, 10),
+  L('MWM', 'Materials', 'Monitoring well materials (50 mm PVC, sand, bentonite, casing)', 'ea', 340, 470), L('GROUT', 'Materials', 'Borehole abandonment grout / bentonite', 'ea', 55, 85),
+  L('RIG', 'Subcontract', 'Environmental drill rig c/w crew (solid / hollow stem)', 'day', 3300, 4250), L('RIGM', 'Subcontract', 'Drill rig mobilization', 'LS', 1200, 1550),
+  L('LOC', 'Subcontract', 'Private utility locate', 'ea', 450, 560), L('SURV', 'Subcontract', 'Survey crew', 'day', 1350, 1700),
+  L('CUT', 'Subcontract', 'Cut and cap (wellhead) — welding crew', 'ea', 2400, 3000), L('FENC', 'Subcontract', 'Fence removal / install', 'm', 9, 14),
+  L('BTEX', 'Analytical', 'Lab — BTEX / F1–F4', 'sample', 92, 125), L('SAL', 'Analytical', 'Lab — routine salinity (detailed)', 'sample', 78, 105),
+  L('MET', 'Analytical', 'Lab — metals', 'sample', 85, 115), L('GW', 'Analytical', 'Lab — groundwater package', 'sample', 210, 285),
+  L('KM', 'Travel & LOA', 'Mileage', 'km', 0.80, 1.20), L('LOA', 'Travel & LOA', 'Accommodation and subsistence', 'pers-day', 165, 195),
+  L('MOB', 'Other', 'Mobilization / demobilization', 'LS', 0, 0), L('CONS', 'Other', 'Consumables, PPE and small tools', 'day', 45, 75)
+];
+
+const DEFAULT_TEXT = {
+  intro: 'Retired Environmental is pleased to provide the following proposal for the work described below. Pricing is based on the information available at the time of preparation and on the assumptions listed in this proposal. We would welcome the opportunity to discuss the scope, schedule or any alternatives with you.',
+  schedule: 'Work can be mobilized within 10 business days of written authorization, subject to access, ground conditions and regulatory approvals.',
+  payment: 'Invoices are issued monthly or on completion of each phase of work and are due within 28 days of receipt of a proper invoice. Work billed on unit rates is invoiced on actual quantities, supported by signed field tickets.',
+  general: {
+    assumptions: ['Lease access is available for standard highway equipment without construction or matting unless listed.', 'Work is performed in 10-hour days, Monday to Saturday, under normal weather conditions.', 'One mobilization and one demobilization are included; additional mobilizations are billed at the rates shown.', 'Standby caused by weather, landowner or client delays is billed at the hourly rates shown.'],
+    exclusions: ['GST.', 'Surface lease or landowner compensation, and regulatory application fees unless listed.', 'Hazardous, NORM or asbestos-containing materials beyond those identified in this proposal.', 'Frost removal, snow clearing, ground thawing or winter works unless listed.', 'Delays or additional work caused by others.']
+  },
+  Decommissioning: {
+    assumptions: ['Downhole abandonment is complete; cut and cap is included only where listed.', 'Surface equipment and lines have been isolated, purged and are free of hydrocarbons, H2S and NORM before decommissioning begins.', 'Salvageable equipment becomes the property of Retired Environmental unless the client advises otherwise in writing.', 'Pipeline and riser removal is limited to the lease boundary and depths stated.'],
+    exclusions: ['Downhole abandonment and well servicing.', 'Pipeline abandonment beyond the lease boundary.', 'Asbestos or NORM surveys and abatement.']
+  },
+  Remediation: {
+    assumptions: ['Impacted soil volumes are estimated from the information provided and will be confirmed in the field; billing is on actual quantities at the unit rates shown.', 'Soil density of 1.8 t/m³ is assumed for disposal tonnage.', 'Disposal is at the nearest approved Class II landfill accepting the waste profile.', 'Excavations are backfilled with clean clay fill and compacted in lifts.'],
+    exclusions: ['Groundwater management or treatment unless listed.', 'Disposal of hazardous or Class I waste.', 'Shoring or engineered excavation support.']
+  },
+  Reclamation: {
+    assumptions: ['Topsoil and subsoil stockpiles are present on lease and sufficient for replacement.', 'Seed mix is as approved by the landowner or the applicable crown seed guidelines.', 'Recontouring matches the surrounding landscape to the extent practicable.'],
+    exclusions: ['Import of topsoil.', 'Weed control beyond the season of work.', 'Reclamation certificate application and detailed site assessment unless listed.']
+  },
+  Drilling: {
+    assumptions: ['Borehole locations are accessible to a track- or truck-mounted rig.', 'Public (Alberta One-Call) and private utility locates are completed before drilling.', 'Drilling stops at refusal or the target depth, whichever comes first.', 'Laboratory analysis is billed per sample at the rates shown with standard turnaround.'],
+    exclusions: ['Rush laboratory turnaround.', 'Bedrock coring or air rotary drilling.', 'Groundwater monitoring events after installation unless listed.']
+  }
+};
+
+const DEFAULT_SETTINGS = {
+  company: { name: 'Retired Environmental', addr1: 'Thorsby, Alberta', addr2: '', phone: '', email: '', web: 'retiredenviro.com', gstNo: '' },
+  markups: { Labour: 0, Equipment: 0, Trucking: 10, Disposal: 10, Materials: 15, Subcontract: 10, Analytical: 15, 'Travel & LOA': 5, Other: 10 },
+  contingency: 0, gst: 5, validDays: 30, prefix: 'EST', signName: '', signTitle: '',
+  intro: DEFAULT_TEXT.intro, schedule: DEFAULT_TEXT.schedule, payment: DEFAULT_TEXT.payment,
+  text: { general: DEFAULT_TEXT.general, Decommissioning: DEFAULT_TEXT.Decommissioning, Remediation: DEFAULT_TEXT.Remediation, Reclamation: DEFAULT_TEXT.Reclamation, Drilling: DEFAULT_TEXT.Drilling }
+};
+function mergeSettings(o) {
+  const s = clone(DEFAULT_SETTINGS); if (!o) return s;
+  Object.keys(o).forEach(k => {
+    if (k === 'company' || k === 'markups' || k === 'text') s[k] = Object.assign({}, s[k], o[k] || {});
+    else s[k] = o[k];
+  });
+  return s;
+}
+
+/* ===================================================================== state */
+const S = {
+  est: lsGet(LS.est, {}), lib: lsGet(LS.lib, null) || clone(DEFAULT_LIB), settings: mergeSettings(lsGet(LS.set, null)),
+  sites: lsGet(LS.sites, []), clients: lsGet(LS.clients, []), users: lsGet(LS.users, []), svRates: [],
+  view: 'home', param: null, tab: 'pricing',
+  filter: Object.assign({ status: 'Open', type: '', q: '' }, lsGet(LS.ui, {}).filter || {})
+};
+const local = () => !Cloud.on || !Cloud.tid;
+const me = () => ({ uid: Cloud.uid || 'local', name: Cloud.name || 'Estimator' });
+const canUse = () => local() || EDIT_ROLES.includes(Cloud.role);
+const estList = () => Object.values(S.est).filter(e => !e._deleted);
+const siteById = id => S.sites.find(s => s.id === id);
+const libByCode = code => S.lib.find(x => String(x.code).toLowerCase() === String(code).toLowerCase());
+
+/* ===================================================================== cloud (siteview-cloud) */
+const FIREBASE_CONFIG = {
+  apiKey: 'AIzaSyDiTbVWn-wukeWNnYkhZURj7zEAfs59DYI',
+  authDomain: 'siteview-cloud.firebaseapp.com',
+  projectId: 'siteview-cloud',
+  storageBucket: 'siteview-cloud.firebasestorage.app',
+  messagingSenderId: '456370746902',
+  appId: '1:456370746902:web:51fcacecb3d4bccb9da737'
+};
+let rulesShown = false;
+const Cloud = {
+  on: false, db: null, auth: null, st: null, uid: null, email: null, name: null, role: null, tid: null, profile: null, unsub: [],
+  available() { return !!(window.firebase && firebase.initializeApp && FIREBASE_CONFIG.apiKey); },
+  dot(s) {
+    const el = $('#cloudDot'); if (!el) return;
+    el.className = 'cloud-dot ' + s;
+    el.title = ({ ok: 'Synced', syncing: 'Syncing…', error: 'Sync error — saved on this device', local: 'Local mode — this device only', offline: 'Offline — saved on this device, will sync' })[s] || s;
+  },
+  async init() {
+    if (!this.available()) return false;
+    try {
+      firebase.initializeApp(FIREBASE_CONFIG);
+      this.auth = firebase.auth(); this.db = firebase.firestore();
+      try { this.st = firebase.storage(); } catch (e) { this.st = null; }
+      try { await this.db.enablePersistence({ synchronizeTabs: true }); } catch (e) { /* another tab, or unsupported */ }
+      await this.auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+      this.on = true; return true;
+    } catch (e) { console.error('Firebase init', e); return false; }
+  },
+  async signIn(email, pw) {
+    try { await this.auth.signInWithEmailAndPassword(email.trim(), pw); return {}; }
+    catch (e) {
+      const c = e && e.code || '';
+      if (/invalid-credential|wrong-password|user-not-found|invalid-login/.test(c)) return { error: 'Email or password is not right.' };
+      if (/network/.test(c)) return { error: 'No connection. Sign in once with signal; after that BidTech works offline.' };
+      return { error: (e && e.message || 'Sign-in failed').replace('Firebase: ', '') };
+    }
+  },
+  async loadProfile(uid) {
+    try { const s = await this.db.collection('users').doc(uid).get(); return s.exists ? Object.assign({ id: uid }, s.data()) : null; }
+    catch (e) { console.warn('profile', e); return lsGet('bidtech.v1.profile.' + uid, null); }
+  },
+  T() { return this.db.collection('tenants').doc(this.tid); },
+  denied(e) { if (e && e.code === 'permission-denied' && !rulesShown) { rulesShown = true; rerender(); } },
+  attach() {
+    this.unsub.forEach(u => { try { u(); } catch (e) {} }); this.unsub = [];
+    this.dot('syncing');
+    this.unsub.push(this.T().collection('estimates').onSnapshot(q => {
+      const m = {};
+      q.docs.forEach(d => { const o = d.data(); delete o._ts; m[d.id] = Object.assign(o, { id: d.id }); });
+      Object.values(S.est).forEach(r => { if (!m[r.id] && r._local) m[r.id] = r; });
+      // an estimate open in the editor keeps the device copy while it has unsent edits
+      Object.values(S.est).forEach(r => { if (r._local && m[r.id] && (r.updated || 0) > (m[r.id].updated || 0)) m[r.id] = r; });
+      S.est = m; lsSet(LS.est, m);
+      this.dot(navigator.onLine ? (q.metadata.hasPendingWrites ? 'syncing' : 'ok') : 'offline');
+      if (!editing()) rerender();
+    }, e => { console.warn('estimates', e); this.dot('error'); this.denied(e); }));
+    this.unsub.push(this.T().collection('estLib').doc('library').onSnapshot(d => {
+      if (d.exists && Array.isArray(d.data().items)) { S.lib = d.data().items; lsSet(LS.lib, S.lib); if (!editing()) rerender(); }
+    }, e => { console.warn('library', e); this.denied(e); }));
+    this.unsub.push(this.T().collection('estLib').doc('settings').onSnapshot(d => {
+      if (d.exists) { const o = d.data(); delete o._ts; S.settings = mergeSettings(o); lsSet(LS.set, S.settings); if (!editing()) rerender(); }
+    }, e => { console.warn('settings', e); this.denied(e); }));
+  },
+  async write(e) {
+    if (local()) return;
+    const o = cleanTree(clone(e)); delete o._local; o.tenantId = this.tid; o._ts = Date.now();
+    try { await this.T().collection('estimates').doc(e.id).set(o); }
+    catch (x) { console.warn('write estimate', x); this.dot('error'); this.denied(x); throw x; }
+  },
+  async remove(id) { if (!local()) { try { await this.T().collection('estimates').doc(id).delete(); } catch (e) { console.warn(e); toast('Could not delete on the server', true); } } },
+  async saveLib() {
+    lsSet(LS.lib, S.lib); if (local()) return;
+    try { await this.T().collection('estLib').doc('library').set({ items: cleanTree(clone(S.lib)), tenantId: this.tid, by: this.name, _ts: Date.now() }); }
+    catch (e) { console.warn('library save', e); this.denied(e); toast('Rate library saved on this device only', true); }
+  },
+  async saveSettings() {
+    lsSet(LS.set, S.settings); if (local()) return;
+    try { await this.T().collection('estLib').doc('settings').set(Object.assign(cleanTree(clone(S.settings)), { tenantId: this.tid, _ts: Date.now() })); }
+    catch (e) { console.warn('settings save', e); this.denied(e); toast('Settings saved on this device only', true); }
+  },
+  async loadSites() {
+    if (local()) return null;
+    const map = d => Object.assign({ id: d.id }, d.data());
+    let docs = null;
+    try { docs = (await this.T().collection('sites').get()).docs.map(map); }
+    catch (e) {
+      if (this.profile && this.profile.unit) { try { docs = (await this.T().collection('sites').where('clientId', '==', this.profile.unit).get()).docs.map(map); } catch (x) { console.warn('sites', x); } }
+      else console.warn('sites', e);
+    }
+    if (!docs) return null;
+    const clients = {};
+    try { (await this.T().collection('clients').get()).forEach(d => { clients[d.id] = d.data(); }); } catch (e) {}
+    if (Object.keys(clients).length) { S.clients = Object.entries(clients).map(([id, c]) => ({ id, name: c.name || 'Client', contact: c.contact || '', email: c.email || '', addr: c.address || c.addr || '' })).sort((a, b) => a.name.localeCompare(b.name)); lsSet(LS.clients, S.clients); }
+    return docs.filter(s => !s.archived).map(s => ({
+      id: s.id, name: s.name || s.uwi || 'Site', loc: s.lsd || s.surfaceLoc || s.uwi || '', uwi: s.uwi || '', licence: s.licence || '',
+      clientId: s.clientId || '', client: (clients[s.clientId] || {}).name || '', phase: s.phase || '', areaHa: s.areaHa || '', landUse: s.landUse || ''
+    })).sort((a, b) => a.name.localeCompare(b.name));
+  },
+  async loadUsers() {
+    if (local()) return null;
+    try {
+      return (await this.db.collection('users').where('tid', '==', this.tid).get()).docs.map(d => Object.assign({ id: d.id }, d.data()))
+        .filter(u => u.active !== false).map(u => ({ id: u.id, name: u.name || u.email, role: u.role || '', title: u.title || '' })).sort((a, b) => a.name.localeCompare(b.name));
+    } catch (e) { return null; }
+  },
+  async loadSvRates() {
+    if (local()) return [];
+    try { return (await this.T().collection('rates').get()).docs.map(d => Object.assign({ id: d.id }, d.data())).filter(r => r.kind !== 'settings'); } catch (e) { return []; }
+  },
+  /* ---- SiteView hand-off ---- */
+  async fileDoc(e, blob, name, path) {
+    const docId = 'bidtech_' + e.id + '_' + Date.now().toString(36);
+    await this.st.ref('tenants/' + this.tid + '/docs/' + docId).put(blob, { contentType: 'application/pdf' });
+    await this.T().collection('docs').doc(docId).set({
+      id: docId, tenantId: this.tid, siteId: e.siteId, scopeId: null, path, folder: path, name,
+      type: 'application/pdf', size: blob.size, by: this.name || this.email || 'BidTech', at: Date.now(),
+      source: 'bidtech', recordId: e.id, kind: 'Proposal', _ts: Date.now()
+    });
+    return docId;
+  },
+  siteLog(siteId, text, ref) {
+    if (local() || !siteId) return;
+    const id = uid('lg');
+    this.T().collection('log').doc(id).set({ id, tenantId: this.tid, siteId, text, kind: 'estimate', ref: ref || null, user: this.name || 'BidTech', ts: Date.now(), _ts: Date.now() })
+      .catch(e => console.warn('site log', e));
+  },
+  async signOut() { try { await this.auth.signOut(); } catch (e) {} }
+};
+
+/* ===================================================================== saving */
+let saveT = {};
+function saveEst(e, quiet) {
+  e.updated = Date.now(); e.updatedBy = me().name;
+  e._local = true; S.est[e.id] = e; lsSet(LS.est, S.est);
+  clearTimeout(saveT[e.id]);
+  saveT[e.id] = setTimeout(() => {
+    if (local()) return;
+    Cloud.dot('syncing');
+    Cloud.write(e).then(() => { if (S.est[e.id]) { delete S.est[e.id]._local; lsSet(LS.est, S.est); } Cloud.dot(navigator.onLine ? 'ok' : 'offline'); }).catch(() => {});
+  }, quiet ? 900 : 50);
+}
+function retryPending() { Object.values(S.est).filter(e => e._local).forEach(e => saveEst(e, true)); }
+
+/* ===================================================================== maths */
+function mkFor(e, l) { return !blankNum(l.mk) ? num(l.mk) : num((e.markups || {})[l.cat]); }
+function unitSell(e, l) { return !blankNum(l.sell) ? num(l.sell) : r2(num(l.cost) * (1 + mkFor(e, l) / 100)); }
+function calcLine(e, l) { const q = num(l.qty); return { cost: r2(q * num(l.cost)), sell: r2(q * unitSell(e, l)) }; }
+function calcSec(e, s) {
+  const t = { cost: 0, sell: 0, cats: {} };
+  (s.lines || []).forEach(l => {
+    const c = calcLine(e, l); t.cost += c.cost; t.sell += c.sell;
+    const k = l.cat || 'Other'; t.cats[k] = t.cats[k] || { cost: 0, sell: 0 }; t.cats[k].cost += c.cost; t.cats[k].sell += c.sell;
+  });
+  t.cost = r2(t.cost); t.sell = r2(t.sell); return t;
+}
+function calcEst(e) {
+  const t = { cost: 0, sell: 0, opt: 0, optCost: 0, cats: {}, types: {}, secs: {} };
+  (e.sections || []).forEach(s => {
+    const c = calcSec(e, s); t.secs[s.id] = c;
+    if (s.optional) { t.opt += c.sell; t.optCost += c.cost; return; }
+    t.cost += c.cost; t.sell += c.sell;
+    t.types[s.type || 'General'] = (t.types[s.type || 'General'] || 0) + c.sell;
+    Object.entries(c.cats).forEach(([k, v]) => { t.cats[k] = t.cats[k] || { cost: 0, sell: 0 }; t.cats[k].cost += v.cost; t.cats[k].sell += v.sell; });
+  });
+  t.cost = r2(t.cost); t.sell = r2(t.sell); t.opt = r2(t.opt);
+  t.cont = r2(t.sell * num(e.contingency) / 100);
+  t.disc = r2(num(e.discount));
+  t.sub = r2(t.sell + t.cont - t.disc);
+  t.gst = r2(t.sub * num(e.gst) / 100);
+  t.total = r2(t.sub + t.gst);
+  t.margin = r2(t.sub - t.cost);
+  t.marginPct = t.sub ? Math.round(t.margin / t.sub * 1000) / 10 : 0;
+  return t;
+}
+const estValue = e => calcEst(e).sub;
+
+/* ===================================================================== new estimates */
+function nextNumber() {
+  const yr = new Date().getFullYear(); const pre = (S.settings.prefix || 'EST') + '-' + yr + '-';
+  let max = 0; estList().forEach(e => { if (String(e.number || '').startsWith(pre)) max = Math.max(max, parseInt(String(e.number).slice(pre.length), 10) || 0); });
+  return pre + pad(max + 1, 3);
+}
+function textFor(types) {
+  const st = S.settings.text || {}; const a = [], x = [];
+  (types.length ? types : ['General']).forEach(t => { const b = st[t]; if (b) { a.push(...(b.assumptions || [])); x.push(...(b.exclusions || [])); } });
+  const g = st.general || {}; a.push(...(g.assumptions || [])); x.push(...(g.exclusions || []));
+  const uniq = arr => arr.filter((v, i) => v && arr.indexOf(v) === i);
+  return { assumptions: uniq(a).join('\n'), exclusions: uniq(x).join('\n') };
+}
+function newEstimate(types, site) {
+  const st = S.settings; const d = today();
+  const e = {
+    id: uid('est'), number: nextNumber(), rev: 0, status: 'Draft', title: '', types: types.slice(),
+    clientId: site ? site.clientId : '', clientName: site ? site.client : '', contact: '', contactEmail: '', clientAddr: '',
+    siteId: site ? site.id : '', siteName: site ? site.name : '', location: site ? site.loc : '',
+    date: d, validUntil: addDays(d, num(st.validDays) || 30), start: '', durationDays: '', probability: 50,
+    estimator: me().name, estimatorUid: me().uid, notes: '', lostReason: '',
+    markups: clone(st.markups), contingency: num(st.contingency), discount: 0, gst: num(st.gst),
+    intro: st.intro, schedule: st.schedule, payment: st.payment,
+    detail: 'sections', showRates: true, showOptional: true,
+    sections: [], created: Date.now(), createdBy: me().name, history: [{ at: Date.now(), by: me().name, what: 'Created' }]
+  };
+  const tx = textFor(types); e.assumptions = tx.assumptions; e.exclusions = tx.exclusions;
+  if (site) e.title = (types.length ? types.join(', ') : 'Field services') + ' — ' + site.name;
+  return e;
+}
+function newSection(type, name) { return { id: uid('sec'), type: type || 'General', name: name || (type ? type : 'Work item'), narrative: '', optional: false, lines: [], open: true }; }
+function lineFrom(it, qty) {
+  return it ? { id: uid('ln'), code: it.code, cat: it.cat, desc: it.desc, qty: qty == null ? 1 : r2(qty), unit: it.unit, cost: num(it.cost), sell: blankNum(it.sell) || num(it.sell) === 0 ? '' : num(it.sell), mk: '' }
+    : { id: uid('ln'), code: '', cat: 'Labour', desc: '', qty: 1, unit: 'hr', cost: 0, sell: '', mk: '' };
+}
+function addLog(e, what) { (e.history = e.history || []).push({ at: Date.now(), by: me().name, what }); }
+
+/* ===================================================================== quick builders
+   Each turns a few site quantities into a priced section using the rate library.
+   Every line stays editable afterwards; the builder only does the arithmetic. */
+const ceil = Math.ceil;
+const BUILDERS = {
+  Decommissioning: {
+    title: 'Surface decommissioning',
+    fields: [
+      ['days', 'Crew days on site', 3], ['crew', 'Labourers', 2], ['equip', 'Surface equipment pieces to remove (tanks, separators, buildings)', 3],
+      ['risers', 'Risers / lines to expose and remove', 2], ['wellheads', 'Wellheads to cut and cap', 0], ['scrap', 'Scrap and debris loads', 2],
+      ['km', 'Round-trip km per day from base', 150], ['mob', 'Lowboy hours (mob + demob)', 8], ['loa', 'Crew stays overnight (accommodation)', false]
+    ],
+    build(v) {
+      const d = v.days, ppl = v.crew + 2, trucks = ceil(ppl / 3);
+      return {
+        name: 'Surface decommissioning',
+        narrative: `Mobilize crew and equipment to site and complete the surface decommissioning: remove ${v.equip} piece${v.equip === 1 ? '' : 's'} of surface equipment and associated piping, expose and remove ${v.risers} riser${v.risers === 1 ? '' : 's'} / line${v.risers === 1 ? '' : 's'} within the lease boundary${v.wellheads ? `, cut and cap ${v.wellheads} wellhead${v.wellheads === 1 ? '' : 's'}` : ''}, haul scrap and debris for recycling or disposal, and leave the lease clean and level for assessment. Estimated ${d} day${d === 1 ? '' : 's'} on site.`,
+        lines: [['LOWB', v.mob], ['SUP', d * 10], ['OP', d * 10], ['LAB', v.crew * d * 10], ['EX20', d * 10], ['PICK', v.equip * 3],
+          ['HVAC', v.risers * 4], ['LOC', v.risers > 0 ? 1 : 0], ['CUT', v.wellheads], ['SCRAP', v.scrap], ['PKUP', trucks * d],
+          ['KM', v.km * d * trucks], ['CONS', d], ['LOA', v.loa ? ppl * d : 0], ['PM', 4 + d]]
+      };
+    }
+  },
+  Remediation: {
+    title: 'Excavation and disposal',
+    fields: [
+      ['vol', 'Impacted soil volume (m³, in place)', 500], ['density', 'Soil density (t/m³)', 1.8], ['truckT', 'Truck payload (t) — tridem ≈ 20, Super B ≈ 38', 20],
+      ['rt', 'Round trip to landfill (hours)', 3], ['prod', 'Excavation production (m³/hr)', 50], ['salt', 'Salt-impacted soil (salt landfill rate)', false],
+      ['backfill', 'Import clay backfill (1.25 × volume)', true], ['samples', 'Confirmatory samples', 12], ['km', 'Round-trip km per day from base', 150], ['mob', 'Lowboy hours (mob + demob)', 8]
+    ],
+    build(v) {
+      const t = r2(v.vol * v.density), loads = ceil(t / Math.max(1, v.truckT)), excH = ceil(v.vol / Math.max(1, v.prod));
+      const bVol = v.backfill ? ceil(v.vol * 1.25) : 0, bH = v.backfill ? ceil(bVol / 70) : 0, hrs = excH + bH, d = Math.max(1, ceil(hrs / 10));
+      return {
+        name: 'Remediation — excavation and disposal',
+        narrative: `Excavate approximately ${qfmt(v.vol)} m³ of ${v.salt ? 'salt' : 'hydrocarbon'}-impacted soil (about ${qfmt(t)} t, ${loads} loads) and haul to an approved Class II landfill. Collect ${v.samples} confirmatory samples from the excavation base and walls for laboratory analysis${v.backfill ? `, then backfill with about ${qfmt(bVol)} m³ of imported clay placed and compacted in lifts` : ''}. Estimated ${d} day${d === 1 ? '' : 's'} on site; final quantities are billed as measured.`,
+        lines: [['LOWB', v.mob], ['EX30', hrs], ['OP', hrs], ['SUP', d * 10], ['ENV', d * 10], ['LAB', d * 10], ['TRI', loads * v.rt],
+          [v.salt ? 'LF2S' : 'LF2', t], ['CLAY', bVol], ['PACK', v.backfill ? Math.max(1, ceil(bH / 10)) : 0], [v.salt ? 'SAL' : 'BTEX', v.samples],
+          ['PKUP', d * 2], ['KM', v.km * d * 2], ['CONS', d], ['RPT', 16]]
+      };
+    }
+  },
+  Reclamation: {
+    title: 'Reclamation earthworks and revegetation',
+    fields: [
+      ['ha', 'Disturbed area (ha)', 1.5], ['depth', 'Topsoil replacement depth (cm)', 15], ['contour', 'Recontouring (dozer hours per ha)', 8],
+      ['decompact', 'Subsoil decompaction (ripping / discing)', true], ['seed', 'Seed and harrow', true], ['rate', 'Seeding rate (kg/ha)', 20],
+      ['erosion', 'Erosion control (m)', 0], ['km', 'Round-trip km per day from base', 150], ['mob', 'Lowboy hours (mob + demob)', 8]
+    ],
+    build(v) {
+      const ts = r2(v.ha * 10000 * v.depth / 100), doz = ceil(ts / 120 + v.ha * v.contour);
+      const trac = ceil(v.ha * ((v.decompact ? 2 : 0) + (v.seed ? 1.5 : 0))), d = Math.max(1, ceil((doz + trac) / 10));
+      return {
+        name: 'Reclamation — recontour, topsoil and revegetation',
+        narrative: `Recontour ${qfmt(v.ha)} ha of disturbed lease to blend with the surrounding landscape and replace about ${qfmt(ts)} m³ of stockpiled topsoil to an average ${v.depth} cm${v.decompact ? ', decompact the subsoil before topsoil replacement' : ''}${v.seed ? `, then seed at ${v.rate} kg/ha with the approved mix and harrow in` : ''}. Photo documentation of the completed work is included.`,
+        lines: [['LOWB', v.mob], ['DOZ6', doz], ['TRAC', trac], ['OP', doz + trac], ['SUP', d * 4], ['SEED', v.seed ? r2(v.ha * v.rate) : 0],
+          ['ERO', v.erosion], ['PKUP', d], ['KM', v.km * d], ['ENV', 6]]
+      };
+    }
+  },
+  Drilling: {
+    title: 'Environmental drilling program',
+    fields: [
+      ['bh', 'Boreholes', 6], ['depth', 'Average depth (m)', 6], ['wells', 'Monitoring wells installed', 2], ['spb', 'Samples submitted per borehole', 2],
+      ['pkg', 'Lab package', 'BTEX / F1–F4 + salinity', ['BTEX / F1–F4', 'Salinity', 'Metals', 'BTEX / F1–F4 + salinity']],
+      ['mpd', 'Rig production (m per day)', 45], ['gw', 'Sample groundwater from new wells', true], ['report', 'Report preparation (hours)', 24],
+      ['km', 'Round-trip km per day from base', 150], ['loa', 'Field staff stay overnight', false]
+    ],
+    build(v) {
+      const m = v.bh * v.depth, rd = Math.max(1, ceil(((m + v.wells * 3) / Math.max(1, v.mpd)) * 2) / 2), fd = ceil(rd), n = v.bh * v.spb;
+      const lab = v.pkg === 'Salinity' ? [['SAL', n]] : v.pkg === 'Metals' ? [['MET', n]] : v.pkg === 'BTEX / F1–F4' ? [['BTEX', n]] : [['BTEX', n], ['SAL', n]];
+      return {
+        name: 'Environmental drilling and sampling',
+        narrative: `Complete public and private utility locates, then drill ${v.bh} borehole${v.bh === 1 ? '' : 's'} to an average ${v.depth} m (about ${qfmt(m)} m in total), log soils and collect samples, submitting ${n} soil samples for ${v.pkg} analysis. ${v.wells ? `Install ${v.wells} monitoring well${v.wells === 1 ? '' : 's'}${v.gw ? ' and sample groundwater once developed' : ''}; ` : ''}abandon the remaining boreholes with bentonite to surface. Estimated ${rd} rig day${rd === 1 ? '' : 's'}, followed by a summary report with borehole logs and laboratory results.`,
+        lines: [['RIGM', 1], ['RIG', rd], ['LOC', 1], ['ENV', fd * 11], ['PKUP', fd], ['KM', v.km * fd], ['MWM', v.wells], ['GROUT', Math.max(0, v.bh - v.wells)],
+          ...lab, ['GW', v.gw ? v.wells : 0], ['LOA', v.loa ? fd : 0], ['RPT', v.report], ['DRAFT', 6]]
+      };
+    }
+  }
+};
+function builderLines(spec) {
+  return spec.lines.filter(x => num(x[1]) > 0).map(([code, qty]) => {
+    const it = libByCode(code) || DEFAULT_LIB.find(x => x.code === code);
+    const l = lineFrom(it, qty); return l;
+  });
+}
+function builderDialog(e, type) {
+  const B = BUILDERS[type]; if (!B) return;
+  const field = ([k, label, def, choices]) => typeof def === 'boolean'
+    ? `<label class="chk" style="grid-column:1/-1"><input type="checkbox" name="${k}"${def ? ' checked' : ''}> ${esc(label)}</label>`
+    : choices ? `<div class="fld"><label>${esc(label)}</label><select class="inp" name="${k}">${opts(choices, def)}</select></div>`
+    : `<div class="fld"><label>${esc(label)}</label><input class="inp" type="number" step="any" inputmode="decimal" name="${k}" value="${def}"></div>`;
+  openModal('Quick build — ' + B.title, `<div class="grid2">${B.fields.map(field).join('')}</div><h2 style="margin-top:8px">Preview</h2><div id="bPrev"></div>
+    <div class="hint">Lines are priced from the rate library and can be edited after they are added.</div>`, [
+    { label: 'Cancel', cls: 'btn', fn: closeModal },
+    { label: 'Add section', cls: 'btn pri', fn: () => {
+      const spec = B.build(readB()); const s = newSection(type, spec.name); s.narrative = spec.narrative; s.lines = builderLines(spec);
+      e.sections.push(s); if (!e.types.includes(type)) e.types.push(type);
+      addLog(e, 'Quick build: ' + spec.name); saveEst(e); closeModal(); render(); toast(spec.name + ' added');
+    } }
+  ], true);
+  const readB = () => { const v = {}; B.fields.forEach(([k, , def]) => { v[k] = typeof def === 'boolean' ? mv(k) : typeof def === 'string' ? mv(k) : num(mv(k)); }); return v; };
+  const prev = () => {
+    const spec = B.build(readB()); const lines = builderLines(spec); const tmp = { markups: e.markups };
+    let sell = 0, cost = 0;
+    $('#bPrev').innerHTML = `<table class="sumtab">${lines.map(l => { const c = calcLine(tmp, l); sell += c.sell; cost += c.cost;
+      return `<tr><td>${esc(l.desc)}</td><td class="r">${qfmt(l.qty)} ${esc(l.unit)}</td><td class="r">${money0(c.sell)}</td></tr>`; }).join('')}
+      <tr class="t"><td>Section total</td><td class="r" style="font-weight:600;color:var(--soft)">cost ${money0(cost)}</td><td class="r">${money0(sell)}</td></tr></table>`;
+  };
+  $('#modal').addEventListener('input', prev); $('#modal').addEventListener('change', prev); prev();
+}
+
+/* ===================================================================== routing */
+function editing() { const a = document.activeElement; return S.view === 'edit' && a && $('#main').contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName); }
+let rrT = null;
+function rerender() { clearTimeout(rrT); rrT = setTimeout(() => { if (!editing() && !$('#modal')) render(); }, 60); }
+function go(view, param, tab) {
+  if (view === 'new') return newDialog();
+  S.view = view; S.param = param == null ? null : param; if (tab) S.tab = tab;
+  render(); window.scrollTo(0, 0);
+  try { history.replaceState(null, '', '#' + view + (param ? '/' + param : '')); } catch (e) {}
+}
+function render() {
+  $$('[data-nav]').forEach(b => b.classList.toggle('on', b.dataset.nav === S.view || (S.view === 'edit' && b.dataset.nav === 'list')));
+  const m = $('#main');
+  if (!canUse()) { m.innerHTML = `<div class="card"><div class="card-b"><h1>Office access only</h1><p style="line-height:1.5">BidTech holds pricing and margins, so it is open to administrators and project managers. Your SiteView role is <b>${esc(Cloud.role || 'not set')}</b>. Ask your administrator to change it in SiteView if you need to prepare estimates.</p><div class="btns" style="margin-top:12px"><button class="btn" data-act="signout">Sign out</button></div></div></div>`; return; }
+  let h = '';
+  if (rulesShown) h += `<div class="banner bad"><b>SiteView refused BidTech's records.</b> The updated Firestore and Storage rules (estimates, estLib, bidtech_ proposal files) need publishing in the siteview-cloud console. Everything is kept on this device until then.</div>`;
+  const v = S.view;
+  h += v === 'list' ? viewList() : v === 'edit' ? viewEdit() : v === 'lib' ? viewLib() : v === 'more' ? viewMore() : viewHome();
+  m.innerHTML = h;
+  if (v === 'edit') afterEdit();
+}
+
+/* ===================================================================== dashboard */
+function viewHome() {
+  const all = estList(), yr = String(new Date().getFullYear());
+  const open = all.filter(e => OPEN.includes(e.status));
+  const pipe = open.reduce((s, e) => s + estValue(e), 0), wtd = open.reduce((s, e) => s + estValue(e) * num(e.probability) / 100, 0);
+  const won = all.filter(e => e.status === 'Won' && String(e.wonDate || e.date || '').startsWith(yr));
+  const lost = all.filter(e => e.status === 'Lost' && String(e.lostDate || e.date || '').startsWith(yr));
+  const wonV = won.reduce((s, e) => s + estValue(e), 0), lostV = lost.reduce((s, e) => s + estValue(e), 0);
+  const rate = won.length + lost.length ? Math.round(won.length / (won.length + lost.length) * 100) : null;
+  const types = {}; open.forEach(e => Object.entries(calcEst(e).types).forEach(([k, v]) => types[k] = (types[k] || 0) + v));
+  const tt = Object.values(types).reduce((a, b) => a + b, 0);
+  const t = today();
+  const follow = all.filter(e => e.status === 'Sent' && ((e.sentDate && daysBetween(e.sentDate, t) >= 14) || (e.validUntil && daysBetween(t, e.validUntil) <= 7)));
+  const drafts = all.filter(e => e.status === 'Draft');
+  const recent = all.slice().sort((a, b) => (b.updated || 0) - (a.updated || 0)).slice(0, 8);
+  let h = `<h1>Estimating</h1>
+  <div class="stats">
+    <div class="stat"><div class="n">${kfmt(pipe)}</div><div class="l">Open pipeline · ${open.length}</div></div>
+    <div class="stat"><div class="n">${kfmt(wtd)}</div><div class="l">Weighted by probability</div></div>
+    <div class="stat"><div class="n">${kfmt(wonV)}</div><div class="l">Won ${yr} · ${won.length}</div></div>
+    <div class="stat"><div class="n">${rate == null ? '—' : rate + '%'}</div><div class="l">Win rate ${yr}${wonV + lostV ? ' · ' + Math.round(wonV / (wonV + lostV) * 100) + '% by $' : ''}</div></div>
+  </div>`;
+  if (tt) h += `<div class="card"><div class="card-b"><b style="font-size:13px">Open pipeline by work type</b>
+    <div class="typebar">${TYPES.filter(k => types[k]).map(k => `<div style="width:${types[k] / tt * 100}%;background:${TYPE_COL[k]}"></div>`).join('')}</div>
+    <div class="legend">${TYPES.filter(k => types[k]).map(k => `<span><i style="background:${TYPE_COL[k]}"></i>${k} ${kfmt(types[k])}</span>`).join('')}</div></div></div>`;
+  if (follow.length) h += `<h2>Follow up</h2><div class="card">${follow.map(e => estRow(e, e.validUntil && daysBetween(t, e.validUntil) <= 7 ? (daysBetween(t, e.validUntil) < 0 ? 'Validity expired ' + fdate(e.validUntil) : 'Valid until ' + fdate(e.validUntil)) : 'Sent ' + daysBetween(e.sentDate, t) + ' days ago')).join('')}</div>`;
+  if (drafts.length) h += `<h2>Drafts in progress</h2><div class="card">${drafts.slice(0, 6).map(e => estRow(e)).join('')}</div>`;
+  h += `<h2>Recently updated</h2>`;
+  h += recent.length ? `<div class="card">${recent.map(e => estRow(e)).join('')}</div>`
+    : `<div class="card"><div class="empty">No estimates yet.<br><br><button class="btn pri" data-nav="new">+ Start an estimate</button></div></div>`;
+  return h;
+}
+function estRow(e, note) {
+  const t = calcEst(e);
+  return `<div class="row" data-open="${e.id}">
+    <div class="mid"><div class="t1">${esc(e.title || 'Untitled estimate')}</div>
+      <div class="t2">${esc(e.number)}${e.rev ? ' rev ' + e.rev : ''} · ${esc(e.clientName || 'No client')}${e.siteName ? ' · ' + esc(e.siteName) : ''}${note ? ' · <b style="color:var(--amber)">' + esc(note) + '</b>' : ''}</div>
+      <div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap">${(e.types || []).map(k => `<span class="tag ${k}">${k}</span>`).join('')}</div></div>
+    <div style="text-align:right"><div class="amt">${money0(t.sub)}</div><span class="pill ${e.status}">${e.status}</span></div></div>`;
+}
+
+/* ===================================================================== list */
+function viewList() {
+  const f = S.filter, q = f.q.toLowerCase();
+  let rows = estList().filter(e => f.status === 'All' ? true : f.status === 'Open' ? OPEN.includes(e.status) : e.status === f.status)
+    .filter(e => !f.type || (e.types || []).includes(f.type))
+    .filter(e => !q || [e.number, e.title, e.clientName, e.siteName, e.location, e.estimator].join(' ').toLowerCase().includes(q))
+    .sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  const tot = rows.reduce((s, e) => s + estValue(e), 0);
+  return `<h1>Estimates</h1>
+  <div class="chips" style="margin-bottom:8px">${['Open', 'All', 'Draft', 'Sent', 'Won', 'Lost'].map(s => `<button class="chip${f.status === s ? ' on' : ''}" data-fs="${s}">${s}</button>`).join('')}</div>
+  <div class="grid2"><div class="fld"><input class="inp" id="fq" placeholder="Search number, client, site…" value="${esc(f.q)}"></div>
+  <div class="fld"><select class="inp" id="ft"><option value="">All work types</option>${opts(TYPES, f.type)}</select></div></div>
+  <div style="font-size:12.5px;color:var(--soft);margin:0 2px 6px">${rows.length} estimate${rows.length === 1 ? '' : 's'} · ${money0(tot)} before GST</div>
+  ${rows.length ? `<div class="card">${rows.map(e => estRow(e)).join('')}</div>` : `<div class="card"><div class="empty">Nothing matches.</div></div>`}
+  <div class="btns" style="margin-top:6px"><button class="btn sm" data-act="csv-list">Export list (CSV)</button></div>`;
+}
+
+/* ===================================================================== new estimate */
+function newDialog(copyFrom) {
+  const sel = new Set(); let siteId = '';
+  const sites = S.sites;
+  openModal('New estimate', `
+    <div class="fld"><label>Work types</label><div class="chips" id="nTypes">${TYPES.filter(t => t !== 'General').map(t => `<button class="chip" data-nt="${t}">${t}</button>`).join('')}</div>
+      <div class="hint">Pick any that apply — each one brings its standard assumptions, exclusions and a quick builder.</div></div>
+    <div class="fld"><label>SiteView site (optional)</label>
+      ${sites.length ? `<input class="inp" id="nSiteQ" placeholder="Search ${sites.length} sites by name, LSD or client…"><div class="pick" id="nSites" style="max-height:200px;margin-top:6px"></div>`
+        : `<div class="hint">${local() ? 'Sign in to pick from SiteView sites.' : 'No SiteView sites loaded — enter the location on the estimate instead.'}</div>`}</div>
+    <div class="fld"><label>Title</label><input class="inp" name="title" placeholder="e.g. Surface decommissioning and remediation — 04-22-049-02W5"></div>
+    <div class="grid2"><div class="fld"><label>Client</label><input class="inp" name="client" list="clList" placeholder="Operator name"><datalist id="clList">${S.clients.map(c => `<option value="${esc(c.name)}">`).join('')}</datalist></div>
+    <div class="fld"><label>Location (LSD / UWI)</label><input class="inp" name="loc"></div></div>`,
+    [{ label: 'Cancel', cls: 'btn', fn: closeModal },
+     { label: 'Create estimate', cls: 'btn pri', fn: () => {
+        const site = siteById(siteId); const e = newEstimate(Array.from(sel), site);
+        if (mv('title')) e.title = mv('title');
+        if (mv('client')) { e.clientName = mv('client'); const c = S.clients.find(x => x.name === e.clientName); e.clientId = c ? c.id : ''; if (c) { e.contact = c.contact; e.contactEmail = c.email; e.clientAddr = c.addr; } }
+        if (mv('loc')) e.location = mv('loc');
+        if (!e.title) e.title = (e.types.length ? e.types.join(', ') : 'Estimate') + (e.location ? ' — ' + e.location : '');
+        saveEst(e); closeModal(); go('edit', e.id, 'pricing'); toast(e.number + ' created');
+      } }]);
+  $('#nTypes').onclick = ev => { const b = ev.target.closest('[data-nt]'); if (!b) return; const t = b.dataset.nt; sel.has(t) ? sel.delete(t) : sel.add(t); b.classList.toggle('on', sel.has(t)); };
+  const list = () => {
+    const el = $('#nSites'); if (!el) return; const q = ($('#nSiteQ').value || '').toLowerCase();
+    const rs = sites.filter(s => !q || [s.name, s.loc, s.uwi, s.client].join(' ').toLowerCase().includes(q)).slice(0, 40);
+    el.innerHTML = rs.map(s => `<div class="row${s.id === siteId ? ' sel' : ''}" data-ns="${s.id}"><div class="mid"><div class="t1">${esc(s.name)}</div><div class="t2">${esc(s.loc)} · ${esc(s.client || 'No client')}</div></div></div>`).join('') || '<div class="empty">No match</div>';
+  };
+  if ($('#nSites')) {
+    $('#nSiteQ').oninput = list; list();
+    $('#nSites').onclick = ev => { const r = ev.target.closest('[data-ns]'); if (!r) return; siteId = siteId === r.dataset.ns ? '' : r.dataset.ns; const s = siteById(siteId);
+      if (s) { const m = $('#modal'); m.querySelector('[name=client]').value = s.client; m.querySelector('[name=loc]').value = s.loc; } list(); };
+  }
+}
+
+/* ===================================================================== editor */
+function curEst() { return S.est[S.param]; }
+function viewEdit() {
+  const e = curEst(); if (!e) return `<div class="card"><div class="empty">That estimate is not on this device.<br><br><button class="btn" data-nav="list">Back to estimates</button></div></div>`;
+  const t = calcEst(e);
+  const tab = S.tab || 'pricing';
+  let h = `<div class="ehead"><button class="btn sm" data-nav="list">‹</button>
+    <div class="ttl"><b>${esc(e.title || 'Untitled estimate')}</b><span>${esc(e.number)}${e.rev ? ' rev ' + e.rev : ''} · ${esc(e.clientName || 'No client')}${e.siteName ? ' · ' + esc(e.siteName) : ''}</span></div>
+    <select class="inp" data-f="status" style="width:auto;font-weight:700">${opts(STATUSES, e.status)}</select>
+    <button class="btn sm" data-act="est-menu">⋯</button></div>
+  <div class="tabs">${[['details', 'Details'], ['pricing', 'Pricing'], ['terms', 'Terms'], ['proposal', 'Proposal']].map(([k, l]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  if (e.status === 'Won' && e.siteId && !e.pushed && !local()) h += `<div class="banner info">Won — <a href="#" data-act="push">push the awarded scopes and budget to ${esc(e.siteName)} in SiteView</a>.</div>`;
+  if (tab !== 'details') h += `<div class="totbar">
+    <div>Cost<b id="tb-cost">${money0(t.cost)}</b></div><div>Price<b id="tb-sub">${money0(t.sub)}</b></div>
+    <div>Margin<b id="tb-mg">${money0(t.margin)} · ${t.marginPct}%</b></div><div>Total + GST<b id="tb-tot">${money0(t.total)}</b></div></div>`;
+  h += tab === 'details' ? edDetails(e) : tab === 'terms' ? edTerms(e) : tab === 'proposal' ? edProposal(e) : edPricing(e, t);
+  return h;
+}
+function edDetails(e) {
+  const site = siteById(e.siteId);
+  return `<div class="card"><div class="card-b">
+    <div class="fld"><label>Title</label><input class="inp" data-f="title" value="${esc(e.title)}"></div>
+    <div class="fld"><label>Work types</label><div class="chips">${TYPES.map(k => `<button class="chip${(e.types || []).includes(k) ? ' on' : ''}" data-act="toggle-type" data-type="${k}">${k}</button>`).join('')}</div></div>
+    <div class="grid2">
+      <div class="fld"><label>Client</label><input class="inp" data-f="clientName" list="clList2" value="${esc(e.clientName)}"><datalist id="clList2">${S.clients.map(c => `<option value="${esc(c.name)}">`).join('')}</datalist></div>
+      <div class="fld"><label>Client contact</label><input class="inp" data-f="contact" value="${esc(e.contact)}"></div>
+      <div class="fld"><label>Contact email</label><input class="inp" type="email" data-f="contactEmail" value="${esc(e.contactEmail)}"></div>
+      <div class="fld"><label>Client address</label><input class="inp" data-f="clientAddr" value="${esc(e.clientAddr)}"></div>
+    </div>
+    <div class="fld"><label>SiteView site</label><div style="display:flex;gap:8px;align-items:center"><div style="flex:1;font-weight:600">${site ? esc(site.name) + ` <span style="color:var(--soft);font-weight:400">· ${esc(site.loc)}${site.licence ? ' · licence ' + esc(site.licence) : ''}</span>` : e.siteName ? esc(e.siteName) : '<span style="color:var(--soft)">Not linked</span>'}</div>
+      <button class="btn sm" data-act="link-site">${e.siteId ? 'Change' : 'Link site'}</button>${e.siteId ? '<button class="btn sm" data-act="unlink-site">Unlink</button>' : ''}</div>
+      <div class="hint">Linking lets you file the proposal into the site's project files and push awarded scopes and budget to SiteView.</div></div>
+    <div class="fld"><label>Location (LSD / UWI / legal)</label><input class="inp" data-f="location" value="${esc(e.location)}"></div>
+    <div class="grid3">
+      <div class="fld"><label>Estimate date</label><input class="inp" type="date" data-f="date" value="${esc(e.date)}"></div>
+      <div class="fld"><label>Valid until</label><input class="inp" type="date" data-f="validUntil" value="${esc(e.validUntil)}"></div>
+      <div class="fld"><label>Probability of award (%)</label><input class="inp" type="number" data-f="probability" value="${esc(e.probability)}"></div>
+      <div class="fld"><label>Proposed start</label><input class="inp" type="date" data-f="start" value="${esc(e.start)}"></div>
+      <div class="fld"><label>Duration (field days)</label><input class="inp" type="number" data-f="durationDays" value="${esc(e.durationDays)}"></div>
+      <div class="fld"><label>Estimator</label><input class="inp" data-f="estimator" value="${esc(e.estimator)}" list="usrList"><datalist id="usrList">${S.users.map(u => `<option value="${esc(u.name)}">`).join('')}</datalist></div>
+    </div>
+    ${e.status === 'Lost' || e.lostReason ? `<div class="fld"><label>Reason lost / competitor and price</label><input class="inp" data-f="lostReason" value="${esc(e.lostReason)}"></div>` : ''}
+    <div class="fld"><label>Internal notes (not on the proposal)</label><textarea class="inp" data-f="notes">${esc(e.notes)}</textarea></div>
+  </div></div>
+  <h2>History</h2><div class="card"><div class="card-b" style="font-size:13px;line-height:1.6">${(e.history || []).slice().reverse().map(x => `<div><span style="color:var(--soft)">${new Date(x.at).toLocaleString('en-CA', { dateStyle: 'medium', timeStyle: 'short' })}</span> · ${esc(x.by)} — ${esc(x.what)}</div>`).join('') || 'No history'}</div></div>`;
+}
+function edPricing(e, t) {
+  const secs = e.sections || [];
+  let h = '';
+  if (!secs.length) {
+    h += `<div class="card"><div class="card-b" style="text-align:center"><p style="margin:6px 0 12px;color:var(--soft)">Start with a quick build — enter a few quantities and BidTech prices the section from the rate library.</p>
+      <div class="btns" style="justify-content:center">${TYPES.filter(k => BUILDERS[k]).map(k => `<button class="btn${(e.types || []).includes(k) ? ' pri' : ''}" data-act="build" data-type="${k}">${k}</button>`).join('')}
+      <button class="btn" data-act="add-sec">Blank section</button><button class="btn" data-act="copy-secs">Copy from another estimate</button></div></div></div>`;
+  }
+  secs.forEach((s, i) => { h += secHtml(e, s, i, t.secs[s.id]); });
+  if (secs.length) h += `<div class="btns" style="margin-bottom:14px"><button class="btn pri" data-act="add-sec">+ Section</button>
+    ${TYPES.filter(k => BUILDERS[k]).map(k => `<button class="btn" data-act="build" data-type="${k}">Quick build: ${k}</button>`).join('')}
+    <button class="btn" data-act="copy-secs">Copy sections from…</button></div>`;
+  h += `<h2>Markups, contingency and tax</h2><div class="card"><div class="card-b">
+    <div class="mkgrid">${CATS.map(c => `<div class="fld"><label>${c} %</label><input class="inp" type="number" step="any" data-mk="${esc(c)}" value="${esc((e.markups || {})[c] ?? 0)}"></div>`).join('')}</div>
+    <div class="hint" style="margin-bottom:10px">Markup applies to lines with no sell rate. A line's own sell rate or markup always wins.</div>
+    <div class="grid3"><div class="fld"><label>Contingency %</label><input class="inp" type="number" step="any" data-f="contingency" value="${esc(e.contingency)}"></div>
+      <div class="fld"><label>Discount ($)</label><input class="inp" type="number" step="any" data-f="discount" value="${esc(e.discount)}"></div>
+      <div class="fld"><label>GST %</label><input class="inp" type="number" step="any" data-f="gst" value="${esc(e.gst)}"></div></div>
+  </div></div>
+  <h2>Summary</h2><div class="card"><div class="card-b" id="sumBox">${summaryHtml(e, t)}</div></div>`;
+  return h;
+}
+function summaryHtml(e, t) {
+  const rows = CATS.filter(c => t.cats[c]).map(c => `<tr><td>${c}</td><td class="r">${money0(t.cats[c].cost)}</td><td class="r">${money0(t.cats[c].sell)}</td><td class="r">${t.cats[c].sell ? Math.round((t.cats[c].sell - t.cats[c].cost) / t.cats[c].sell * 100) : 0}%</td></tr>`).join('');
+  return `<table class="sumtab"><tr style="font-size:11px;color:var(--soft);text-transform:uppercase"><td>Category</td><td class="r">Cost</td><td class="r">Price</td><td class="r">Margin</td></tr>${rows}
+    <tr class="t"><td>Base price</td><td class="r">${money0(t.cost)}</td><td class="r">${money(t.sell)}</td><td class="r">${t.sell ? Math.round((t.sell - t.cost) / t.sell * 100) : 0}%</td></tr>
+    ${t.cont ? `<tr><td>Contingency ${num(e.contingency)}%</td><td></td><td class="r">${money(t.cont)}</td><td></td></tr>` : ''}
+    ${t.disc ? `<tr><td>Discount</td><td></td><td class="r">−${money(t.disc)}</td><td></td></tr>` : ''}
+    <tr><td><b>Price before GST</b></td><td></td><td class="r"><b>${money(t.sub)}</b></td><td class="r"><b>${t.marginPct}%</b></td></tr>
+    <tr><td>GST ${num(e.gst)}%</td><td></td><td class="r">${money(t.gst)}</td><td></td></tr>
+    <tr class="t"><td>Total</td><td></td><td class="r">${money(t.total)}</td><td></td></tr>
+    ${t.opt ? `<tr><td style="color:var(--soft)">Optional items (not in total)</td><td class="r" style="color:var(--soft)">${money0(t.optCost)}</td><td class="r" style="color:var(--soft)">${money(t.opt)}</td><td></td></tr>` : ''}</table>`;
+}
+function secHtml(e, s, i, c) {
+  c = c || calcSec(e, s);
+  const n = (e.sections || []).length;
+  return `<div class="sec${s.optional ? ' opt' : ''}" data-secid="${s.id}">
+    <div class="sec-h"><select class="inp" data-sf="type" data-sid="${s.id}">${opts(TYPES, s.type)}</select>
+      <input class="inp" data-sf="name" data-sid="${s.id}" value="${esc(s.name)}" placeholder="Section name">
+      <button class="btn sm" data-act="sec-menu" data-sid="${s.id}">⋯</button></div>
+    <div class="narr"><textarea class="inp" data-sf="narrative" data-sid="${s.id}" placeholder="Scope description for the proposal — what we will do in this section">${esc(s.narrative)}</textarea></div>
+    <div class="lines">
+      <div class="ln hd"><div>Category</div><div>Description</div><div style="text-align:right">Qty</div><div>Unit</div><div style="text-align:right">Unit cost</div><div style="text-align:right">Unit sell</div><div style="text-align:right">Amount</div><div></div></div>
+      ${(s.lines || []).map(l => lineHtml(e, s, l)).join('')}
+    </div>
+    <div class="sec-f"><button class="btn sm" data-act="add-line" data-sid="${s.id}">+ Line</button><button class="btn sm" data-act="add-lib" data-sid="${s.id}">+ From rates</button>
+      <label class="chk" style="font-size:13px;padding:0"><input type="checkbox" data-sf="optional" data-sid="${s.id}"${s.optional ? ' checked' : ''}> Optional item</label>
+      <div class="sp"></div><div class="tt" id="st-${s.id}">cost ${money0(c.cost)} · <b>${money(c.sell)}</b></div></div>
+  </div>`;
+}
+function lineHtml(e, s, l) {
+  const c = calcLine(e, l), us = unitSell(e, l);
+  const a = `data-sid="${s.id}" data-lid="${l.id}"`;
+  return `<div class="ln" data-lnid="${l.id}">
+    <div class="c-cat"><span class="lbl">Category</span><select class="inp" data-lf="cat" ${a}>${opts(CATS, l.cat)}</select></div>
+    <div class="c-desc"><input class="inp" data-lf="desc" ${a} value="${esc(l.desc)}" placeholder="Description"></div>
+    <div><span class="lbl">Qty</span><input class="inp" type="number" step="any" inputmode="decimal" data-lf="qty" ${a} value="${esc(l.qty)}"></div>
+    <div><span class="lbl">Unit</span><select class="inp" data-lf="unit" ${a}>${opts(UNITS.includes(l.unit) ? UNITS : UNITS.concat([l.unit]), l.unit)}</select></div>
+    <div><span class="lbl">Unit cost</span><input class="inp" type="number" step="any" inputmode="decimal" data-lf="cost" ${a} value="${esc(l.cost)}"></div>
+    <div><span class="lbl">Unit sell</span><input class="inp" type="number" step="any" inputmode="decimal" data-lf="sell" ${a} value="${esc(l.sell)}" placeholder="${us.toFixed(2)}" title="Blank = cost + ${mkFor(e, l)}% markup"></div>
+    <div class="am" id="la-${l.id}">${money(c.sell)}</div>
+    <div class="c-x"><button class="x" data-act="del-line" ${a} title="Remove line">×</button></div>
+  </div>`;
+}
+function refreshTotals(e) {
+  const t = calcEst(e);
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.innerHTML = v; };
+  set('tb-cost', money0(t.cost)); set('tb-sub', money0(t.sub)); set('tb-mg', money0(t.margin) + ' · ' + t.marginPct + '%'); set('tb-tot', money0(t.total));
+  (e.sections || []).forEach(s => {
+    const c = t.secs[s.id]; set('st-' + s.id, `cost ${money0(c.cost)} · <b>${money(c.sell)}</b>`);
+    (s.lines || []).forEach(l => {
+      set('la-' + l.id, money(calcLine(e, l).sell));
+      const inp = document.querySelector(`[data-lf="sell"][data-lid="${l.id}"]`); if (inp) inp.placeholder = unitSell(e, Object.assign({}, l, { sell: '' })).toFixed(2);
+    });
+  });
+  set('sumBox', summaryHtml(e, t));
+}
+function edTerms(e) {
+  return `<div class="card"><div class="card-b">
+    <div class="fld"><label>Cover letter / introduction</label><textarea class="inp" data-f="intro" style="min-height:110px">${esc(e.intro)}</textarea></div>
+    <div class="fld"><label>Schedule</label><textarea class="inp" data-f="schedule">${esc(e.schedule)}</textarea></div>
+    <div class="fld"><label>Assumptions — one per line</label><textarea class="inp" data-f="assumptions" style="min-height:150px">${esc(e.assumptions)}</textarea></div>
+    <div class="fld"><label>Exclusions — one per line</label><textarea class="inp" data-f="exclusions" style="min-height:130px">${esc(e.exclusions)}</textarea></div>
+    <div class="fld"><label>Payment terms</label><textarea class="inp" data-f="payment">${esc(e.payment)}</textarea></div>
+    <div class="btns"><button class="btn sm" data-act="reload-text">Reload standard text for ${esc((e.types || []).join(', ') || 'general work')}</button></div>
+  </div></div>`;
+}
+function edProposal(e) {
+  const linked = e.siteId && !local();
+  return `<div class="card"><div class="card-b">
+    <div class="fld"><label>Price breakdown on the proposal</label><div class="chips">
+      ${[['summary', 'Lump sum by section'], ['sections', 'Scope + section prices'], ['lines', 'Full unit-rate breakdown']].map(([k, l]) => `<button class="chip${e.detail === k ? ' on' : ''}" data-act="detail" data-v="${k}">${l}</button>`).join('')}</div></div>
+    <div style="display:flex;flex-wrap:wrap;gap:4px 18px">
+      ${e.detail === 'lines' ? `<label class="chk"><input type="checkbox" data-f="showRates"${e.showRates !== false ? ' checked' : ''}> Show unit rates and amounts</label>` : ''}
+      <label class="chk"><input type="checkbox" data-f="showOptional"${e.showOptional !== false ? ' checked' : ''}> Include optional items</label></div>
+    <div class="btns" style="margin-top:8px"><button class="btn pri" data-act="pdf">Download PDF</button><button class="btn" data-act="share">Share…</button>
+      ${linked ? `<button class="btn" data-act="file-sv">File to SiteView</button>` : ''}
+      ${e.status === 'Draft' ? `<button class="btn" data-act="mark-sent">Mark as sent</button>` : ''}
+      ${e.contactEmail ? `<button class="btn" data-act="email">Email client</button>` : ''}</div>
+    ${e.filedAt ? `<div class="hint" style="margin-top:8px">Filed to SiteView ${new Date(e.filedAt).toLocaleString('en-CA', { dateStyle: 'medium', timeStyle: 'short' })}.</div>` : ''}
+  </div></div>
+  <div id="propBox">${proposalHtml(e)}</div>`;
+}
+function afterEdit() {
+  $$('#main textarea[data-sf="narrative"]').forEach(autoGrow);
+}
+function autoGrow(t) { t.style.height = 'auto'; t.style.height = Math.max(56, t.scrollHeight + 2) + 'px'; }
+
+/* ===================================================================== proposal */
+const revLabel = e => e.rev ? 'Rev ' + e.rev : '';
+const splitLines = s => String(s || '').split(/\n+/).map(x => x.replace(/^[-•*]\s*/, '').trim()).filter(Boolean);
+function propModel(e) {
+  const t = calcEst(e), st = S.settings, co = st.company || {};
+  const secs = (e.sections || []).map(s => ({ s, c: t.secs[s.id] }));
+  return { e, t, co, st, base: secs.filter(x => !x.s.optional), opt: e.showOptional !== false ? secs.filter(x => x.s.optional) : [] };
+}
+function proposalHtml(e) {
+  const P = propModel(e), { t, co } = P;
+  const lineTab = x => {
+    if (e.detail !== 'lines' || !(x.s.lines || []).length) return '';
+    const rates = e.showRates !== false;
+    return `<table><tr><th>Item</th><th class="r">Qty</th><th>Unit</th>${rates ? '<th class="r">Rate</th><th class="r">Amount</th>' : ''}</tr>
+      ${x.s.lines.filter(l => num(l.qty)).map(l => `<tr><td>${esc(l.desc)}</td><td class="r">${qfmt(l.qty)}</td><td>${esc(l.unit)}</td>${rates ? `<td class="r">${money(unitSell(e, l))}</td><td class="r">${money(calcLine(e, l).sell)}</td>` : ''}</tr>`).join('')}
+      ${rates ? `<tr class="tot"><td colspan="4">${esc(x.s.name)}</td><td class="r">${money(x.c.sell)}</td></tr>` : ''}</table>`;
+  };
+  const secBlock = (x, i) => `<h4>${i + 1}. ${esc(x.s.name)}${e.detail === 'sections' || (e.detail === 'lines' && e.showRates === false) ? ` — ${money(x.c.sell)}` : ''}</h4>
+    ${x.s.narrative ? `<p>${esc(x.s.narrative)}</p>` : ''}${lineTab(x)}`;
+  const priceTab = `<table><tr><th>#</th><th>Work item</th><th>Type</th><th class="r">Price</th></tr>
+    ${P.base.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x.s.name)}</td><td>${esc(x.s.type)}</td><td class="r">${money(x.c.sell)}</td></tr>`).join('')}
+    ${t.cont ? `<tr><td></td><td>Contingency (${num(e.contingency)}%)</td><td></td><td class="r">${money(t.cont)}</td></tr>` : ''}
+    ${t.disc ? `<tr><td></td><td>Discount</td><td></td><td class="r">−${money(t.disc)}</td></tr>` : ''}
+    <tr class="tot"><td></td><td colspan="2">Total price (excluding GST)</td><td class="r">${money(t.sub)}</td></tr>
+    <tr><td></td><td colspan="2">GST (${num(e.gst)}%)</td><td class="r">${money(t.gst)}</td></tr>
+    <tr class="tot"><td></td><td colspan="2">Total including GST</td><td class="r">${money(t.total)}</td></tr></table>`;
+  return `<div class="prop">
+    <div class="lh"><img src="${LOGO_BIG}" alt=""><div class="ad"><b>${esc(co.name)}</b><br>${[co.addr1, co.addr2, co.phone, co.email, co.web].filter(Boolean).map(esc).join('<br>')}${co.gstNo ? '<br>GST ' + esc(co.gstNo) : ''}</div></div>
+    <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px"><div>${fdate(e.date)}<br><br><b>${esc(e.contact || '')}</b>${e.contact ? '<br>' : ''}${esc(e.clientName || '')}${e.clientAddr ? '<br>' + esc(e.clientAddr) : ''}</div>
+      <div style="text-align:right"><b>Proposal ${esc(e.number)}</b>${e.rev ? '<br>' + revLabel(e) : ''}<br>Valid until ${fdate(e.validUntil)}</div></div>
+    <p style="margin-top:14px"><b>Re: ${esc(reLine(e))}</b></p>
+    <p style="margin-top:8px">${esc(e.intro).replace(/\n/g, '<br>')}</p>
+    <h3>Price summary</h3>${priceTab}
+    ${e.detail !== 'summary' ? `<h3>Scope of work</h3>${P.base.map(secBlock).join('')}` : P.base.some(x => x.s.narrative) ? `<h3>Scope of work</h3>${P.base.map((x, i) => `<h4>${i + 1}. ${esc(x.s.name)}</h4>${x.s.narrative ? `<p>${esc(x.s.narrative)}</p>` : ''}`).join('')}` : ''}
+    ${P.opt.length ? `<h3>Optional items (not included in the total)</h3><table><tr><th>Item</th><th>Description</th><th class="r">Price</th></tr>${P.opt.map(x => `<tr><td>${esc(x.s.name)}</td><td>${esc(x.s.narrative)}</td><td class="r">${money(x.c.sell)}</td></tr>`).join('')}</table>` : ''}
+    ${e.schedule || e.start || e.durationDays ? `<h3>Schedule</h3><p>${esc(e.schedule)}${e.start ? ` Proposed start: ${fdate(e.start)}.` : ''}${num(e.durationDays) ? ` Estimated duration: ${num(e.durationDays)} field day${num(e.durationDays) === 1 ? '' : 's'}.` : ''}</p>` : ''}
+    ${splitLines(e.assumptions).length ? `<h3>Assumptions</h3><ul>${splitLines(e.assumptions).map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+    ${splitLines(e.exclusions).length ? `<h3>Exclusions</h3><ul>${splitLines(e.exclusions).map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+    <h3>Terms</h3><p>${esc(e.payment)} Prices are valid until ${fdate(e.validUntil)}. Work outside the scope described is completed only on written authorization and billed at the rates in this proposal.</p>
+    <h3>Acceptance</h3><p>Signing below authorizes ${esc(co.name)} to proceed with the work described in proposal ${esc(e.number)}${e.rev ? ' ' + revLabel(e) : ''} at the prices and terms stated.</p>
+    <div class="sig"><div>${esc(e.clientName || 'Client')} — authorized signature, name and date</div><div>${esc(co.name)} — ${esc(S.settings.signName || e.estimator || '')}${S.settings.signTitle ? ', ' + esc(S.settings.signTitle) : ''}</div></div>
+  </div>`;
+}
+
+const pdfTxt = v => String(v == null ? '' : v).replace(/³/g, '3').replace(/²/g, '2').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/−/g, '-');
+const reLine = e => (e.title || '') + (e.location && !String(e.title || '').includes(e.location) ? ' — ' + e.location : '');
+function buildPdf(e) {
+  const { jsPDF } = window.jspdf || {};
+  if (!jsPDF) throw new Error('The PDF library has not loaded — open BidTech once with signal.');
+  const P = propModel(e), { t, co } = P;
+  const doc = new jsPDF({ unit: 'pt', format: 'letter' });
+  const W = 612, H = 792, M = 50, CW = W - M * 2, G = [29, 107, 69], GD = [18, 74, 46];
+  let y = M;
+  const need = h => { if (y + h > H - 60) { doc.addPage(); y = M; } };
+  const para = (txt, o) => {
+    o = o || {}; if (!txt) return;
+    doc.setFont('helvetica', o.bold ? 'bold' : 'normal'); doc.setFontSize(o.size || 10); doc.setTextColor(...(o.color || [34, 34, 34]));
+    const lines = doc.splitTextToSize(pdfTxt(txt), o.w || CW); const lh = (o.size || 10) * 1.38;
+    lines.forEach(ln => { need(lh); doc.text(ln, o.x || M, y + (o.size || 10)); y += lh; });
+    y += o.after == null ? 6 : o.after;
+  };
+  const head = txt => { need(40); y += 8; doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(...GD); doc.text(txt.toUpperCase(), M, y + 11); y += 16; doc.setDrawColor(...G); doc.setLineWidth(0.8); doc.line(M, y, M + 60, y); y += 8; };
+  const bullets = arr => arr.forEach(x => { const lines = doc.splitTextToSize(pdfTxt(x), CW - 14); doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(34, 34, 34);
+    lines.forEach((ln, i) => { need(14); if (!i) doc.text('•', M + 2, y + 10); doc.text(ln, M + 14, y + 10); y += 13.8; }); y += 2; });
+  const table = (headRow, body, o) => {
+    doc.autoTable(Object.assign({
+      startY: y, head: [headRow], body: body.map(r => r.map(c => c && typeof c === 'object' ? Object.assign({}, c, { content: pdfTxt(c.content) }) : pdfTxt(c))), margin: { left: M, right: M, bottom: 60 }, theme: 'plain',
+      styles: { font: 'helvetica', fontSize: 9, cellPadding: 4, textColor: [34, 34, 34], lineColor: [227, 232, 228], lineWidth: { bottom: 0.5 } },
+      headStyles: { fillColor: G, textColor: 255, fontStyle: 'bold' }
+    }, o || {}));
+    y = doc.lastAutoTable.finalY + 10;
+  };
+  // letterhead
+  try { doc.addImage(LOGO_BIG, 'PNG', M, y, 150, 150 * 172 / 320); } catch (x) {}
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(34, 34, 34); doc.text(co.name || '', W - M, y + 10, { align: 'right' });
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(90, 90, 90);
+  [co.addr1, co.addr2, co.phone, co.email, co.web, co.gstNo ? 'GST ' + co.gstNo : ''].filter(Boolean).forEach((x, i) => doc.text(x, W - M, y + 23 + i * 11, { align: 'right' }));
+  y += 150 * 172 / 320 + 8; doc.setDrawColor(...G); doc.setLineWidth(2.5); doc.line(M, y, W - M, y); y += 18;
+  // address block
+  const y0 = y; doc.setTextColor(34, 34, 34); doc.setFontSize(10); doc.setFont('helvetica', 'normal'); doc.text(fdate(e.date), M, y + 10); y += 28;
+  [e.contact, e.clientName, e.clientAddr].filter(Boolean).forEach((x, i) => { doc.setFont('helvetica', i === 0 && e.contact ? 'bold' : 'normal'); doc.text(pdfTxt(x), M, y + 10); y += 13; });
+  doc.setFont('helvetica', 'bold'); doc.text('Proposal ' + e.number, W - M, y0 + 10, { align: 'right' }); doc.setFont('helvetica', 'normal');
+  let ry = y0 + 23; if (e.rev) { doc.text(revLabel(e), W - M, ry, { align: 'right' }); ry += 13; } doc.text('Valid until ' + fdate(e.validUntil), W - M, ry, { align: 'right' });
+  y = Math.max(y, ry) + 14;
+  para('Re: ' + reLine(e), { bold: true, size: 11, after: 8 });
+  String(e.intro || '').split(/\n+/).forEach(p => para(p));
+  // price summary
+  head('Price summary');
+  const sumBody = P.base.map((x, i) => [i + 1, x.s.name, x.s.type, money(x.c.sell)]);
+  if (t.cont) sumBody.push(['', 'Contingency (' + num(e.contingency) + '%)', '', money(t.cont)]);
+  if (t.disc) sumBody.push(['', 'Discount', '', '-' + money(t.disc)]);
+  const bold = { fontStyle: 'bold' };
+  sumBody.push([{ content: '', styles: bold }, { content: 'Total price (excluding GST)', colSpan: 2, styles: bold }, { content: money(t.sub), styles: bold }]);
+  sumBody.push(['', { content: 'GST (' + num(e.gst) + '%)', colSpan: 2 }, money(t.gst)]);
+  sumBody.push([{ content: '', styles: bold }, { content: 'Total including GST', colSpan: 2, styles: bold }, { content: money(t.total), styles: bold }]);
+  table(['#', 'Work item', 'Type', 'Price'], sumBody, { columnStyles: { 0: { cellWidth: 24 }, 2: { cellWidth: 100 }, 3: { halign: 'right', cellWidth: 100 } } });
+  // scope
+  if (e.detail !== 'summary' || P.base.some(x => x.s.narrative)) {
+    head('Scope of work');
+    P.base.forEach((x, i) => {
+      const showPrice = e.detail === 'sections' || (e.detail === 'lines' && e.showRates === false);
+      para((i + 1) + '. ' + x.s.name + (showPrice ? ' — ' + money(x.c.sell) : ''), { bold: true, size: 10.5, after: 3 });
+      if (x.s.narrative) para(x.s.narrative);
+      if (e.detail === 'lines' && (x.s.lines || []).some(l => num(l.qty))) {
+        const rates = e.showRates !== false;
+        const body = x.s.lines.filter(l => num(l.qty)).map(l => rates ? [l.desc, qfmt(l.qty), l.unit, money(unitSell(e, l)), money(calcLine(e, l).sell)] : [l.desc, qfmt(l.qty), l.unit]);
+        if (rates) body.push([{ content: x.s.name, colSpan: 4, styles: bold }, { content: money(x.c.sell), styles: bold }]);
+        table(rates ? ['Item', 'Qty', 'Unit', 'Rate', 'Amount'] : ['Item', 'Qty', 'Unit'], body,
+          { columnStyles: rates ? { 1: { halign: 'right', cellWidth: 50 }, 2: { cellWidth: 50 }, 3: { halign: 'right', cellWidth: 70 }, 4: { halign: 'right', cellWidth: 80 } } : { 1: { halign: 'right', cellWidth: 60 }, 2: { cellWidth: 60 } } });
+      }
+    });
+  }
+  if (P.opt.length) { head('Optional items — not included in the total'); table(['Item', 'Description', 'Price'], P.opt.map(x => [x.s.name, x.s.narrative || '', money(x.c.sell)]), { columnStyles: { 0: { cellWidth: 140 }, 2: { halign: 'right', cellWidth: 90 } } }); }
+  if (e.schedule || e.start || num(e.durationDays)) { head('Schedule'); para((e.schedule || '') + (e.start ? ' Proposed start: ' + fdate(e.start) + '.' : '') + (num(e.durationDays) ? ' Estimated duration: ' + num(e.durationDays) + ' field day' + (num(e.durationDays) === 1 ? '' : 's') + '.' : '')); }
+  if (splitLines(e.assumptions).length) { head('Assumptions'); bullets(splitLines(e.assumptions)); }
+  if (splitLines(e.exclusions).length) { head('Exclusions'); bullets(splitLines(e.exclusions)); }
+  head('Terms'); para((e.payment || '') + ' Prices are valid until ' + fdate(e.validUntil) + '. Work outside the scope described is completed only on written authorization and billed at the rates in this proposal.');
+  head('Acceptance'); para('Signing below authorizes ' + co.name + ' to proceed with the work described in proposal ' + e.number + (e.rev ? ' ' + revLabel(e) : '') + ' at the prices and terms stated.');
+  need(80); y += 40; doc.setDrawColor(51, 51, 51); doc.setLineWidth(0.7);
+  const half = (CW - 30) / 2;
+  doc.line(M, y, M + half, y); doc.line(M + half + 30, y, W - M, y);
+  doc.setFontSize(8.5); doc.setTextColor(60, 60, 60);
+  doc.text(doc.splitTextToSize(pdfTxt(e.clientName || 'Client') + ' - authorized signature, name and date', half), M, y + 11);
+  doc.text(doc.splitTextToSize(pdfTxt(co.name + ' - ' + (S.settings.signName || e.estimator || '') + (S.settings.signTitle ? ', ' + S.settings.signTitle : '')), half), M + half + 30, y + 11);
+  // footers
+  const n = doc.getNumberOfPages();
+  for (let i = 1; i <= n; i++) {
+    doc.setPage(i); doc.setFontSize(8); doc.setTextColor(120, 120, 120); doc.setDrawColor(211, 221, 214); doc.setLineWidth(0.5); doc.line(M, H - 40, W - M, H - 40);
+    doc.text(pdfTxt(co.name) + ' · Proposal ' + e.number + (e.rev ? ' ' + revLabel(e) : ''), M, H - 28); doc.text('Page ' + i + ' of ' + n, W - M, H - 28, { align: 'right' });
+  }
+  return doc;
+}
+const pdfName = e => fileSafe('Proposal ' + e.number + (e.rev ? ' rev ' + e.rev : '') + ' ' + (e.clientName || '') + ' ' + (e.title || '')).slice(0, 120) + '.pdf';
+
+/* ===================================================================== rate library */
+let libQ = '', libCat = '';
+function viewLib() {
+  const q = libQ.toLowerCase();
+  const rows = S.lib.filter(x => (!libCat || x.cat === libCat) && (!q || [x.code, x.desc, x.cat].join(' ').toLowerCase().includes(q)));
+  const by = {}; rows.forEach(x => (by[x.cat] = by[x.cat] || []).push(x));
+  return `<h1>Rate library</h1>
+  <p class="hint" style="margin:-4px 2px 10px">Cost is what the work costs Retired Environmental; sell is what the client is charged. Leave sell blank to price at cost plus the category markup. Changes apply to new lines — existing estimates keep their prices.</p>
+  <div class="grid2"><div class="fld"><input class="inp" id="lq" placeholder="Search code or description…" value="${esc(libQ)}"></div>
+    <div class="fld"><select class="inp" id="lc"><option value="">All categories</option>${opts(CATS, libCat)}</select></div></div>
+  <div class="btns" style="margin-bottom:10px"><button class="btn pri sm" data-act="lib-add">+ Rate</button>
+    ${!local() ? '<button class="btn sm" data-act="lib-import">Import SiteView rate book</button>' : ''}
+    <button class="btn sm" data-act="lib-csv">Export CSV</button><button class="btn sm" data-act="lib-reset">Restore starting rates</button></div>
+  ${CATS.filter(c => by[c]).map(c => `<h2>${c}</h2><div class="card"><div class="lib-row hd"><div class="c-code">Code</div><div>Description</div><div class="c-unit">Unit</div><div class="r">Cost</div><div class="r">Sell</div></div>
+    ${by[c].map(x => `<div class="lib-row" data-lib="${x.id}"><div class="c-code mono">${esc(x.code)}</div><div>${esc(x.desc)}</div><div class="c-unit">${esc(x.unit)}</div>
+      <div class="r">${money(num(x.cost))}</div><div class="r">${blankNum(x.sell) || !num(x.sell) ? `<span style="color:var(--soft)">+${num(S.settings.markups[c])}%</span>` : money(num(x.sell))}</div></div>`).join('')}</div>`).join('') || '<div class="card"><div class="empty">No rates match.</div></div>'}`;
+}
+function libDialog(id) {
+  const x = id ? S.lib.find(i => i.id === id) : null;
+  openModal(x ? 'Edit rate' : 'New rate', `<div class="grid2">
+    <div class="fld"><label>Code</label><input class="inp" name="code" value="${esc(x ? x.code : '')}" placeholder="e.g. EX30"></div>
+    <div class="fld"><label>Category</label><select class="inp" name="cat">${opts(CATS, x ? x.cat : 'Equipment')}</select></div></div>
+    <div class="fld"><label>Description</label><input class="inp" name="desc" value="${esc(x ? x.desc : '')}"></div>
+    <div class="grid3"><div class="fld"><label>Unit</label><select class="inp" name="unit">${opts(UNITS, x ? x.unit : 'hr')}</select></div>
+      <div class="fld"><label>Cost</label><input class="inp" type="number" step="any" name="cost" value="${x ? esc(x.cost) : ''}"></div>
+      <div class="fld"><label>Sell (blank = markup)</label><input class="inp" type="number" step="any" name="sell" value="${x ? esc(x.sell) : ''}"></div></div>
+    <div class="hint" id="libMg"></div>`,
+    [x ? { label: 'Delete', cls: 'btn bad', fn: () => { if (!confirm('Delete ' + x.desc + '?')) return; S.lib = S.lib.filter(i => i.id !== x.id); Cloud.saveLib(); closeModal(); render(); } } : null,
+     { label: 'Cancel', cls: 'btn', fn: closeModal },
+     { label: 'Save', cls: 'btn pri', fn: () => {
+        if (!mv('desc')) return toast('A description is needed', true);
+        const o = { code: mv('code') || mv('desc').slice(0, 6).toUpperCase(), cat: mv('cat'), desc: mv('desc'), unit: mv('unit'), cost: num(mv('cost')), sell: mv('sell') === '' ? '' : num(mv('sell')) };
+        const dup = S.lib.find(i => i.code.toLowerCase() === o.code.toLowerCase() && (!x || i.id !== x.id)); if (dup) return toast('Code ' + o.code + ' is already used by ' + dup.desc, true);
+        if (x) Object.assign(x, o); else S.lib.push(Object.assign({ id: uid('lib') }, o));
+        Cloud.saveLib(); closeModal(); render(); toast('Rate saved');
+      } }].filter(Boolean));
+  const mg = () => { const c = num(mv('cost')), s = mv('sell'); $('#libMg').textContent = c && s !== '' ? 'Margin ' + Math.round((num(s) - c) / num(s) * 100) + '% · markup ' + Math.round((num(s) - c) / c * 100) + '%' : ''; };
+  $('#modal').addEventListener('input', mg); mg();
+}
+function libImport() {
+  const books = S.svRates.filter(r => (r.labour || []).length || (r.equip || []).length);
+  if (!books.length) return toast('No rate book found in SiteView', true);
+  const name = r => r.clientId ? ((S.clients.find(c => c.id === r.clientId) || {}).name || 'Client rate book') : 'Standard rate book';
+  openModal('Import SiteView rate book', `<p class="hint" style="margin-bottom:10px">Brings SiteView's billing rates in as sell rates (labour by class at the straight-time rate, equipment at the hourly rate). Existing codes keep their cost; new ones start with no cost — fill those in.</p>
+    ${books.map(r => `<label class="chk"><input type="radio" name="rb" value="${r.id}"> ${esc(name(r))} — ${(r.labour || []).length} labour, ${(r.equip || []).length} equipment</label>`).join('')}`,
+    [{ label: 'Cancel', cls: 'btn', fn: closeModal }, { label: 'Import', cls: 'btn pri', fn: () => {
+      const id = (document.querySelector('#modal [name=rb]:checked') || {}).value; const r = books.find(b => b.id === id); if (!r) return toast('Pick a rate book', true);
+      let added = 0, upd = 0;
+      const put = (code, cat, desc, unit, sell) => {
+        if (!desc || !num(sell)) return; const ex = S.lib.find(i => i.desc.toLowerCase() === desc.toLowerCase() || i.code.toLowerCase() === code.toLowerCase());
+        if (ex) { ex.sell = num(sell); upd++; } else { S.lib.push({ id: uid('lib'), code, cat, desc, unit, cost: 0, sell: num(sell) }); added++; }
+      };
+      (r.labour || []).forEach(l => put(String(l.code || l.desc || '').slice(0, 10).toUpperCase(), 'Labour', l.desc || l.code, 'hr', l.st));
+      (r.equip || []).forEach(q => put(String(q.code || q.desc || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 8).toUpperCase(), 'Equipment', q.desc, num(q.hr) ? 'hr' : 'day', num(q.hr) || q.day));
+      Cloud.saveLib(); closeModal(); render(); toast(`${added} added, ${upd} updated`);
+    } }]);
+}
+
+/* ===================================================================== settings */
+function viewMore() {
+  const st = S.settings, co = st.company;
+  const f = (k, l, v, type) => `<div class="fld"><label>${l}</label><input class="inp" data-set="${k}" type="${type || 'text'}" value="${esc(v)}"></div>`;
+  return `<h1>Settings</h1>
+  <h2>Account</h2><div class="card"><div class="card-b" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><div style="flex:1">${local() ? '<b>Local mode</b> — estimates are kept on this device only.' : `<b>${esc(Cloud.name)}</b> · ${esc(Cloud.role)}<br><span class="hint">${esc(Cloud.email || '')} · signed in with SiteView</span>`}</div>
+    ${local() ? '' : '<button class="btn sm" data-act="signout">Sign out</button>'}</div></div>
+  <h2>Company on proposals</h2><div class="card"><div class="card-b"><div class="grid2">
+    ${f('company.name', 'Company name', co.name)}${f('company.web', 'Website', co.web)}${f('company.addr1', 'Address line 1', co.addr1)}${f('company.addr2', 'Address line 2', co.addr2)}
+    ${f('company.phone', 'Phone', co.phone)}${f('company.email', 'Email', co.email)}${f('company.gstNo', 'GST number', co.gstNo)}${f('prefix', 'Estimate number prefix', st.prefix)}
+    ${f('signName', 'Signing name on proposals', st.signName)}${f('signTitle', 'Signing title', st.signTitle)}</div></div></div>
+  <h2>Pricing defaults for new estimates</h2><div class="card"><div class="card-b">
+    <div class="mkgrid">${CATS.map(c => `<div class="fld"><label>${c} markup %</label><input class="inp" type="number" step="any" data-set="markups.${c}" value="${esc(st.markups[c] ?? 0)}"></div>`).join('')}</div>
+    <div class="grid3">${f('contingency', 'Contingency %', st.contingency, 'number')}${f('gst', 'GST %', st.gst, 'number')}${f('validDays', 'Proposal valid (days)', st.validDays, 'number')}</div></div></div>
+  <h2>Standard proposal text</h2><div class="card"><div class="card-b">
+    <div class="fld"><label>Cover letter</label><textarea class="inp" data-set="intro">${esc(st.intro)}</textarea></div>
+    <div class="fld"><label>Schedule</label><textarea class="inp" data-set="schedule">${esc(st.schedule)}</textarea></div>
+    <div class="fld"><label>Payment terms</label><textarea class="inp" data-set="payment">${esc(st.payment)}</textarea></div>
+    ${['general'].concat(TYPES.filter(k => k !== 'General')).map(k => `<div class="grid2"><div class="fld"><label>${k === 'general' ? 'All work' : k} — assumptions (one per line)</label><textarea class="inp" data-set="text.${k}.assumptions">${esc(((st.text[k] || {}).assumptions || []).join('\n'))}</textarea></div>
+      <div class="fld"><label>${k === 'general' ? 'All work' : k} — exclusions</label><textarea class="inp" data-set="text.${k}.exclusions">${esc(((st.text[k] || {}).exclusions || []).join('\n'))}</textarea></div></div>`).join('')}
+    <div class="btns"><button class="btn sm" data-act="text-reset">Restore starting text</button></div></div></div>
+  <h2>Backup</h2><div class="card"><div class="card-b"><div class="btns"><button class="btn sm" data-act="backup">Download backup (JSON)</button><button class="btn sm" data-act="restore">Restore from backup…</button></div>
+    <div class="hint" style="margin-top:6px">BidTech ${BUILD}. ${local() ? '' : 'Estimates sync through SiteView (siteview-cloud) and stay available offline on this device.'}</div></div></div>`;
+}
+function setSetting(path, val) {
+  const p = path.split('.'); let o = S.settings;
+  if (p[0] === 'text') { const b = o.text[p[1]] = Object.assign({ assumptions: [], exclusions: [] }, o.text[p[1]]); b[p[2]] = String(val).split('\n').map(x => x.trim()).filter(Boolean); }
+  else if (p.length === 2) o[p[0]][p[1]] = p[0] === 'markups' ? num(val) : val;
+  else o[p[0]] = ['contingency', 'gst', 'validDays'].includes(p[0]) ? num(val) : val;
+  clearTimeout(setSetting.t); setSetting.t = setTimeout(() => { Cloud.saveSettings(); toast('Settings saved'); }, 700);
+}
+
+/* ===================================================================== actions */
+function estMenu(e) {
+  openModal(e.number + (e.rev ? ' rev ' + e.rev : ''), `<div class="card" style="margin:0">
+    <div class="row" data-m="dup"><div class="mid"><div class="t1">Duplicate as a new estimate</div><div class="t2">Same scope and prices, new number</div></div></div>
+    <div class="row" data-m="rev"><div class="mid"><div class="t1">New revision</div><div class="t2">Keeps the number, marks this one superseded</div></div></div>
+    <div class="row" data-m="csv"><div class="mid"><div class="t1">Export lines (CSV)</div><div class="t2">Cost and sell for every line</div></div></div>
+    ${e.status === 'Won' && e.siteId && !local() ? `<div class="row" data-m="push"><div class="mid"><div class="t1">${e.pushed ? 'Push to SiteView again' : 'Push award to SiteView'}</div><div class="t2">Adds awarded scopes and budget lines to ${esc(e.siteName)}</div></div></div>` : ''}
+    <div class="row" data-m="del"><div class="mid"><div class="t1" style="color:var(--red)">Delete estimate</div></div></div></div>`);
+  $('#modal .mc').onclick = ev => {
+    const r = ev.target.closest('[data-m]'); if (!r) return; const m = r.dataset.m; closeModal();
+    if (m === 'dup') { const n = clone(e); Object.assign(n, { id: uid('est'), number: nextNumber(), rev: 0, status: 'Draft', created: Date.now(), createdBy: me().name, sentDate: '', wonDate: '', lostDate: '', pushed: null, filedAt: null, date: today(), validUntil: addDays(today(), num(S.settings.validDays) || 30), history: [] });
+      n.title = e.title + ' (copy)'; addLog(n, 'Duplicated from ' + e.number); saveEst(n); go('edit', n.id, 'details'); toast('Duplicated as ' + n.number); }
+    if (m === 'rev') { const n = clone(e); Object.assign(n, { id: uid('est'), rev: num(e.rev) + 1, status: 'Draft', created: Date.now(), sentDate: '', pushed: null, filedAt: null, date: today(), validUntil: addDays(today(), num(S.settings.validDays) || 30) });
+      addLog(n, 'Revision ' + n.rev + ' started'); e.status = 'Superseded'; addLog(e, 'Superseded by rev ' + n.rev); saveEst(e); saveEst(n); go('edit', n.id, 'pricing'); toast('Rev ' + n.rev + ' started'); }
+    if (m === 'csv') estCsv(e);
+    if (m === 'push') pushToSiteView(e);
+    if (m === 'del') { if (!confirm('Delete ' + e.number + ' — ' + e.title + '? This cannot be undone.')) return; delete S.est[e.id]; lsSet(LS.est, S.est); Cloud.remove(e.id); go('list'); toast('Deleted'); }
+  };
+}
+function secMenu(e, s) {
+  const i = e.sections.indexOf(s), n = e.sections.length;
+  openModal(s.name || 'Section', `<div class="card" style="margin:0">
+    ${i > 0 ? '<div class="row" data-m="up"><div class="mid"><div class="t1">Move up</div></div></div>' : ''}
+    ${i < n - 1 ? '<div class="row" data-m="down"><div class="mid"><div class="t1">Move down</div></div></div>' : ''}
+    <div class="row" data-m="dup"><div class="mid"><div class="t1">Duplicate section</div></div></div>
+    <div class="row" data-m="scale"><div class="mid"><div class="t1">Scale quantities…</div><div class="t2">Multiply every quantity, e.g. for a second identical site</div></div></div>
+    <div class="row" data-m="del"><div class="mid"><div class="t1" style="color:var(--red)">Delete section</div></div></div></div>`);
+  $('#modal .mc').onclick = ev => {
+    const r = ev.target.closest('[data-m]'); if (!r) return; const m = r.dataset.m; closeModal();
+    if (m === 'up' || m === 'down') { const j = m === 'up' ? i - 1 : i + 1; [e.sections[i], e.sections[j]] = [e.sections[j], e.sections[i]]; }
+    if (m === 'dup') { const c = clone(s); c.id = uid('sec'); c.name += ' (copy)'; c.lines.forEach(l => l.id = uid('ln')); e.sections.splice(i + 1, 0, c); }
+    if (m === 'scale') { const f = num(prompt('Multiply all quantities in "' + s.name + '" by:', '2')); if (!f) return; s.lines.forEach(l => l.qty = r2(num(l.qty) * f)); }
+    if (m === 'del') { if (!confirm('Delete section "' + s.name + '"?')) return; e.sections.splice(i, 1); }
+    saveEst(e); render();
+  };
+}
+function libPicker(e, s) {
+  const chosen = {};
+  openModal('Add from rate library', `<input class="inp" id="lpq" placeholder="Search rates…"><div class="chips" id="lpc" style="margin:8px 0">${['All'].concat(CATS).map(c => `<button class="chip${c === 'All' ? ' on' : ''}" data-c="${c}">${c}</button>`).join('')}</div><div class="pick" id="lpl"></div>
+    <div class="hint" style="margin-top:6px">Tick items and set quantities, then add them all at once.</div>`,
+    [{ label: 'Cancel', cls: 'btn', fn: closeModal }, { label: 'Add selected', cls: 'btn pri', fn: () => {
+      const ids = Object.keys(chosen); if (!ids.length) return toast('Nothing ticked', true);
+      ids.forEach(id => { const it = S.lib.find(x => x.id === id); if (it) s.lines.push(lineFrom(it, chosen[id])); });
+      saveEst(e); closeModal(); render(); toast(ids.length + ' line' + (ids.length === 1 ? '' : 's') + ' added');
+    } }], true);
+  let cat = 'All';
+  const draw = () => {
+    const q = $('#lpq').value.toLowerCase();
+    $('#lpl').innerHTML = S.lib.filter(x => (cat === 'All' || x.cat === cat) && (!q || (x.code + ' ' + x.desc).toLowerCase().includes(q))).map(x =>
+      `<div class="row${chosen[x.id] != null ? ' sel' : ''}" data-pid="${x.id}" style="cursor:default"><input type="checkbox" data-pk="${x.id}"${chosen[x.id] != null ? ' checked' : ''} style="width:18px;height:18px">
+        <div class="mid"><div class="t1">${esc(x.desc)}</div><div class="t2">${esc(x.code)} · ${esc(x.cat)} · ${money(num(x.cost))} / ${money(unitSell({ markups: e.markups }, lineFrom(x)))} per ${esc(x.unit)}</div></div>
+        <input class="inp qty-in" type="number" step="any" data-pq="${x.id}" value="${chosen[x.id] != null ? chosen[x.id] : 1}"></div>`).join('') || '<div class="empty">No match</div>';
+  };
+  $('#lpq').oninput = draw;
+  $('#lpc').onclick = ev => { const b = ev.target.closest('[data-c]'); if (!b) return; cat = b.dataset.c; $$('#lpc .chip').forEach(x => x.classList.toggle('on', x === b)); draw(); };
+  $('#lpl').onchange = ev => {
+    const k = ev.target.dataset.pk, q = ev.target.dataset.pq;
+    if (k) { if (ev.target.checked) chosen[k] = num(document.querySelector(`[data-pq="${k}"]`).value) || 1; else delete chosen[k]; ev.target.closest('.row').classList.toggle('sel', ev.target.checked); }
+    if (q) { chosen[q] = num(ev.target.value); document.querySelector(`[data-pk="${q}"]`).checked = true; ev.target.closest('.row').classList.add('sel'); }
+  };
+  draw();
+}
+function copySections(e) {
+  const others = estList().filter(x => x.id !== e.id && (x.sections || []).length).sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  if (!others.length) return toast('No other estimates with sections yet', true);
+  openModal('Copy sections from another estimate', `<div class="pick">${others.map(x => `<div class="row" data-cp="${x.id}"><div class="mid"><div class="t1">${esc(x.number)} · ${esc(x.title)}</div><div class="t2">${x.sections.map(s => esc(s.name)).join(' · ')}</div></div><div class="amt">${money0(estValue(x))}</div></div>`).join('')}</div>`);
+  $('#modal .mc').onclick = ev => {
+    const r = ev.target.closest('[data-cp]'); if (!r) return; const src = S.est[r.dataset.cp];
+    src.sections.forEach(s => { const c = clone(s); c.id = uid('sec'); c.lines.forEach(l => l.id = uid('ln')); e.sections.push(c); if (!e.types.includes(c.type) && c.type !== 'General') e.types.push(c.type); });
+    addLog(e, 'Copied sections from ' + src.number); saveEst(e); closeModal(); render(); toast(src.sections.length + ' sections copied');
+  };
+}
+function linkSite(e) {
+  if (!S.sites.length) return toast(local() ? 'Sign in to link SiteView sites' : 'No SiteView sites loaded', true);
+  openModal('Link a SiteView site', `<input class="inp" id="lsq" placeholder="Search sites…"><div class="pick" id="lsl" style="margin-top:8px"></div>`);
+  const draw = () => { const q = $('#lsq').value.toLowerCase(); $('#lsl').innerHTML = S.sites.filter(s => !q || [s.name, s.loc, s.uwi, s.client].join(' ').toLowerCase().includes(q)).slice(0, 60)
+    .map(s => `<div class="row" data-ls="${s.id}"><div class="mid"><div class="t1">${esc(s.name)}</div><div class="t2">${esc(s.loc)} · ${esc(s.client || 'No client')}</div></div></div>`).join('') || '<div class="empty">No match</div>'; };
+  $('#lsq').oninput = draw; draw();
+  $('#lsl').onclick = ev => { const r = ev.target.closest('[data-ls]'); if (!r) return; const s = siteById(r.dataset.ls);
+    Object.assign(e, { siteId: s.id, siteName: s.name, location: e.location || s.loc }); if (!e.clientName && s.client) { e.clientName = s.client; e.clientId = s.clientId; }
+    addLog(e, 'Linked to SiteView site ' + s.name); saveEst(e); closeModal(); render(); };
+}
+function setStatus(e, st) {
+  const old = e.status; e.status = st; addLog(e, 'Status ' + old + ' → ' + st);
+  if (st === 'Sent' && !e.sentDate) e.sentDate = today();
+  if (st === 'Won') { e.wonDate = today(); e.probability = 100; }
+  if (st === 'Lost') { e.lostDate = today(); e.probability = 0; const r = prompt('Why was it lost? (competitor, price, timing — optional)', e.lostReason || ''); if (r != null) e.lostReason = r; }
+  saveEst(e);
+  if (st === 'Sent' && e.siteId) Cloud.siteLog(e.siteId, 'Proposal ' + e.number + ' sent to ' + (e.clientName || 'client') + ' — ' + money0(calcEst(e).sub));
+  if (st === 'Won' && e.siteId && !local() && !e.pushed) { render(); if (confirm('Won! Push the awarded scopes and budget to ' + e.siteName + ' in SiteView now?')) pushToSiteView(e); return; }
+  render();
+}
+async function pushToSiteView(e) {
+  if (local() || !e.siteId) return toast('Link a SiteView site first', true);
+  const t = calcEst(e), batch = Cloud.db.batch(), T = Cloud.T(), ids = [], d = today();
+  (e.sections || []).filter(s => !s.optional).forEach(s => {
+    const scId = uid('sc'); ids.push(scId);
+    batch.set(T.collection('scopes').doc(scId), { id: scId, tenantId: Cloud.tid, siteId: e.siteId, type: SCOPE_MAP[s.type] || 'Other', name: s.name, status: 'Awarded', vendor: S.settings.company.name, division: '',
+      start: e.start || '', end: e.start && num(e.durationDays) ? addDays(e.start, num(e.durationDays)) : '', notes: 'Awarded from ' + e.number + (e.rev ? ' rev ' + e.rev : '') + ' — ' + money(t.secs[s.id].sell) + ' before GST.', estimateId: e.id, _ts: Date.now() });
+    const by = {}; (s.lines || []).forEach(l => { const k = COST_MAP[l.cat] || 'Other'; by[k] = (by[k] || 0) + calcLine(e, l).sell; });
+    Object.entries(by).forEach(([cat, v]) => { if (!v) return; const ctId = uid('ct');
+      batch.set(T.collection('costs').doc(ctId), { id: ctId, tenantId: Cloud.tid, siteId: e.siteId, afeId: null, scopeId: scId, cat, desc: s.name + ' — ' + cat, budget: r2(v), committed: r2(v), actual: 0, forecast: r2(v),
+        vendor: S.settings.company.name, invoice: '', date: d, estimateId: e.id, _ts: Date.now() }); });
+  });
+  try {
+    await batch.commit();
+    e.pushed = { at: Date.now(), scopes: ids }; addLog(e, 'Pushed ' + ids.length + ' awarded scope' + (ids.length === 1 ? '' : 's') + ' to SiteView'); saveEst(e);
+    Cloud.siteLog(e.siteId, 'Proposal ' + e.number + ' awarded — ' + ids.length + ' scope' + (ids.length === 1 ? '' : 's') + ', ' + money0(t.sub) + ' before GST');
+    render(); toast('Scopes and budget added to ' + e.siteName);
+  } catch (x) { console.warn(x); Cloud.denied(x); toast('SiteView did not accept the push: ' + (x.code || x.message), true); }
+}
+function pdfOrToast(e) { try { return buildPdf(e); } catch (x) { console.error(x); toast(x.message || 'PDF failed', true); return null; } }
+async function fileToSiteView(e) {
+  const doc = pdfOrToast(e); if (!doc) return;
+  if (!Cloud.st) return toast('File storage is not available', true);
+  toast('Filing to SiteView…');
+  try { const id = await Cloud.fileDoc(e, doc.output('blob'), pdfName(e), 'Proposals'); e.filedAt = Date.now(); addLog(e, 'Proposal PDF filed to SiteView'); saveEst(e);
+    Cloud.siteLog(e.siteId, 'Proposal ' + e.number + (e.rev ? ' rev ' + e.rev : '') + ' filed', { t: 'doc', id, siteId: e.siteId }); render(); toast('Filed to ' + e.siteName + ' › Proposals'); }
+  catch (x) { console.warn(x); Cloud.denied(x); toast('SiteView refused the file: ' + (x.code || x.message), true); }
+}
+function estCsv(e) {
+  const q = v => { const s = String(v == null ? '' : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const L2 = [['Section', 'Type', 'Optional', 'Category', 'Code', 'Description', 'Qty', 'Unit', 'Unit cost', 'Unit sell', 'Cost', 'Sell'].join(',')];
+  (e.sections || []).forEach(s => (s.lines || []).forEach(l => { const c = calcLine(e, l); L2.push([s.name, s.type, s.optional ? 'yes' : '', l.cat, l.code, l.desc, l.qty, l.unit, l.cost, unitSell(e, l), c.cost, c.sell].map(q).join(',')); }));
+  download(fileSafe(e.number + ' ' + e.title) + '.csv', L2.join('\r\n'), 'text/csv');
+}
+
+/* ===================================================================== events */
+function onClick(ev) {
+  const nav = ev.target.closest('[data-nav]'); if (nav) { ev.preventDefault(); go(nav.dataset.nav); return; }
+  const op = ev.target.closest('[data-open]'); if (op) { go('edit', op.dataset.open, 'pricing'); return; }
+  const tb = ev.target.closest('[data-tab]'); if (tb) { S.tab = tb.dataset.tab; render(); return; }
+  const fs = ev.target.closest('[data-fs]'); if (fs) { S.filter.status = fs.dataset.fs; lsSet(LS.ui, { filter: S.filter }); render(); return; }
+  const lr = ev.target.closest('[data-lib]'); if (lr) { libDialog(lr.dataset.lib); return; }
+  const a = ev.target.closest('[data-act]'); if (!a) return;
+  const act = a.dataset.act, e = curEst(), s = e && a.dataset.sid ? e.sections.find(x => x.id === a.dataset.sid) : null;
+  if (/^(pdf|share|file-sv|email|push)$/.test(act) || a.tagName === 'A') ev.preventDefault();
+  switch (act) {
+    case 'signout': Cloud.signOut(); break;
+    case 'est-menu': estMenu(e); break;
+    case 'sec-menu': secMenu(e, s); break;
+    case 'build': builderDialog(e, a.dataset.type); break;
+    case 'add-sec': { const sec = newSection((e.types || [])[0] || 'General', 'New section'); e.sections.push(sec); saveEst(e); render(); setTimeout(() => { const el = document.querySelector(`[data-sf="name"][data-sid="${sec.id}"]`); if (el) { el.focus(); el.select(); } }, 50); break; }
+    case 'copy-secs': copySections(e); break;
+    case 'add-line': { const l = lineFrom(null); const last = s.lines[s.lines.length - 1]; if (last) { l.cat = last.cat; l.unit = last.unit; } s.lines.push(l); saveEst(e); render(); setTimeout(() => { const el = document.querySelector(`[data-lf="desc"][data-lid="${l.id}"]`); if (el) el.focus(); }, 50); break; }
+    case 'add-lib': libPicker(e, s); break;
+    case 'del-line': { s.lines = s.lines.filter(l => l.id !== a.dataset.lid); saveEst(e); const row = document.querySelector(`[data-lnid="${a.dataset.lid}"]`); if (row) row.remove(); refreshTotals(e); break; }
+    case 'toggle-type': { const k = a.dataset.type; e.types = e.types || []; e.types.includes(k) ? e.types.splice(e.types.indexOf(k), 1) : e.types.push(k); saveEst(e); a.classList.toggle('on'); break; }
+    case 'link-site': linkSite(e); break;
+    case 'unlink-site': Object.assign(e, { siteId: '', siteName: '' }); saveEst(e); render(); break;
+    case 'reload-text': { if (!confirm('Replace the assumptions and exclusions with the standard text for ' + ((e.types || []).join(', ') || 'general work') + '?')) return; const tx = textFor(e.types || []); e.assumptions = tx.assumptions; e.exclusions = tx.exclusions; saveEst(e); render(); break; }
+    case 'detail': e.detail = a.dataset.v; saveEst(e); render(); break;
+    case 'pdf': { const d = pdfOrToast(e); if (d) { d.save(pdfName(e)); addLog(e, 'Proposal PDF downloaded'); saveEst(e, true); } break; }
+    case 'share': { const d = pdfOrToast(e); if (!d) break; const f = new File([d.output('blob')], pdfName(e), { type: 'application/pdf' });
+      if (navigator.canShare && navigator.canShare({ files: [f] })) navigator.share({ files: [f], title: 'Proposal ' + e.number, text: e.title }).catch(() => {}); else { d.save(pdfName(e)); toast('Sharing is not available here — PDF downloaded'); } break; }
+    case 'file-sv': fileToSiteView(e); break;
+    case 'mark-sent': setStatus(e, 'Sent'); break;
+    case 'email': { const t = calcEst(e); location.href = 'mailto:' + encodeURIComponent(e.contactEmail) + '?subject=' + encodeURIComponent('Proposal ' + e.number + ' — ' + e.title) + '&body=' + encodeURIComponent(`Hi ${e.contact || ''},\n\nPlease find attached our proposal ${e.number} for ${e.title}${e.location ? ' at ' + e.location : ''}. The price is ${money(t.sub)} plus GST, valid until ${fdate(e.validUntil)}.\n\nLet me know if you have any questions.\n\n${me().name}\n${S.settings.company.name}`); break; }
+    case 'push': pushToSiteView(e); break;
+    case 'csv-list': { const q = v => { const x = String(v == null ? '' : v); return /[",\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; };
+      download('BidTech estimates ' + today() + '.csv', [['Number', 'Rev', 'Title', 'Client', 'Site', 'Location', 'Types', 'Status', 'Date', 'Valid until', 'Probability', 'Cost', 'Price', 'Margin %', 'Estimator'].join(',')]
+        .concat(estList().map(x => { const t = calcEst(x); return [x.number, x.rev, x.title, x.clientName, x.siteName, x.location, (x.types || []).join('; '), x.status, x.date, x.validUntil, x.probability, t.cost, t.sub, t.marginPct, x.estimator].map(q).join(','); })).join('\r\n'), 'text/csv'); break; }
+    case 'lib-add': libDialog(); break;
+    case 'lib-import': libImport(); break;
+    case 'lib-reset': if (confirm('Add back any starting rates that are missing and reset their prices? Rates you added stay.')) { DEFAULT_LIB.forEach(d => { const i = S.lib.findIndex(x => x.id === d.id || x.code === d.code); if (i >= 0) S.lib[i] = clone(d); else S.lib.push(clone(d)); }); Cloud.saveLib(); render(); } break;
+    case 'lib-csv': download('BidTech rate library.csv', ['Code,Category,Description,Unit,Cost,Sell'].concat(S.lib.map(x => [x.code, x.cat, '"' + String(x.desc).replace(/"/g, '""') + '"', x.unit, x.cost, x.sell].join(','))).join('\r\n'), 'text/csv'); break;
+    case 'text-reset': if (confirm('Restore the starting proposal text?')) { Object.assign(S.settings, { intro: DEFAULT_TEXT.intro, schedule: DEFAULT_TEXT.schedule, payment: DEFAULT_TEXT.payment, text: clone(DEFAULT_SETTINGS.text) }); Cloud.saveSettings(); render(); } break;
+    case 'backup': download('BidTech backup ' + today() + '.json', JSON.stringify({ app: 'bidtech', build: BUILD, at: new Date().toISOString(), estimates: estList(), library: S.lib, settings: S.settings }, null, 1), 'application/json'); break;
+    case 'restore': { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = () => { const f = i.files[0]; if (!f) return; f.text().then(txt => {
+      try { const o = JSON.parse(txt); if (o.app !== 'bidtech') throw new Error('Not a BidTech backup');
+        if (!confirm(`Restore ${o.estimates.length} estimates, ${o.library.length} rates and settings? Estimates with the same id are replaced.`)) return;
+        o.estimates.forEach(x => saveEst(x, true)); S.lib = o.library; Cloud.saveLib(); S.settings = mergeSettings(o.settings); Cloud.saveSettings(); render(); toast('Backup restored');
+      } catch (x) { toast(x.message, true); } }); }; i.click(); break; }
+  }
+}
+function onInput(ev) {
+  const el = ev.target, e = curEst();
+  if (el.id === 'fq') { S.filter.q = el.value; lsSet(LS.ui, { filter: S.filter }); clearTimeout(onInput.t); onInput.t = setTimeout(() => { render(); const f = $('#fq'); f.focus(); f.setSelectionRange(f.value.length, f.value.length); }, 250); return; }
+  if (el.id === 'lq') { libQ = el.value; clearTimeout(onInput.t); onInput.t = setTimeout(() => { render(); const f = $('#lq'); f.focus(); f.setSelectionRange(f.value.length, f.value.length); }, 250); return; }
+  if (el.dataset.set) { setSetting(el.dataset.set, el.value); return; }
+  if (!e) return;
+  const val = el.type === 'checkbox' ? el.checked : el.value;
+  if (el.dataset.f) {
+    const k = el.dataset.f; if (k === 'status') return;
+    e[k] = ['contingency', 'discount', 'gst', 'probability'].includes(k) ? (val === '' ? 0 : num(val)) : val;
+    saveEst(e, true);
+    if (['contingency', 'discount', 'gst'].includes(k)) refreshTotals(e);
+    if (k === 'showRates' || k === 'showOptional') { $('#propBox').innerHTML = proposalHtml(e); }
+    return;
+  }
+  if (el.dataset.mk) { e.markups[el.dataset.mk] = num(val); saveEst(e, true); refreshTotals(e); return; }
+  const s = el.dataset.sid && e.sections.find(x => x.id === el.dataset.sid); if (!s) return;
+  if (el.dataset.sf) {
+    s[el.dataset.sf] = val; saveEst(e, true);
+    if (el.dataset.sf === 'optional') { el.closest('.sec').classList.toggle('opt', !!val); refreshTotals(e); }
+    if (el.dataset.sf === 'narrative') autoGrow(el);
+    return;
+  }
+  if (el.dataset.lf) {
+    const l = s.lines.find(x => x.id === el.dataset.lid); if (!l) return; const k = el.dataset.lf;
+    l[k] = ['qty', 'cost'].includes(k) ? (val === '' ? '' : num(val)) : k === 'sell' ? (val === '' ? '' : num(val)) : val;
+    saveEst(e, true); if (['qty', 'cost', 'sell', 'cat'].includes(k)) refreshTotals(e);
+  }
+}
+function onChange(ev) {
+  const el = ev.target, e = curEst();
+  if (el.id === 'ft') { S.filter.type = el.value; lsSet(LS.ui, { filter: S.filter }); render(); return; }
+  if (el.id === 'lc') { libCat = el.value; render(); return; }
+  if (e && el.dataset.f === 'status' && el.value !== e.status) { setStatus(e, el.value); return; }
+  if (e && el.dataset.f === 'clientName') { const c = S.clients.find(x => x.name === el.value); e.clientId = c ? c.id : ''; if (c && !e.contact) { e.contact = c.contact; e.contactEmail = c.email; e.clientAddr = c.addr; saveEst(e); render(); } }
+  if (e && el.tagName === 'SELECT' && (el.dataset.lf || el.dataset.sf)) onInput(ev);
+  if (e && el.type === 'checkbox') onInput(ev);
+  if (e && S.view === 'edit' && S.tab === 'details' && el.dataset.f === 'title') { const h = $('.ehead .ttl b'); if (h) h.textContent = e.title || 'Untitled estimate'; }
+}
+function wire() {
+  document.addEventListener('click', onClick);
+  $('#main').addEventListener('input', ev => { if (ev.target.type !== 'checkbox' && ev.target.tagName !== 'SELECT') onInput(ev); });
+  $('#main').addEventListener('change', onChange);
+  window.addEventListener('online', () => { Cloud.dot('syncing'); retryPending(); });
+  window.addEventListener('offline', () => Cloud.dot('offline'));
+}
+
+/* ===================================================================== boot */
+async function loadAll() {
+  const [sites, users, rates] = await Promise.all([Cloud.loadSites(), Cloud.loadUsers(), Cloud.loadSvRates()]);
+  if (sites) { S.sites = sites; lsSet(LS.sites, sites); }
+  if (users) { S.users = users; lsSet(LS.users, users); }
+  S.svRates = rates || [];
+  if (!editing()) render();
+}
+function showApp() {
+  $('#gate').classList.add('hidden'); $('#app').classList.remove('hidden');
+  const h = (location.hash || '').slice(1).split('/');
+  if (h[0] === 'edit' && h[1] && S.est[h[1]]) go('edit', h[1], 'pricing'); else if (['list', 'lib', 'more'].includes(h[0])) go(h[0]); else go('home');
+}
+async function onUser(user) {
+  Cloud.uid = user.uid; Cloud.email = user.email;
+  const prof = await Cloud.loadProfile(user.uid);
+  if (!prof || prof.active === false) {
+    $('#gErr').textContent = 'Your account is not active for this workspace yet. Ask your administrator to add you in SiteView.';
+    $('#gErr').classList.remove('hidden'); $('#gate').classList.remove('hidden'); $('#app').classList.add('hidden'); return;
+  }
+  lsSet('bidtech.v1.profile.' + user.uid, prof);
+  Cloud.profile = prof; Cloud.tid = prof.tid || user.uid; Cloud.role = prof.role || ''; Cloud.name = prof.name || user.email;
+  $('#who').innerHTML = `<b>${esc(Cloud.name)}</b><br>${esc(Cloud.role)}`;
+  showApp();
+  if (!canUse()) return;
+  Cloud.attach();
+  loadAll();
+  setTimeout(retryPending, 4000);
+}
+async function boot() {
+  $('#gLogo').src = LOGO_BIG; $('#tLogo').src = LOGO_SMALL;
+  wire();
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  const ok = await Cloud.init();
+  if (ok) {
+    $('#gGo').onclick = async () => {
+      $('#gErr').classList.add('hidden'); $('#gGo').disabled = true; $('#gGo').textContent = 'Signing in…';
+      const r = await Cloud.signIn($('#gEmail').value, $('#gPw').value);
+      $('#gGo').disabled = false; $('#gGo').textContent = 'Sign in';
+      if (r.error) { $('#gErr').textContent = r.error; $('#gErr').classList.remove('hidden'); }
+    };
+    $('#gPw').addEventListener('keydown', e => { if (e.key === 'Enter') $('#gGo').click(); });
+    Cloud.auth.onAuthStateChanged(u => { if (u) onUser(u); else { Cloud.unsub.forEach(x => { try { x(); } catch (e) {} }); Cloud.unsub = []; Cloud.tid = null; $('#gate').classList.remove('hidden'); $('#app').classList.add('hidden'); } });
+  } else {
+    Cloud.dot('local');
+    $('#who').innerHTML = '<b>Local mode</b><br>this device only';
+    showApp();
+  }
+  if (!navigator.onLine) Cloud.dot('offline');
+}
+boot();
+</script>
+</body>
+</html>

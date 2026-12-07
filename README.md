@@ -32,3 +32,17 @@ visitors, photos) live at `/tenants/{tid}/dailyReports`. Sent tickets and comple
 reports are filed as PDFs to the site's `Field Tickets` / `Daily Reports` folders and
 noted in the site activity log. Works offline after the first sign-in. Needs the rules in
 `rules/` published.
+
+## BidTech — estimates and proposals (`/bidtech/`)
+
+Office estimating app on the same accounts and backend, for administrators and project
+managers (field leads and viewers are turned away — it holds costs and margins). Estimates
+for decommissioning, remediation, reclamation and environmental drilling are built from
+sections of priced lines (cost, sell, category markups, contingency, discount, GST) using a
+shared rate library, with quick builders that turn site quantities into a priced section.
+Proposals export as a lettered PDF (lump sum, section prices or full unit-rate breakdown).
+Estimates live at `/tenants/{tid}/estimates`, the rate library and settings at
+`/tenants/{tid}/estLib/library` and `/estLib/settings`. A proposal can be filed to a linked
+site's `Proposals` folder in SiteView, and a won estimate pushes awarded scopes and budget
+lines to that site. Works offline after the first sign-in. Needs the rules in `rules/`
+published.

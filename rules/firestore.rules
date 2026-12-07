@@ -172,6 +172,7 @@ service cloud.firestore {
       match /docs/{id} {
         allow read:   if inTenant(t);
         allow create: if canAdmin(t) || (canField(t) && request.resource.data.source == 'logtech')
+                      || (canEdit(t) && request.resource.data.source == 'bidtech')
                       || (inTenant(t) && licenceOk(t) && request.resource.data.source in ['safetech', 'protech']);
         allow update, delete: if canAdmin(t);
       }
@@ -233,6 +234,11 @@ service cloud.firestore {
                       || (inTenant(t) && resource.data.byUid == request.auth.uid && resource.data.status in ['Draft', 'Submitted', 'Rejected']);
       }
       match /rates/{id}    { allow read: if inTenant(t); allow write: if canAdmin(t); }
+
+      // ---------- estimating (BidTech) ----------
+      // Estimates hold costs and margins, so they are office staff only.
+      match /estimates/{id} { allow read: if inTenant(t) && editRole(); allow write: if canEdit(t); }
+      match /estLib/{id}    { allow read: if inTenant(t) && editRole(); allow write: if canEdit(t); }
 
       // ---------- hours (ProTech timesheets) ----------
       // Everyone logs their own hours; field leads and up can also enter a
