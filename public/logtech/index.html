@@ -1725,6 +1725,14 @@ svg.leaflet-image-layer.leaflet-interactive path {
 .an-tbl input.an-crit { width:74px; border:1px solid var(--ui-line); border-radius:4px; padding:3px 5px; font-size:11px; text-align:center; font-family:inherit; }
 .an-empty { padding:34px 20px; text-align:center; color:var(--soft); font-style:italic; }
 
+/* ===== Soil description builder ===== */
+.db-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.db-lbl { display:block; font-size:10.5px; color:var(--soft); margin:11px 0 5px; text-transform:uppercase; letter-spacing:.5px; }
+.db-chips { display:flex; flex-wrap:wrap; gap:6px; }
+.db-chip { font-size:11.5px; padding:5px 10px; border:1px solid var(--ui-line); border-radius:14px; background:#fff; color:var(--ink); cursor:pointer; font-family:inherit; }
+.db-chip.on { background:var(--forest); border-color:var(--forest); color:#fff; }
+#i-desc-builder { border:1px solid var(--ui-line); border-radius:7px; padding:12px; background:var(--forest-light); }
+
 /* ===== Chain of Custody ===== */
 .coc-list-item { display:flex; align-items:center; gap:12px; padding:11px 14px; border:1px solid var(--ui-line); border-radius:7px; margin-bottom:8px; background:#fff; cursor:pointer; }
 .coc-list-item.active { border-color:var(--forest); box-shadow:0 0 0 2px var(--forest-light); }
@@ -2388,8 +2396,11 @@ svg.leaflet-image-layer.leaflet-interactive path {
     <div class="field"><label id="i-symbol-label">Symbol</label>
       <div class="symbol-picker" id="i-symbol-picker"></div>
     </div>
-    <div class="field"><label>Soil Description</label>
-      <textarea id="i-desc" placeholder="e.g. Silty Clay - trace sand, stiff, low plasticity, dry to damp, dark brown"></textarea>
+    <div class="field"><label>Description builder</label>
+      <div id="i-desc-builder"></div>
+    </div>
+    <div class="field"><label>Soil Description <span style="font-weight:400;color:var(--soft);font-size:11px">(auto-built from the list above — editable)</span></label>
+      <textarea id="i-desc" placeholder="e.g. Silty CLAY, trace sand, dark brown, moist, firm, low plasticity"></textarea>
     </div>
     <div class="field"><label>Photos</label>
       <input type="file" id="i-photo-input" accept="image/*" multiple onchange="addIntervalPhotos(event)">
@@ -3208,8 +3219,61 @@ function onIntervalStandardChange() {
   renderSymbolPicker();
 }
 
+// ============== SOIL DESCRIPTION BUILDER ==============
+const DB_PRIMARY = ['Topsoil','Fill','Clay','Silt','Sand','Gravel','Till','Peat','Organics','Cobbles','Bedrock'];
+const DB_MOD     = ['silty','sandy','clayey','gravelly','organic','peaty'];
+const DB_COLOUR  = ['brown','light brown','dark brown','grey','light grey','dark grey','brown-grey','grey-brown','black','tan','olive','reddish-brown','orange-brown','mottled brown/grey'];
+const DB_MOIST   = ['dry','damp','moist','wet','saturated'];
+const DB_CONS    = ['very soft','soft','firm','stiff','very stiff','hard','very loose','loose','compact','dense','very dense'];
+const DB_PLAS    = ['non-plastic','low','medium','high'];
+const DB_MINOR   = ['trace sand','some sand','trace silt','some silt','trace clay','some clay','trace gravel','some gravel','trace organics','trace rootlets','trace cobbles'];
+const DB_EXTRA   = ['hydrocarbon odour','hydrocarbon staining','sheen','oxidation','mottling','calcareous','rootlets','wood fragments','fill debris','moist to wet'];
+let descBuilder = { primary:'', mod:'', colour:'', moisture:'', consistency:'', plasticity:'', minor:[], extras:[], notes:'' };
+function dbCap(s){ return s ? s.charAt(0).toUpperCase()+s.slice(1) : s; }
+function resetDescBuilder(){ descBuilder = { primary:'', mod:'', colour:'', moisture:'', consistency:'', plasticity:'', minor:[], extras:[], notes:'' }; }
+function dbOpt(list,val){ return '<option value="">—</option>' + list.map(o => `<option ${o===val?'selected':''}>${o}</option>`).join(''); }
+function dbChips(kind){ const arr = descBuilder[kind]; const list = kind==='minor'?DB_MINOR:DB_EXTRA; return list.map(m => `<button type="button" class="db-chip ${arr.includes(m)?'on':''}" onclick="toggleDB('${kind}','${m}')">${m}</button>`).join(''); }
+function renderDescBuilder(){
+  const host = $('i-desc-builder'); if (!host) return;
+  const b = descBuilder;
+  host.innerHTML = `
+    <div class="db-grid">
+      <div class="field"><label>Primary soil</label><select onchange="setDB('primary',this.value)">${dbOpt(DB_PRIMARY,b.primary)}</select></div>
+      <div class="field"><label>Modifier</label><select onchange="setDB('mod',this.value)">${dbOpt(DB_MOD,b.mod)}</select></div>
+      <div class="field"><label>Colour</label><select onchange="setDB('colour',this.value)">${dbOpt(DB_COLOUR,b.colour)}</select></div>
+      <div class="field"><label>Moisture</label><select onchange="setDB('moisture',this.value)">${dbOpt(DB_MOIST,b.moisture)}</select></div>
+      <div class="field"><label>Consistency / density</label><select onchange="setDB('consistency',this.value)">${dbOpt(DB_CONS,b.consistency)}</select></div>
+      <div class="field"><label>Plasticity</label><select onchange="setDB('plasticity',this.value)">${dbOpt(DB_PLAS,b.plasticity)}</select></div>
+    </div>
+    <label class="db-lbl">Minor constituents</label>
+    <div class="db-chips" id="db-minor">${dbChips('minor')}</div>
+    <label class="db-lbl">Observations</label>
+    <div class="db-chips" id="db-extra">${dbChips('extras')}</div>
+    <div class="field" style="margin-top:10px"><label>Other notes</label><input id="db-notes" value="${(b.notes||'').replace(/"/g,'&quot;')}" oninput="descBuilder.notes=this.value;rebuildDesc()"></div>`;
+}
+function setDB(k,v){ descBuilder[k] = v; rebuildDesc(); }
+function toggleDB(kind,val){
+  const arr = descBuilder[kind]; const i = arr.indexOf(val);
+  if (i >= 0) arr.splice(i,1); else arr.push(val);
+  const host = $(kind==='minor'?'db-minor':'db-extra'); if (host) host.innerHTML = dbChips(kind);
+  rebuildDesc();
+}
+function rebuildDesc(){
+  const b = descBuilder; const parts = [];
+  if (b.primary) parts.push((b.mod ? dbCap(b.mod)+' ' : '') + b.primary.toUpperCase());
+  if (b.minor.length) parts.push(b.minor.join(', '));
+  if (b.colour) parts.push(b.colour);
+  if (b.moisture) parts.push(b.moisture);
+  if (b.consistency) parts.push(b.consistency);
+  if (b.plasticity) parts.push(b.plasticity==='non-plastic' ? 'non-plastic' : b.plasticity+' plasticity');
+  if (b.extras.length) parts.push(b.extras.join(', '));
+  if (b.notes && b.notes.trim()) parts.push(b.notes.trim());
+  if (parts.length) $('i-desc').value = parts.join(', ');
+}
+
 function addInterval() {
   editingIntervalIdx = null;
+  resetDescBuilder(); renderDescBuilder();
   const lastTo = state.intervals.length ? state.intervals[state.intervals.length - 1].to : 0;
   const totalDepth = state.header.depth || 6;
   $('i-from').value = lastTo;
@@ -3234,6 +3298,9 @@ function editInterval(idx) {
   $('i-from').value = iv.from;
   $('i-to').value = iv.to;
   $('i-desc').value = iv.desc;
+  if (iv.descParts) descBuilder = Object.assign({ primary:'', mod:'', colour:'', moisture:'', consistency:'', plasticity:'', minor:[], extras:[], notes:'' }, JSON.parse(JSON.stringify(iv.descParts)));
+  else resetDescBuilder();
+  renderDescBuilder();
   $('i-standard').value = iv.standard || '';
   intervalStandardInUse = iv.standard || state.standard || 'USCS';
   applyStandardPlaceholder(iv.standard || null);
@@ -3261,7 +3328,8 @@ function saveInterval() {
   const iv = {
     id: editingIntervalIdx !== null ? state.intervals[editingIntervalIdx].id : 'iv-' + Date.now() + '-' + Math.random().toString(36).slice(2,7),
     from, to, desc, symbol: selectedSymbol, photos: pendingPhotos,
-    standard: overrideStd || null   // null = inherit from log default
+    standard: overrideStd || null,   // null = inherit from log default
+    descParts: JSON.parse(JSON.stringify(descBuilder))  // remembers the builder selections
   };
   if (editingIntervalIdx !== null) {
     state.intervals[editingIntervalIdx] = iv;
