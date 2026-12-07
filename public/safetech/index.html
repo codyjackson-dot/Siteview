@@ -269,7 +269,7 @@ textarea.inp{min-height:76px;resize:vertical}
    24 April 2023) section that requires the record.
    ===================================================================== */
 
-const BUILD = '2026-12-07a';
+const BUILD = '2026-12-07b';
 
 /* ---------- shared option lists ---------- */
 const PPE = ['Hard hat','Safety glasses','Steel-toe boots','Hi-vis','FR coveralls','Work gloves','Hearing protection',
@@ -1143,11 +1143,47 @@ function vNew() {
   });
   return h;
 }
-function startNew(type) {
+const COPY_OFFER = ['flha', 'jsa', 'tailgate'];
+function startNew(type, blank) {
   if (!S.site) { pickSite(() => startNew(type)); return; }
+  const prev = recList().filter(r => r.type === type && siteMatch(r) && r.status !== 'Draft').sort((a, b) => b.at - a.at).slice(0, 5);
+  if (!blank && COPY_OFFER.includes(type) && prev.length) {
+    modal('Start ' + FORM[type].name, `<div class="help" style="font-size:13.5px;margin:10px 0">Copy a recent one from this site and edit what changed, or start blank. Copies keep the tasks, hazards and controls; checklists and signatures start fresh.</div>
+      <div class="card">${prev.map(r => `<div class="row" data-copy="${r.id}"><div class="ic">⧉</div><div class="mid"><div class="t1">${esc(fmtD(r.date))} — ${esc(r.by)}</div>
+        <div class="t2">${esc(copySummary(r))}</div></div><span class="pill ok">Copy</span></div>`).join('')}</div>`,
+      [{ label: 'Start blank', fn: () => { closeModal(); startNew(type, true); } }]);
+    $('#modal .card').onclick = e => { const el = e.target.closest('[data-copy]'); if (el) { closeModal(); duplicateRecord(el.dataset.copy); } };
+    return;
+  }
   const r = newRecord(type);
   ED = { r, mode: 'edit' };
   go('edit');
+}
+function copySummary(r) {
+  const d = r.data || {};
+  if (r.type === 'flha') { const n = (d.controls || []).reduce((s, t) => s + ((t && t.hz) || [1]).length, 0); return (d.task || '').slice(0, 70) + ' · ' + n + ' hazard' + (n === 1 ? '' : 's'); }
+  if (r.type === 'jsa') return (d.job || '') + ' · ' + (d.steps || []).length + ' steps';
+  return (d.topics || d.task || r.number || '').slice(0, 80);
+}
+// a fresh draft for today built from an earlier record: the plan carries over, the sign-offs do not
+function duplicateRecord(id) {
+  const src = S.records[id]; if (!src) return;
+  const f = FORM[src.type];
+  const r = newRecord(src.type);
+  Object.assign(r, { siteId: src.siteId, siteName: src.siteName, siteLoc: src.siteLoc, client: src.client, jobNo: src.jobNo || '', copiedFrom: src.number });
+  const old = normalize(clone(src)).data || {};
+  f.fields.forEach(x => {
+    const v = old[x.id];
+    if (v == null) return;
+    if (['yn', 'sig', 'photos', 'dt', 'time', 'date', 'info', 'h'].includes(x.t)) return;      // re-check, re-sign, re-photo, new times
+    if (x.t === 'crew') { r.data[x.id] = (v || []).filter(p => p && p.name).map(p => ({ name: p.name, company: p.company || '', sig: '' })); if (!r.data[x.id].length) r.data[x.id] = [{ name: me().name, sig: '' }]; return; }
+    if (x.t === 'rows' && x.seed) return;                                                      // working-alone check-ins etc. start from the schedule
+    if (x.t === 'seg' && x.bad && v === x.bad) return;                                         // never carry a failed answer forward
+    r.data[x.id] = clone(v);
+  });
+  ED = { r, mode: 'edit' };
+  go('edit');
+  toast('Copied from ' + fmtD(src.date) + ' — review, then everyone signs');
 }
 
 /* ===================================================================== RECORDS */
@@ -1282,6 +1318,7 @@ function vRecord(id) {
   h += `<h2>Record</h2><div class="card" id="sheetWrap" style="overflow:hidden"><div id="sheetZoom">${sheetHtml(r)}</div></div>
   <div class="btnrow" style="margin:12px 0"><button class="btn" data-act="pdf" data-id="${r.id}">⤓ PDF</button><button class="btn" data-act="print" data-id="${r.id}">⎙ Print</button>
     ${canFile ? `<button class="btn pri" data-act="file" data-id="${r.id}">⇪ ${lastFiled ? 'File again' : 'File to SiteView'}</button>` : ''}</div>
+  <div class="btnrow" style="margin-bottom:12px"><button class="btn" data-act="dup" data-id="${r.id}">⧉ Duplicate for today</button></div>
   ${(r.history || []).length ? `<h2>Revisions</h2><div class="card"><div class="card-b revlog">${r.history.map(x => `<div>Rev ${x.rev + 1} — ${esc(fmtTS(x.at))} by ${esc(x.by)}: ${esc(x.reason)}</div>`).join('')}</div></div>` : ''}
   ${canDelete(r) ? `<div style="margin-top:14px"><button class="btn dgr sm" data-act="delete" data-id="${r.id}">Delete record</button></div>` : ''}`;
   return h;
@@ -1337,7 +1374,7 @@ function vEdit() {
   const { list, base } = edFields();
   const modeTxt = ED.mode === 'revise' ? 'Revision ' + r.rev + ' — ' + esc(r._why || '') : ED.mode === 'close' ? 'Close-out' : r.status === 'Draft' ? 'Draft — saves as you go' : '';
   let h = `<div class="fhead"><div class="ft">${esc(f.name)}</div>
-    <div class="fs">${esc(r.number)} · <span class="ref">Manual ${esc(f.ref)}</span>${modeTxt ? ' · ' + modeTxt : ''}</div>
+    <div class="fs">${esc(r.number)} · <span class="ref">Manual ${esc(f.ref)}</span>${modeTxt ? ' · ' + modeTxt : ''}${r.copiedFrom && ED.mode === 'edit' ? ' · copied from ' + esc(r.copiedFrom) : ''}</div>
     <div class="rgrid" style="margin-top:4px">
       <div class="fld"><label>Date</label><input class="inp" type="date" data-p="date" value="${esc(r.date)}"${ED.mode !== 'edit' ? ' disabled' : ''}></div>
       <div class="fld"><label>Job / AFE #</label><input class="inp" data-p="jobNo" value="${esc(r.jobNo || '')}"></div>
@@ -1731,6 +1768,7 @@ function wire() {
       case 'revise': startRevise(d.id); break;
       case 'closeout': startClose(d.id); break;
       case 'checkin': logCheckin(d.id); break;
+      case 'dup': duplicateRecord(d.id); break;
       case 'pdf': downloadPdf(r); break;
       case 'print': printRec(r); break;
       case 'file': toast('Filing to SiteView…'); fileToSiteView(r); break;
