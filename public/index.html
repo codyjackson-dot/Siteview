@@ -3294,12 +3294,18 @@ function lemTotals(t) {
   // so they belong in the project cost but never on our invoice.
   const third  = (t.third || []).filter(x => !x.direct).reduce((s, x) => s + num(x.amount), 0);
   const direct = (t.third || []).filter(x =>  x.direct).reduce((s, x) => s + num(x.amount), 0);
+  // Accommodation (hotel cost plus markup, 15% unless the rate set says otherwise)
+  // and living-out allowance (per person per day), entered on ProTech tickets.
+  const accomCost = (t.accom || []).reduce((s, a) => s + num(a.rooms || 1) * num(a.nights) * num(a.cost), 0);
+  const accom = accomCost * (1 + (mk.accom === undefined || mk.accom === '' ? 15 : num(mk.accom)) / 100);
+  const loa = (t.loa || []).reduce((s, l) => s + num(l.days) * num(l.rate), 0);
   const marked = labour * (1 + num(mk.labour) / 100)
                + equip * (1 + num(mk.equip) / 100)
                + material * (1 + num(mk.material) / 100)
-               + third * (1 + num(mk.third) / 100);
+               + third * (1 + num(mk.third) / 100)
+               + accom + loa;
   const gst = marked * GST_RATE;
-  return { labour, equip, material, third, direct,
+  return { labour, equip, material, third, direct, accomCost, accom, loa,
            subtotal: marked, gst, total: marked + gst,
            projectCost: marked + direct };
 }
@@ -3489,6 +3495,8 @@ function protechBlock(t) {
   if (subs.length) bits.push('Subsistence claimed: ' + subs.map(esc).join(', '));
   if (trav.length) bits.push('Travel: ' + trav.map(esc).join(', '));
   if (t.crewNotes) bits.push('Crew notes: ' + esc(t.crewNotes));
+  (t.accom || []).forEach(a => bits.push('Hotel: ' + esc(a.hotel || '') + ' — ' + num(a.rooms || 1) + ' room(s) × ' + num(a.nights) + ' night(s)' + (num(a.cost) ? ' at ' + money2(a.cost) + '/night cost' : ' — cost not entered yet')));
+  if ((t.loa || []).length) bits.push('Living allowance: ' + t.loa.map(l => esc(l.name) + ' ' + num(l.days) + ' d').join(', ') + ' — price these in ProTech Finance → Tickets');
   return `<hr class="rule"><div class="note"><b>From ProTech</b>${t.fieldBy ? ' — sent by ' + esc(t.fieldBy) + (t.fieldAt ? ' on ' + fmtTs(t.fieldAt) : '') : ''}</div>
     ${bits.map(b => '<div class="note">' + b + '</div>').join('')}
     ${t.fieldSig ? `<div class="note">Signed on site by <b>${esc(t.fieldSignedBy || 'client representative')}</b>${t.fieldSignedTitle ? ', ' + esc(t.fieldSignedTitle) : ''}${t.fieldSignedAt ? ' on ' + fmtTs(t.fieldSignedAt) : ''}</div>
@@ -3711,12 +3719,17 @@ function applyRates() {
     if (m && !num(l.rate)) { l.rate = m.st; l.otRate = m.ot; }
   });
   (t.equip || []).forEach(e => {
-    const m = (rb.equip || []).find(x => x.desc.toLowerCase() === String(e.desc).toLowerCase());
+    // a unit number in the rate guide wins over a matching description
+    const m = (e.unit && (rb.equip || []).find(x => x.unit && String(x.unit).toLowerCase() === String(e.unit).toLowerCase()))
+      || (rb.equip || []).find(x => String(x.desc || '').toLowerCase() === String(e.desc).toLowerCase());
     if (m && !num(e.rate)) {
       e.rate = e.uom === 'day' ? m.day : m.hr;
       e.standbyRate = m.standby;
     }
+    if (m && !e.desc) e.desc = m.desc;
   });
+  const loaRate = rb.loaRate === undefined || rb.loaRate === '' ? 65 : num(rb.loaRate);
+  (t.loa || []).forEach(l => { if (!num(l.rate)) l.rate = loaRate; });
 }
 
 function saveLem(newStatus) {
@@ -4002,14 +4015,16 @@ function rateDialog(id) {
     <div class="fld"><label>Labour — one per line: <span class="mono-sm">class, straight time, overtime</span></label>
       <textarea name="labour" style="min-height:110px;font-family:var(--mono);font-size:12.5px"
         placeholder="Supervisor, 96, 144&#10;Operator, 78, 117&#10;Labourer, 62, 93">${esc(r ? (r.labour || []).map(x => [x.code, x.st, x.ot].join(', ')).join('\n') : '')}</textarea></div>
-    <div class="fld"><label>Equipment — one per line: <span class="mono-sm">description, hourly, daily, standby</span></label>
+    <div class="fld"><label>Equipment — one per line: <span class="mono-sm">unit #, description, hourly, daily, standby</span> (unit # may be blank)</label>
       <textarea name="equip" style="min-height:110px;font-family:var(--mono);font-size:12.5px"
-        placeholder="Excavator 200, 165, 1320, 82&#10;Dozer D6, 155, 1240, 78&#10;Vac truck, 190, 1520, 95">${esc(r ? (r.equip || []).map(x => [x.desc, x.hr, x.day, x.standby].join(', ')).join('\n') : '')}</textarea></div>
+        placeholder="EX-07, Excavator 200, 165, 1320, 82&#10;DZ-02, Dozer D6, 155, 1240, 78&#10;, Vac truck, 190, 1520, 95">${esc(r ? (r.equip || []).map(x => [x.unit || '', x.desc, x.hr, x.day, x.standby].join(', ')).join('\n') : '')}</textarea></div>
     <div class="grid2">
       <div class="fld"><label>Labour markup %</label><input type="number" name="mkL" value="${r ? num(r.markup.labour) : 0}"></div>
       <div class="fld"><label>Equipment markup %</label><input type="number" name="mkE" value="${r ? num(r.markup.equip) : 0}"></div>
       <div class="fld"><label>Material markup %</label><input type="number" name="mkM" value="${r ? num(r.markup.material) : 15}"></div>
       <div class="fld"><label>Third-party markup %</label><input type="number" name="mkT" value="${r ? num(r.markup.third) : 10}"></div>
+      <div class="fld"><label>Hotel markup % (on cost)</label><input type="number" name="mkA" value="${r && r.markup.accom !== undefined && r.markup.accom !== '' ? num(r.markup.accom) : 15}"></div>
+      <div class="fld"><label>LOA $ per person per day</label><input type="number" name="loaRate" value="${r && r.loaRate !== undefined && r.loaRate !== '' ? num(r.loaRate) : 65}"></div>
     </div>
     ${r ? '<button class="btn dgr sm" id="rateDel">Delete this rate set</button>' : ''}`,
     [{ label:'Cancel', cls:'btn', fn: closeModal },
@@ -4019,9 +4034,13 @@ function rateDialog(id) {
         const o = {
           clientId: mv('clientId') || null,
           labour: parse($('[name=labour]', $('#mBody')).value, ['code','st','ot']),
-          equip:  parse($('[name=equip]', $('#mBody')).value, ['desc','hr','day','standby']),
+          // ProTech rate guides keep a unit # per machine: five fields carry it, four (older sets) do not
+          equip:  $('[name=equip]', $('#mBody')).value.split('\n').map(l => l.split(',').map(x => x.trim())).filter(p => p.some(Boolean))
+            .map(p => p.length >= 5 ? { unit: p[0], desc: p[1], hr: p[2] || '', day: p[3] || '', standby: p[4] || '' }
+                                    : { unit: '', desc: p[0], hr: p[1] || '', day: p[2] || '', standby: p[3] || '' }),
           markup: { labour: num(mv('mkL')), equip: num(mv('mkE')),
-                    material: num(mv('mkM')), third: num(mv('mkT')) }
+                    material: num(mv('mkM')), third: num(mv('mkT')), accom: num(mv('mkA')) },
+          loaRate: num(mv('loaRate'))
         };
         if (r) Object.assign(r, o);
         else S.rates.push(Object.assign({ id: uid('rt'), tenantId: UI.tenant }, o));
@@ -4117,6 +4136,12 @@ async function printLem(id) {
       <tbody>${t.third.map(x => `<tr><td>${esc(x.vendor)}</td><td>${esc(x.desc)}</td>
         <td>${x.direct ? 'Direct to client' : 'Rebilled'}</td>
         <td class="r">${money2(x.amount)}</td></tr>`).join('')}</tbody></table>` : ''}
+
+    ${(t.accom || []).length || (t.loa || []).length ? `<h3>Accommodation &amp; living allowance</h3><table class="pr-tbl">
+      <thead><tr><th>Item</th><th>Detail</th><th class="r">Amount</th></tr></thead>
+      <tbody>${(t.accom || []).map(a => `<tr><td>${esc(a.hotel || 'Hotel')}</td><td>${num(a.rooms || 1)} room(s) × ${num(a.nights)} night(s)${a.guests ? ' — ' + esc(a.guests) : ''}</td><td class="r"></td></tr>`).join('')}
+        ${tot.accom ? `<tr><td colspan="2">Accommodation (cost plus markup)</td><td class="r">${money2(tot.accom)}</td></tr>` : ''}
+        ${(t.loa || []).map(l => `<tr><td>Living allowance</td><td>${esc(l.name)} — ${num(l.days)} day(s) × ${money2(l.rate)}</td><td class="r">${money2(num(l.days) * num(l.rate))}</td></tr>`).join('')}</tbody></table>` : ''}
 
     <table class="pr-tbl" style="margin-top:14px;width:auto;min-width:280px;margin-left:auto">
       <tbody>

@@ -271,6 +271,12 @@ textarea.inp{min-height:76px;resize:vertical}
 .sheet .sigs .sl img{max-height:48px}
 .sheet .sigs .sn{font-size:10px;margin-top:3px}
 .sheet .num{text-align:right}
+
+.rgt .rgh,.rgt .rgr{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,.8fr) minmax(0,.8fr) 34px;gap:6px;align-items:center}
+.rgt .rge{grid-template-columns:minmax(0,.7fr) minmax(0,1.6fr) minmax(0,.75fr) minmax(0,.75fr) minmax(0,.75fr) 34px}
+.rgt .rgh{font-size:11px;font-weight:700;color:var(--soft);text-transform:uppercase;letter-spacing:.03em;margin-bottom:4px}
+.rgt .rgr{margin-bottom:6px}.rgt .rgr .inp{padding:8px 7px;font-size:14px;min-width:0}.rgt .rgr .btn.sm{padding:6px 0;width:34px}
+@media(max-width:520px){.rgt .rge{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 34px}.rgt .rge>:nth-child(2){grid-column:2/5}.rgt .rge>:nth-child(1){grid-column:1/2}.rgt .rgh.rge span:nth-child(n+3){display:none}}
 </style>
 </head>
 <body>
@@ -557,7 +563,8 @@ const Cloud = {
     return {
       rates: (rates || S.refs.rates).filter(r => r.kind !== 'settings').map(r => ({
         clientId: r.clientId || '', labour: (r.labour || []).map(x => x.code).filter(Boolean),
-        equip: (r.equip || []).map(x => x.desc).filter(Boolean)
+        equip: (r.equip || []).map(x => x.desc).filter(Boolean),
+        units: (r.equip || []).filter(x => x.unit).map(x => ({ unit: String(x.unit), desc: x.desc || '' }))
       })),
       scopes: (scopes || S.refs.scopes).map(x => ({ id: x.id, siteId: x.siteId, name: x.name || '' })),
       afes: (afes || S.refs.afes).map(x => ({ id: x.id, siteId: x.siteId, number: x.number || '' }))
@@ -611,6 +618,8 @@ function ratesFor(clientId) {
 }
 function fleet() {
   const m = {};
+  (S.refs.rates || []).forEach(r => (r.units || []).forEach(x => { if (!(x.unit in m)) m[x.unit] = x.desc; }));
+  (S.rateBook || []).forEach(r => (r.equip || []).forEach(x => { if (x.unit && !(x.unit in m)) m[String(x.unit)] = x.desc || ''; }));
   (S.settings.units || '').split('\n').forEach(l => { const [u, ...d] = l.split(','); if (u && u.trim()) m[u.trim()] = d.join(',').trim(); });
   list('tickets').forEach(t => (t.equip || []).forEach(e => { if (e.unit && !(e.unit in m)) m[e.unit] = e.desc || ''; }));
   return m;
@@ -638,7 +647,7 @@ function newTicket() {
     siteId: s.id || '', siteName: s.name || '', siteLoc: s.loc || '', client: s.client || '', clientId: s.clientId || '',
     scopeId: '', afeId: '', workType: normWT(((list('tickets').filter(x => x.siteId && x.siteId === s.id && x.workType).sort((a, b) => b.updated - a.updated)[0]) || {}).workType) || normWT(s.workType) || '',
     date: today(), supervisor: me().name, workDesc: '', weather: '', notes: '', crewNotes: '',
-    labour: [], equip: [], material: [], third: [],
+    labour: [], equip: [], material: [], third: [], accom: [], loa: [],
     status: 'Draft', signedBy: '', signedAt: null, sig: '', approvedBy: '', approvedAt: null, invoiceId: null,
     by: me().name, at: Date.now(), source: 'protech', byUid: me().uid,
     fieldSig: '', fieldSignedBy: '', fieldSignedTitle: '', fieldSignedAt: null, sigKey: '', supSig: '',
@@ -654,14 +663,17 @@ const blankLine = {
   units: () => ({ unit: '', desc: '', hours: '' }),
   qty: () => ({ item: '', qty: '', uom: '' }),
   delays: () => ({ cause: '', hrs: '', note: '' }),
-  visitors: () => ({ name: '', company: '', purpose: '' })
+  visitors: () => ({ name: '', company: '', purpose: '' }),
+  accom: () => ({ hotel: '', guests: '', rooms: 1, nights: 1, cost: '' }),
+  loa: () => ({ name: '', days: 1, rate: '' })
 };
 const ticketEditable = t => FIELD_STATUS.includes(t.status) && (isField() || t.source === 'protech');
 const contentKey = t => JSON.stringify([t.date, t.siteId, t.workDesc,
   (t.labour || []).map(l => [l.name, l.cls, l.st, l.ot, l.travelHrs, !!l.subDay]),
   (t.equip || []).map(e => [e.unit, e.desc, e.qty, e.uom, e.standby]),
   (t.material || []).map(m => [m.desc, m.qty, m.uom]),
-  (t.third || []).map(x => [x.vendor, x.desc, x.amount, !!x.direct])]);
+  (t.third || []).map(x => [x.vendor, x.desc, x.amount, !!x.direct]),
+  (t.accom || []).map(a => [a.hotel, a.rooms, a.nights]), (t.loa || []).map(l => [l.name, l.days])]);
 const sigStale = t => !!t.fieldSig && t.sigKey !== contentKey(t);
 const STATUS_NOTE = {
   'Draft': 'Draft — not sent yet',
@@ -686,6 +698,8 @@ function validateTicket(t) {
   for (const l of lab) { if (!l.name) return 'Labour: every line needs a name'; if (!num(l.st) && !num(l.ot)) return 'Labour: hours for ' + l.name; }
   for (const e of eq) { if (!e.desc && !e.unit) return 'Equipment: give each line a unit or description'; if (!num(e.qty) && !num(e.standby)) return 'Equipment: quantity for ' + (e.unit || e.desc); }
   for (const m of (t.material || [])) if ((m.desc || m.qty) && (!m.desc || !num(m.qty))) return 'Material: description and quantity on every line';
+  for (const a of (t.accom || [])) if (!a.hotel || !num(a.nights)) return 'Accommodation: hotel and nights on every line';
+  for (const l of (t.loa || [])) if (!num(l.days)) return 'Living allowance: days for ' + l.name;
   return null;
 }
 function tidyTicket(t) {
@@ -693,6 +707,8 @@ function tidyTicket(t) {
   t.equip = (t.equip || []).filter(e => e.unit || e.desc || e.qty || e.standby);
   t.material = (t.material || []).filter(m => m.desc || m.qty);
   t.third = (t.third || []).filter(x => x.vendor || x.desc || x.amount);
+  t.accom = (t.accom || []).filter(a => a.hotel || num(a.cost) || a.guests);
+  t.loa = (t.loa || []).filter(l => l.name);
 }
 async function sendTicket() {
   const t = ED.r; tidyTicket(t);
@@ -705,6 +721,7 @@ async function sendTicket() {
   const resend = !!t.fieldAt;
   t.status = 'Field complete'; t.fieldBy = me().name; t.fieldAt = Date.now();
   if (resend) t.rev = (t.rev || 0) + 1;
+  if (!(t.loa || []).length && t.labour.some(l => l.subDay)) t.loa = t.labour.filter(l => l.subDay && l.name).map(l => ({ name: l.name, days: 1, rate: '' }));
   if (t.labour.length && S.settings.crewHours) crewHoursFromTicket(t);
   saveRec('tickets', t, true);
   ED = null;
@@ -1352,6 +1369,7 @@ function vTicket(id) {
       ${ed ? `<button class="btn pri" data-act="edit-ticket" data-id="${t.id}">${t.status === 'Draft' ? 'Continue' : 'Edit'}</button>` : ''}
       <button class="btn" data-act="pdf" data-kind="tickets" data-id="${t.id}">PDF</button>
       <button class="btn" data-act="print" data-kind="tickets" data-id="${t.id}">Print</button>
+      ${canBill() && !['Draft'].includes(t.status) ? `<button class="btn" data-act="tpriced" data-id="${t.id}">Priced PDF</button><button class="btn" data-act="tpriced-print" data-id="${t.id}">Print priced</button><button class="btn" data-act="tpriced-email" data-id="${t.id}">Email client</button>` : ''}
       ${t.siteId && t.status !== 'Draft' ? `<button class="btn" data-act="file" data-kind="tickets" data-id="${t.id}">File to SiteView</button>` : ''}
       ${canDel ? `<button class="btn dgr" data-act="delete" data-kind="tickets" data-id="${t.id}">Delete</button>` : ''}
     </div>
@@ -1461,6 +1479,17 @@ function edTicket(t) {
       ${fld('Description', inp('third.' + i + '.desc', x.desc, ' placeholder="Vac truck, 6 h, ticket #…"'), 'full')}
     </div><label class="ck-l"><input type="checkbox" data-k="third.${i}.direct"${x.direct ? ' checked' : ''}> Vendor bills the client directly</label>`)).join('')
     + `<div style="margin-top:10px"><button type="button" class="btn sm" data-add="third">+ Third party</button></div>`);
+  h += sec('Accommodation &amp; living allowance', (t.accom || []).map((a, i) => lineWrap('accom', i, `<div class="g4">
+      ${fld('Hotel', inp('accom.' + i + '.hotel', a.hotel, ' placeholder="Drayton Valley Super 8"'), 'full')}
+      ${fld('Rooms', `<input class="inp" type="number" inputmode="numeric" data-k="accom.${i}.rooms" value="${esc(a.rooms)}">`)}
+      ${fld('Nights', `<input class="inp" type="number" inputmode="numeric" data-k="accom.${i}.nights" value="${esc(a.nights)}">`)}
+      ${fld('Cost / night $', `<input class="inp" type="number" step="0.01" inputmode="decimal" data-k="accom.${i}.cost" value="${esc(a.cost)}" placeholder="before GST">`, '" style="grid-column:span 2')}
+      ${fld('Who stayed', inp('accom.' + i + '.guests', a.guests, ' list="teamList"'), 'full')}</div>`)).join('')
+    + (t.loa || []).map((l, i) => lineWrap('loa', i, `<div class="g3">
+      ${fld('Living allowance — name', inp('loa.' + i + '.name', l.name, ' list="teamList"'), '" style="grid-column:span 2')}
+      ${fld('Days', `<input class="inp" type="number" step="0.5" inputmode="decimal" data-k="loa.${i}.days" value="${esc(l.days)}">`)}</div>`)).join('')
+    + `<div class="btnrow" style="margin-top:10px"><button type="button" class="btn sm" data-add="accom">+ Hotel</button><button type="button" class="btn sm" data-add="loa">+ LOA</button><button type="button" class="btn sm" data-act="loa-crew">LOA for the crew</button></div>
+      <div class="help" style="font-size:12px;color:var(--soft);margin-top:6px">Hotels are billed at cost plus markup; LOA per person per day. Leave the hotel cost blank if you don't have it — the office fills it in.</div>`);
   h += sec('Notes for the office', `<div class="fld"><textarea class="inp" data-k="crewNotes" placeholder="Anything the office should know before pricing — standby reasons, extra work requested, etc.">${esc(t.crewNotes)}</textarea></div>`);
   h += sec('Client sign-off', `${stale ? '<div class="banner warn" style="margin-top:10px">The ticket changed after it was signed. Have the client sign again.</div>' : ''}
     <div class="g2">${fld('Client representative', inp('fieldSignedBy', t.fieldSignedBy, ' placeholder="Name"'))}${fld('Company / title', inp('fieldSignedTitle', t.fieldSignedTitle, ' placeholder="Consultant, Petrus Resources"'))}</div>
@@ -1619,6 +1648,7 @@ async function edClick(e) {
   }
   if (ED.kind === 'price' || ED.kind === 'invb') {
     if (d.act === 'cancel') { const k = ED.kind, id = r.id; ED = null; if (k === 'invb' && S.inv[id]) go('invview', id); else go('money'); return true; }
+    if (d.act === 'price-pdf') { downloadPdf('tickets', r, true); return true; }
     if (d.act && d.act.indexOf('price-') === 0) { await priceAction(d.act); return true; }
     if (d.act === 'inv-save') { saveInvoice(); return true; }
     return false;
@@ -1633,6 +1663,7 @@ async function edClick(e) {
     case 'complete-report': clearTimeout(autoT); completeReport(); return true;
     case 'pull-hours': pullHours(); return true;
     case 'fill-ticket': fillFromTicket(); return true;
+    case 'loa-crew': { const have = new Set((r.loa || []).map(l => String(l.name).toLowerCase())); r.loa = (r.loa || []).concat((r.labour || []).filter(l => l.name && !have.has(l.name.toLowerCase())).map(l => ({ name: l.name, days: 1, rate: '' }))); queueAutosave(); reEdit(); return true; }
   }
   return false;
 }
@@ -1671,28 +1702,56 @@ const kv = pairs => `<table>${pairs.reduce((rows, p, i) => { if (i % 2 === 0) ro
   .map(r => '<tr>' + r.map(p => `<td class="k">${esc(p[0])}</td><td>${esc(p[1] == null ? '' : p[1])}</td>`).join('') + (r.length < 2 ? '<td class="k"></td><td></td>' : '') + '</tr>').join('')}</table>`;
 const secT = t => `<div class="sec-t">${esc(t)}</div>`;
 const txt = s => esc(s || '').replace(/\n/g, '<br>');
-function ticketSheet(t) {
+function ticketSheet(t, priced) {
   const site = siteById(t.siteId) || {};
   const scope = (S.refs.scopes || []).find(x => x.id === t.scopeId); const afe = (S.refs.afes || []).find(x => x.id === t.afeId);
-  let h = `<div class="sheet">${sheetTop('FIELD TICKET', t.number + (t.rev ? ' rev ' + t.rev : '') + ' · ' + fmtD(t.date))}` +
+  const P = !!priced; const x = P ? lemTotals(t) : null; const m$ = v => num(v) ? money(v) : '';
+  const rg = P ? rateBook(t.clientId) : null;
+  let h = `<div class="sheet">${sheetTop(P ? 'FIELD TICKET — PRICED' : 'FIELD TICKET', t.number + (t.rev ? ' rev ' + t.rev : '') + ' · ' + fmtD(t.date))}` +
     kv([['Client', t.client || site.client || ''], ['Date', fmtD(t.date)], ['Site', t.siteName || site.name || ''], ['Location', t.siteLoc || site.loc || ''],
-      ['Supervisor', t.supervisor], ['Conditions', t.weather], ['Scope', scope ? scope.name : ''], ['AFE', afe ? afe.number : ''], ['Work type', normWT(t.workType)]]);
+      ['Supervisor', t.supervisor], ['Conditions', t.weather], ['Scope', scope ? scope.name : ''], ['AFE', afe ? afe.number : (site.po || '')], ['Work type', normWT(t.workType)]]);
   h += secT('Work performed') + `<table><tr><td style="min-height:40px">${txt(t.workDesc)}</td></tr></table>`;
-  if ((t.labour || []).length) h += secT('Labour') + `<table><tr><th>Name</th><th>Position</th><th class="num">ST h</th><th class="num">OT h</th><th class="num">Travel h</th><th>Sub</th></tr>
-    ${t.labour.map(l => `<tr><td>${esc(l.name)}</td><td>${esc(l.cls)}</td><td class="num">${hh(l.st)}</td><td class="num">${hh(l.ot)}</td><td class="num">${num(l.travelHrs) ? hh(l.travelHrs) : ''}</td><td>${l.subDay ? 'Yes' : ''}</td></tr>`).join('')}
-    <tr><td colspan="2"><b>Total</b></td><td class="num"><b>${hh(t.labour.reduce((s, l) => s + num(l.st), 0))}</b></td><td class="num"><b>${hh(t.labour.reduce((s, l) => s + num(l.ot), 0))}</b></td><td class="num">${hh(t.labour.reduce((s, l) => s + num(l.travelHrs), 0))}</td><td>${t.labour.filter(l => l.subDay).length || ''}</td></tr></table>`;
-  if ((t.equip || []).length) h += secT('Equipment') + `<table><tr><th>Unit</th><th>Description</th><th class="num">Qty</th><th>Per</th><th class="num">Standby h</th></tr>
-    ${t.equip.map(e => `<tr><td>${esc(e.unit)}</td><td>${esc(e.desc)}</td><td class="num">${esc(e.qty)}</td><td>${esc(e.uom)}</td><td class="num">${esc(e.standby)}</td></tr>`).join('')}</table>`;
-  if ((t.material || []).length) h += secT('Material') + `<table><tr><th>Description</th><th class="num">Qty</th><th>Unit</th></tr>
-    ${t.material.map(m => `<tr><td>${esc(m.desc)}</td><td class="num">${esc(m.qty)}</td><td>${esc(m.uom)}</td></tr>`).join('')}</table>`;
+  if ((t.labour || []).length) {
+    const otR = l => num(l.otRate) || num(l.rate) * 1.5;
+    h += secT('Labour') + `<table><tr><th>Name</th><th>Position</th><th class="num">ST h</th><th class="num">OT h</th>${P ? '<th class="num">ST rate</th><th class="num">OT rate</th><th class="num">Amount</th>' : '<th class="num">Travel h</th><th>Sub</th>'}</tr>
+    ${t.labour.map(l => `<tr><td>${esc(l.name)}</td><td>${esc(l.cls)}</td><td class="num">${hh(l.st)}</td><td class="num">${hh(l.ot)}</td>${P
+      ? `<td class="num">${m$(l.rate)}</td><td class="num">${num(l.ot) ? money(otR(l)) : ''}</td><td class="num">${money(num(l.st) * num(l.rate) + num(l.ot) * otR(l) + num(l.sub) + num(l.travel))}</td>`
+      : `<td class="num">${num(l.travelHrs) ? hh(l.travelHrs) : ''}</td><td>${l.subDay ? 'Yes' : ''}</td>`}</tr>`).join('')}
+    <tr><td colspan="2"><b>Total</b></td><td class="num"><b>${hh(t.labour.reduce((s, l) => s + num(l.st), 0))}</b></td><td class="num"><b>${hh(t.labour.reduce((s, l) => s + num(l.ot), 0))}</b></td>${P ? `<td></td><td></td><td class="num"><b>${money(x.labour)}</b></td>` : `<td class="num">${hh(t.labour.reduce((s, l) => s + num(l.travelHrs), 0))}</td><td>${t.labour.filter(l => l.subDay).length || ''}</td>`}</tr></table>`;
+  }
+  if ((t.equip || []).length) h += secT('Equipment') + `<table><tr><th>Unit</th><th>Description</th><th class="num">Qty</th><th>Per</th><th class="num">Standby h</th>${P ? '<th class="num">Rate</th><th class="num">Standby rate</th><th class="num">Amount</th>' : ''}</tr>
+    ${t.equip.map(e => `<tr><td>${esc(e.unit)}</td><td>${esc(e.desc)}</td><td class="num">${esc(e.qty)}</td><td>${esc(e.uom)}</td><td class="num">${esc(e.standby)}</td>${P ? `<td class="num">${m$(e.rate)}</td><td class="num">${num(e.standby) ? m$(e.standbyRate) : ''}</td><td class="num">${money(num(e.qty) * num(e.rate) + num(e.standby) * num(e.standbyRate))}</td>` : ''}</tr>`).join('')}
+    ${P ? `<tr><td colspan="7"><b>Total</b></td><td class="num"><b>${money(x.equip)}</b></td></tr>` : ''}</table>`;
+  if ((t.material || []).length) h += secT('Material') + `<table><tr><th>Description</th><th class="num">Qty</th><th>Unit</th>${P ? '<th class="num">Unit price</th><th class="num">Amount</th>' : ''}</tr>
+    ${t.material.map(m => `<tr><td>${esc(m.desc)}</td><td class="num">${esc(m.qty)}</td><td>${esc(m.uom)}</td>${P ? `<td class="num">${m$(m.price)}</td><td class="num">${money(num(m.qty) * num(m.price))}</td>` : ''}</tr>`).join('')}</table>`;
   if ((t.third || []).length) h += secT('Third party') + `<table><tr><th>Vendor</th><th>Description</th><th>Billing</th><th class="num">Amount</th></tr>
-    ${t.third.map(x => `<tr><td>${esc(x.vendor)}</td><td>${esc(x.desc)}</td><td>${x.direct ? 'Direct to client' : 'Rebilled'}</td><td class="num">${num(x.amount) ? '$' + num(x.amount).toFixed(2) : ''}</td></tr>`).join('')}</table>`;
-  if (t.crewNotes) h += secT('Notes') + `<table><tr><td>${txt(t.crewNotes)}</td></tr></table>`;
+    ${t.third.map(y => `<tr><td>${esc(y.vendor)}</td><td>${esc(y.desc)}</td><td>${y.direct ? 'Direct to client' : 'Rebilled'}</td><td class="num">${num(y.amount) ? '$' + num(y.amount).toFixed(2) : ''}</td></tr>`).join('')}</table>`;
+  if ((t.accom || []).length || (t.loa || []).length) {
+    h += secT('Accommodation & living allowance') + `<table><tr><th>Item</th><th>Detail</th><th class="num">${P ? 'Amount' : 'Qty'}</th></tr>
+      ${(t.accom || []).map(a => `<tr><td>${esc(a.hotel || 'Hotel')}</td><td>${num(a.rooms || 1)} room(s) × ${num(a.nights)} night(s)${a.guests ? ' — ' + esc(a.guests) : ''}${P && num(a.cost) ? ' · ' + money(a.cost) + '/night + ' + x.accomPct + '%' : ''}</td>
+        <td class="num">${P ? money(num(a.rooms || 1) * num(a.nights) * num(a.cost) * (1 + x.accomPct / 100)) : num(a.rooms || 1) * num(a.nights) + ' room-nights'}</td></tr>`).join('')}
+      ${(t.loa || []).map(l => `<tr><td>Living allowance</td><td>${esc(l.name)}${P && num(l.rate) ? ' · ' + money(l.rate) + '/day' : ''}</td><td class="num">${P ? money(num(l.days) * num(l.rate)) : hh(l.days) + ' day(s)'}</td></tr>`).join('')}</table>`;
+  }
+  if (t.crewNotes && !P) h += secT('Notes') + `<table><tr><td>${txt(t.crewNotes)}</td></tr></table>`;
+  if (P) {
+    const mk = x.mk || {};
+    h += `<table style="width:auto;min-width:300px;margin:10px 0 0 auto">
+      ${x.labour ? `<tr><td>Labour${num(mk.labour) ? ' (+' + num(mk.labour) + '%)' : ''}</td><td class="num">${money(x.L)}</td></tr>` : ''}
+      ${x.equip ? `<tr><td>Equipment${num(mk.equip) ? ' (+' + num(mk.equip) + '%)' : ''}</td><td class="num">${money(x.E)}</td></tr>` : ''}
+      ${x.material ? `<tr><td>Material${num(mk.material) ? ' (+' + num(mk.material) + '%)' : ''}</td><td class="num">${money(x.M)}</td></tr>` : ''}
+      ${x.third ? `<tr><td>Third party${num(mk.third) ? ' (+' + num(mk.third) + '%)' : ''}</td><td class="num">${money(x.T)}</td></tr>` : ''}
+      ${x.A ? `<tr><td>Accommodation (cost + ${x.accomPct}%)</td><td class="num">${money(x.A)}</td></tr>` : ''}${x.O ? `<tr><td>Living allowance</td><td class="num">${money(x.O)}</td></tr>` : ''}
+      <tr><td><b>Subtotal</b></td><td class="num"><b>${money(x.subtotal)}</b></td></tr><tr><td>GST 5%</td><td class="num">${money(x.gst)}</td></tr>
+      <tr><td><b>Ticket total</b></td><td class="num"><b>${money(x.total)}</b></td></tr>
+      ${x.direct ? `<tr><td>Billed direct to you by vendors</td><td class="num">${money(x.direct)}</td></tr>` : ''}</table>`;
+  }
   const stale = sigStale(t);
-  h += `<div class="sigs"><div><div class="sl">${t.fieldSig && !stale ? `<img src="${t.fieldSig}">` : ''}</div>
-      <div class="sn">Client representative: <b>${esc(t.fieldSignedBy || '')}</b>${t.fieldSignedTitle ? ' — ' + esc(t.fieldSignedTitle) : ''}${t.fieldSignedAt && !stale ? ' · ' + esc(fmtTS(t.fieldSignedAt)) : ''}</div></div>
+  const sig = t.sig || (!stale && t.fieldSig) || '';
+  h += `<div class="sigs"><div><div class="sl">${sig ? `<img src="${sig}">` : ''}</div>
+      <div class="sn">Client representative: <b>${esc(t.signedBy || t.fieldSignedBy || '')}</b>${t.fieldSignedTitle ? ' — ' + esc(t.fieldSignedTitle) : ''}${(t.signedAt || t.fieldSignedAt) && sig ? ' · ' + esc(fmtTS(t.signedAt || t.fieldSignedAt)) : ''}</div></div>
     <div><div class="sl">${t.supSig ? `<img src="${t.supSig}">` : ''}</div><div class="sn">Supervisor: <b>${esc(t.supervisor || '')}</b></div></div></div>
-    <div class="note-s">Field copy — hours and quantities as performed. Rates are applied by Retired Environmental and shown on the invoice. ${t.fieldAt ? 'Sent from the field ' + esc(fmtTS(t.fieldAt)) + ' by ' + esc(t.fieldBy) + '.' : 'Draft — not yet sent.'}</div>`;
+    <div class="note-s">${P ? `Priced copy — rates from the ${esc(rg.name || (rg.clientId ? 'client' : 'general') + ' rate guide')}${rg.effective ? ' effective ' + esc(fmtD(rg.effective)) : ''}, before GST unless shown. Final amounts are on the invoice.`
+      : `Field copy — hours and quantities as performed. Rates are applied by Retired Environmental and shown on the invoice. ${t.fieldAt ? 'Sent from the field ' + esc(fmtTS(t.fieldAt)) + ' by ' + esc(t.fieldBy) + '.' : 'Draft — not yet sent.'}`}</div>`;
   return h + sheetFoot() + '</div>';
 }
 function reportSheet(r) {
@@ -1745,17 +1804,17 @@ async function buildPdf(html, label) {
   }
   return pdf.output('blob');
 }
-const sheetFor = (kind, r) => kind === 'tickets' ? ticketSheet(r) : kind === 'inv' ? invoiceSheet(r) : reportSheet(r);
-async function downloadPdf(kind, r) {
+const sheetFor = (kind, r, priced) => kind === 'tickets' ? ticketSheet(r, priced) : kind === 'inv' ? invoiceSheet(r) : kind === 'rate' ? rateSheet(r) : reportSheet(r);
+async function downloadPdf(kind, r, priced) {
   toast('Building PDF…');
   try {
-    const b = await buildPdf(sheetFor(kind, r), r.number);
+    const b = await buildPdf(sheetFor(kind, r, priced), r.number || r.name || 'Rates');
     const a = document.createElement('a'); a.href = URL.createObjectURL(b);
-    a.download = (kind === 'inv' ? 'Invoice ' + r.number + ' ' + (r.clientName || '') : r.number + (kind === 'tickets' ? ' Field ticket' : ' Daily report')) + '.pdf';
+    a.download = (kind === 'inv' ? 'Invoice ' + r.number + ' ' + (r.clientName || '') : kind === 'rate' ? 'Rate schedule ' + (r.name || '') : r.number + (kind === 'tickets' ? (priced ? ' Priced ticket' : ' Field ticket') : ' Daily report')) + '.pdf';
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   } catch (e) { toast(e.message || 'PDF failed', true); }
 }
-function printRec(kind, r) { $('#printArea').innerHTML = sheetFor(kind, r); setTimeout(() => window.print(), 150); }
+function printRec(kind, r, priced) { $('#printArea').innerHTML = sheetFor(kind, r, priced); setTimeout(() => window.print(), 150); }
 
 /* ===================================================================== EVENTS */
 function wire() {
@@ -1765,6 +1824,7 @@ function wire() {
   main.addEventListener('input', e => {
     if (S.view === 'edit') { if (e.target.dataset.siteOf) return; return edInput(e); }
     if (payInput(e)) return;
+    if (rgInput(e)) return;
     if (e.target.id === 'rcSearch') { S.rcQ = e.target.value; render(); const el = $('#rcSearch'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); return; }
     if (e.target.id === 'recSearch') { S.filter.q = e.target.value; render(); const el = $('#recSearch'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
   });
@@ -1784,6 +1844,7 @@ function wire() {
     if (S.view !== 'edit' && rcClick(e)) return;
     if (S.view === 'money' && canBill() && anClick(e)) return;
     if (S.view !== 'edit' && isAdmin() && payClick(e)) return;
+    if (S.view !== 'edit' && canBill() && rgClick(e)) return;
     if (S.view !== 'edit' && canBill() && billClick(e)) return;
     const t = e.target.closest('[data-nav],[data-tick],[data-rep],[data-act],[data-hrs],[data-htab],[data-wk],[data-appr],[data-rej],[data-person]'); if (!t) return;
     const d = t.dataset;
@@ -1827,6 +1888,21 @@ function wire() {
       case 'refresh': await loadAll(); toast('Sites, team and rate book refreshed'); return render();
       case 'signout': if (confirm('Sign out of ProTech?')) { await Cloud.signOut(); location.reload(); } return;
       case 'pdf': return downloadPdf(d.kind, r);
+      case 'tpriced': case 'tpriced-print': case 'tpriced-email': {
+        const t = S.tickets[d.id]; if (!t) return;
+        const pt = clone(t); if (!pt.clientId) pt.clientId = (siteById(pt.siteId) || {}).clientId || ''; applyRatesTo(pt);
+        if (unpriced(pt) && !confirm('Some lines have no rate yet — they show as blank. Continue?')) return;
+        if (d.act === 'tpriced-print') return printRec('tickets', pt, true);
+        await downloadPdf('tickets', pt, true);
+        if (d.act === 'tpriced-email') {
+          const cb = (billing().clients || {})[pt.clientId] || {};
+          const x = lemTotals(pt);
+          location.href = 'mailto:' + encodeURIComponent(cb.email || '') + '?subject=' + encodeURIComponent('Field ticket ' + pt.number + ' — ' + (pt.siteName || '') + ' — ' + fmtD(pt.date))
+            + '&body=' + encodeURIComponent('Hello' + (cb.attn ? ' ' + cb.attn : '') + ',\n\nAttached is the priced field ticket ' + pt.number + ' for ' + (pt.siteName || 'the site') + ' on ' + fmtD(pt.date) + ': ' + money(x.subtotal) + ' before GST (' + money(x.total) + ' with GST).\n\nThank you,\n' + (Cloud.name || ''));
+          toast('PDF downloaded — attach it to the email');
+        }
+        return;
+      }
       case 'print': return printRec(d.kind, r);
       case 'file': return fileToSiteView(d.kind, r);
       case 'delete':
@@ -1873,9 +1949,14 @@ function applyRatesTo(t) {
     if (m && !num(l.rate)) { l.rate = m.st; l.otRate = m.ot; }
   });
   (t.equip || []).forEach(e => {
-    const m = (rb.equip || []).find(x => String(x.desc).toLowerCase() === String(e.desc).toLowerCase());
+    // the unit number wins; a matching description covers machines without one
+    const m = (e.unit && (rb.equip || []).find(x => x.unit && String(x.unit).toLowerCase() === String(e.unit).toLowerCase()))
+      || (rb.equip || []).find(x => String(x.desc).toLowerCase() === String(e.desc).toLowerCase());
     if (m && !num(e.rate)) { e.rate = e.uom === 'day' ? m.day : m.hr; e.standbyRate = m.standby; }
+    if (m && !e.desc) e.desc = m.desc;
   });
+  const loaRate = rb.loaRate === undefined || rb.loaRate === '' ? 65 : num(rb.loaRate);
+  (t.loa || []).forEach(l => { if (!num(l.rate)) l.rate = loaRate; });
 }
 function lemTotals(t) {
   const mk = rateBook(t.clientId).markup || {};
@@ -1886,13 +1967,19 @@ function lemTotals(t) {
   const direct = (t.third || []).filter(x => x.direct).reduce((s, x) => s + num(x.amount), 0);
   const L = labour * (1 + num(mk.labour) / 100), E = equip * (1 + num(mk.equip) / 100),
         M = material * (1 + num(mk.material) / 100), T = third * (1 + num(mk.third) / 100);
-  const marked = L + E + M + T;
-  return { labour, equip, material, third, direct, L, E, M, T, mk,
-           markup: marked - labour - equip - material - third,
+  // accommodation: hotel cost plus markup (15% unless the rate guide says otherwise); LOA per person per day
+  const accomPct = mk.accom === undefined || mk.accom === '' ? 15 : num(mk.accom);
+  const accomCost = (t.accom || []).reduce((s, a) => s + num(a.rooms || 1) * num(a.nights) * num(a.cost), 0);
+  const A = accomCost * (1 + accomPct / 100);
+  const O = (t.loa || []).reduce((s, l) => s + num(l.days) * num(l.rate), 0);
+  const marked = L + E + M + T + A + O;
+  return { labour, equip, material, third, direct, L, E, M, T, A, O, accomCost, accomPct, mk,
+           markup: marked - labour - equip - material - third - accomCost - O,
            subtotal: marked, gst: marked * GST_RATE, total: marked * (1 + GST_RATE), projectCost: marked + direct };
 }
 const unpriced = t => (t.labour || []).some(l => (num(l.st) || num(l.ot)) && !num(l.rate))
-  || (t.equip || []).some(e => num(e.qty) && !num(e.rate)) || (t.material || []).some(m => num(m.qty) && !num(m.price));
+  || (t.equip || []).some(e => num(e.qty) && !num(e.rate)) || (t.material || []).some(m => num(m.qty) && !num(m.price))
+  || (t.accom || []).some(a => num(a.nights) && !num(a.cost)) || (t.loa || []).some(l => num(l.days) && !num(l.rate));
 
 /* ---------- cost posting, as SiteView does when a ticket is saved ---------- */
 Cloud.postCosts = async function (t) {
@@ -1941,13 +2028,14 @@ const owing = i => cents(num(i.payable != null ? i.payable : i.total) - num(i.pa
 function vBilling() {
   if (!canBill()) return '<h1>Receipts</h1>' + vMyReceipts();
   const tab = S.bv || 'rcpt';
-  let h = `<h1>Finance</h1><div class="tabs">${[['rcpt', 'Receipts'], ['ready', 'Tickets'], ['invoices', 'Invoices'], ['an', 'Projects']].concat(isAdmin() ? [['pay', 'Payroll']] : []).concat([['setup', 'Setup']])
+  let h = `<h1>Finance</h1><div class="tabs">${[['rcpt', 'Receipts'], ['ready', 'Tickets'], ['invoices', 'Invoices'], ['an', 'Projects'], ['rates', 'Rates']].concat(isAdmin() ? [['pay', 'Payroll']] : []).concat([['setup', 'Setup']])
     .map(t => `<button data-btab="${t[0]}" class="${tab === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>`;
   const b = billing();
   const setupGaps = ['legalName', 'address', 'gstNo', 'remitName'].filter(k => !String(b[k] || '').trim());
   if (tab === 'rcpt') return h + vOfficeReceipts();
   if (tab === 'pay') return h + vPayroll();
   if (tab === 'an') return h + vAnalytics();
+  if (tab === 'rates') return h + vRates();
   if (setupGaps.length && tab !== 'setup') h += `<div class="banner warn" data-btab="setup" style="cursor:pointer">Finish <b>Setup</b> before sending invoices — a proper invoice needs your business address, GST number and who to pay.</div>`;
 
   if (tab === 'ready') {
@@ -2045,9 +2133,15 @@ function edPrice(t) {
   if ((t.third || []).length) h += sec('Third party' + (num(mk.third) ? ' · markup ' + num(mk.third) + '% on rebilled' : ''), t.third.map((x, i) => `<div class="line"><span class="ln">${i + 1}</span>
     <div style="font-weight:700;margin-top:6px">${esc(x.vendor)} <span style="font-weight:400;color:var(--soft)">· ${esc(x.desc)}</span></div>
     <div class="g2">${fld('Amount $', ri('third.' + i + '.amount', x.amount))}<div class="fld"><label class="ck-l" style="margin-top:24px"><input type="checkbox" data-k="third.${i}.direct"${x.direct ? ' checked' : ''}${ro}> Billed direct to client</label></div></div></div>`).join(''));
+  if ((t.accom || []).length || (t.loa || []).length) h += sec('Accommodation &amp; living allowance', (t.accom || []).map((a, i) => `<div class="line"><span class="ln">${i + 1}</span>
+    <div style="font-weight:700;margin-top:6px">${esc(a.hotel || 'Hotel')} <span style="font-weight:400;color:var(--soft)">· ${num(a.rooms || 1)} room(s) × ${num(a.nights)} night(s)${a.guests ? ' · ' + esc(a.guests) : ''}</span></div>
+    <div class="g2">${fld('Hotel cost / night $ (before GST)', ri('accom.' + i + '.cost', a.cost))}<div class="fld"><label>Billed at</label><input class="inp" value="cost + ${lemTotals(t).accomPct}%" disabled></div></div>
+    <div class="calc" data-lt="accom.${i}"></div></div>`).join('') + (t.loa || []).map((l, i) => `<div class="line"><span class="ln">LOA</span>
+    <div style="font-weight:700;margin-top:6px">${esc(l.name)} <span style="font-weight:400;color:var(--soft)">· ${hh(l.days)} day(s)</span></div>
+    <div class="g2">${fld('Rate per day $', ri('loa.' + i + '.rate', l.rate))}</div><div class="calc" data-lt="loa.${i}"></div></div>`).join(''));
   h += sec('Ticket total', '<div id="priceTot"></div>');
   h += sec('Office note', `<div class="fld"><textarea class="inp" data-k="notes" placeholder="Shown to the crew if the ticket is sent back"${ro}>${esc(t.notes)}</textarea></div>`);
-  h += `<div class="actionbar"><button class="btn" data-act="cancel">Close</button>${lock ? '' : `<button class="btn" data-act="price-reject">Send back</button><button class="btn" data-act="price-save">Save</button>
+  h += `<div class="actionbar"><button class="btn" data-act="cancel">Close</button><button class="btn" data-act="price-pdf">Priced PDF</button>${lock ? '' : `<button class="btn" data-act="price-reject">Send back</button><button class="btn" data-act="price-save">Save</button>
     <button class="btn pri" data-act="price-approve">${t.status === 'Approved' ? 'Save approved' : 'Approve'}</button>`}</div>`;
   return h;
 }
@@ -2056,13 +2150,16 @@ function priceLive() {
   $$('[data-lt]').forEach(el => {
     const [k, i] = el.dataset.lt.split('.'); const x = t[k][+i];
     const v = k === 'labour' ? num(x.st) * num(x.rate) + num(x.ot) * (num(x.otRate) || num(x.rate) * 1.5) + num(x.sub) + num(x.travel)
-      : k === 'equip' ? num(x.qty) * num(x.rate) + num(x.standby) * num(x.standbyRate) : num(x.qty) * num(x.price);
+      : k === 'equip' ? num(x.qty) * num(x.rate) + num(x.standby) * num(x.standbyRate)
+      : k === 'accom' ? num(x.rooms || 1) * num(x.nights) * num(x.cost) * (1 + tot.accomPct / 100)
+      : k === 'loa' ? num(x.days) * num(x.rate) : num(x.qty) * num(x.price);
     el.innerHTML = 'Line: <b>' + money(v) + '</b>' + (k === 'labour' && !num(x.otRate) && num(x.ot) && num(x.rate) ? ' <span style="color:var(--soft)">(OT at 1.5×)</span>' : '');
   });
   const el = $('#priceTot'); if (!el) return;
   el.innerHTML = `<table class="tbl" style="margin-top:8px"><tbody>
     <tr><td>Labour</td><td class="n">${money(tot.labour)}</td></tr><tr><td>Equipment</td><td class="n">${money(tot.equip)}</td></tr>
     <tr><td>Material</td><td class="n">${money(tot.material)}</td></tr><tr><td>Third party (rebilled)</td><td class="n">${money(tot.third)}</td></tr>
+    ${tot.accomCost ? `<tr><td>Accommodation (cost ${money(tot.accomCost)} + ${tot.accomPct}%)</td><td class="n">${money(tot.A)}</td></tr>` : ''}${tot.O ? `<tr><td>Living allowance</td><td class="n">${money(tot.O)}</td></tr>` : ''}
     ${tot.markup ? `<tr><td>Markup</td><td class="n">${money(tot.markup)}</td></tr>` : ''}
     <tr class="tot"><td>Subtotal</td><td class="n">${money(tot.subtotal)}</td></tr><tr><td>GST 5%</td><td class="n">${money(tot.gst)}</td></tr>
     <tr class="tot"><td>Total</td><td class="n">${money(tot.total)}</td></tr>
@@ -2110,7 +2207,7 @@ function invPool(r) {
 function invCalc(r) {
   const tix = (r.ticketIds || []).map(id => S.tickets[id]).filter(Boolean);
   const z = { L: 0, E: 0, M: 0, T: 0, sub: 0 };
-  tix.forEach(t => { const x = lemTotals(t); z.L += x.L; z.E += x.E; z.M += x.M; z.T += x.T; z.sub += x.subtotal; });
+  tix.forEach(t => { const x = lemTotals(t); z.L += x.L + x.A + x.O; z.E += x.E; z.M += x.M; z.T += x.T; z.sub += x.subtotal; });
   const subtotal = cents(z.sub), gst = cents(z.sub * GST_RATE), total = cents(subtotal + gst);
   const holdback = cents(subtotal * num(r.holdbackPct) / 100);
   const dates = tix.map(t => t.date).sort();
@@ -2337,6 +2434,117 @@ function invoiceSheet(i) {
       ${x.markup ? `<tr><td colspan="3">Markup</td><td class="num">${money(x.markup)}</td></tr>` : ''}
       <tr><td colspan="3"><b>Ticket subtotal</b></td><td class="num"><b>${money(x.subtotal)}</b></td></tr></table>`;
   });
+  return h + sheetFoot() + '</div>';
+}
+
+/* ---------- rate guides (SiteView 'rates' docs: general = clientId null, or one per client) ---------- */
+const rgBlank = clientId => ({ id: 'rg_' + Date.now().toString(36), name: clientId ? clientName(clientId) + ' rates' : 'General rates', clientId: clientId || null,
+  effective: today(), notes: '', labour: [{ code: '', st: '', ot: '' }], equip: [{ unit: '', desc: '', hr: '', day: '', standby: '' }],
+  markup: { labour: 0, equip: 0, material: 0, third: 0, accom: 15 }, loaRate: 65 });
+const rgList = () => (S.rateBook || []).slice().sort((a, b) => (a.clientId ? 1 : 0) - (b.clientId ? 1 : 0) || String(a.name || clientName(a.clientId)).localeCompare(String(b.name || clientName(b.clientId))));
+function vRates() {
+  const ro = !isAdmin();
+  if (S.rg) return rgEditor(S.rg, ro);
+  const rs = rgList();
+  let h = `<div class="help" style="font-size:13px;color:var(--soft);margin:4px 0 10px">The general guide prices every ticket; a client guide replaces it for that client. Equipment is listed by unit number — a unit # on a ticket fills its description and its rate.${ro ? ' Only an admin can change rates.' : ''}</div>`;
+  h += `<div class="card">${rs.length ? rs.map(r => `<div class="row" data-rgopen="${esc(r.id)}"><div class="ic">${r.clientId ? 'CL' : 'GEN'}</div><div class="mid"><div class="t1">${esc(r.name || (r.clientId ? clientName(r.clientId) : 'General rates'))}</div>
+      <div class="t2">${r.clientId ? esc(clientName(r.clientId)) : 'All clients without their own guide'} · ${(r.labour || []).length} labour · ${(r.equip || []).length} equipment${r.effective ? ' · from ' + esc(fmtD(r.effective)) : ''}</div></div></div>`).join('')
+    : '<div class="empty">No rate guide yet. Start with the general one.</div>'}</div>`;
+  if (!ro) h += `<div class="btnrow" style="margin-top:10px">${rs.some(r => !r.clientId) ? '' : '<button class="btn pri" data-act="rg-new" data-cid="">+ General guide</button>'}
+    <select class="inp" id="rgClient" style="max-width:220px"><option value="">Client guide for…</option>${S.clients.filter(c => !rs.some(r => r.clientId === c.id)).map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select>
+    <button class="btn" data-act="rg-new-client">+ Client guide</button></div>`;
+  return h;
+}
+function rgEditor(r, ro) {
+  const dis = ro ? ' disabled' : '';
+  const ri = (k, v, ph, w) => `<input class="inp" data-rgk="${k}" value="${esc(v == null ? '' : v)}"${ph ? ` placeholder="${ph}"` : ''}${w ? ` style="${w}"` : ''}${dis}>`;
+  const rn = (k, v, w, ph) => `<input class="inp" type="number" step="0.01" inputmode="decimal" data-rgk="${k}" value="${esc(v == null ? '' : v)}"${ph ? ` placeholder="${ph}"` : ''} style="text-align:right;${w || ''}"${dis}>`;
+  const mk = r.markup || {};
+  let h = `<div class="btnrow" style="margin:4px 0 10px"><button class="btn sm" data-act="rg-back">‹ All guides</button></div>
+    <div class="card"><div class="card-b"><div class="g2">${fld('Guide name', ri('name', r.name))}${fld('Client', `<input class="inp" value="${esc(r.clientId ? clientName(r.clientId) : 'General — all clients')}" disabled>`)}
+    ${fld('Effective', `<input class="inp" type="date" data-rgk="effective" value="${esc(r.effective || '')}"${dis}>`)}${fld('Notes (printed)', ri('notes', r.notes, 'e.g. 8 h minimum call-out'))}</div></div></div>`;
+  h += `<h2>Labour</h2><div class="card"><div class="card-b rgt"><div class="rgh"><span>Position</span><span>ST $/h</span><span>OT $/h</span><span></span></div>${(r.labour || []).map((l, i) => `<div class="rgr">
+    ${ri('labour.' + i + '.code', l.code, 'Labourer')}${rn('labour.' + i + '.st', l.st)}${rn('labour.' + i + '.ot', l.ot)}${ro ? '<span></span>' : `<button class="btn sm" data-rgrm="labour.${i}">✕</button>`}</div>`).join('')}
+    ${ro ? '' : '<button class="btn sm" data-rgadd="labour" style="margin-top:8px">+ Position</button>'}</div></div>`;
+  h += `<h2>Equipment by unit</h2><div class="card"><div class="card-b rgt"><div class="rgh rge"><span>Unit #</span><span>Description</span><span>$/h</span><span>$/day</span><span>Standby</span><span></span></div>${(r.equip || []).map((x, i) => `<div class="rgr rge">
+    ${ri('equip.' + i + '.unit', x.unit, 'EX-12')}${ri('equip.' + i + '.desc', x.desc, 'Excavator 200 class')}${rn('equip.' + i + '.hr', x.hr, '', '$/h')}${rn('equip.' + i + '.day', x.day, '', '$/day')}${rn('equip.' + i + '.standby', x.standby, '', 'standby')}${ro ? '<span></span>' : `<button class="btn sm" data-rgrm="equip.${i}">✕</button>`}</div>`).join('')}
+    ${ro ? '' : `<div class="btnrow" style="margin-top:8px"><button class="btn sm" data-rgadd="equip">+ Unit</button><button class="btn sm" data-act="rg-fleet">Add units from tickets</button>${r.clientId && rgList().some(g => !g.clientId) ? '<button class="btn sm" data-act="rg-copy">Copy from general</button>' : ''}</div>`}</div></div>`;
+  h += `<h2>Markups, accommodation &amp; LOA</h2><div class="card"><div class="card-b"><div class="g3">
+    ${fld('Labour %', rn('markup.labour', mk.labour))}${fld('Equipment %', rn('markup.equip', mk.equip))}${fld('Material %', rn('markup.material', mk.material))}
+    ${fld('Third party %', rn('markup.third', mk.third))}${fld('Hotel markup %', rn('markup.accom', mk.accom === undefined ? 15 : mk.accom))}${fld('LOA $/day each', rn('loaRate', r.loaRate === undefined ? 65 : r.loaRate))}</div></div></div>`;
+  h += `<div class="actionbar"><button class="btn" data-act="rg-pdf">Rate sheet PDF</button><button class="btn" data-act="rg-print">Print</button>${ro ? '' : `${S.rateBook.some(g => g.id === r.id) ? '<button class="btn" data-act="rg-del">Delete</button>' : ''}<button class="btn pri" data-act="rg-save">Save guide</button>`}</div>`;
+  return h;
+}
+function rgInput(e) {
+  const k = e.target.dataset && e.target.dataset.rgk; if (!k || !S.rg) return false;
+  setP(S.rg, k, e.target.value); return true;
+}
+function rgTidy(r) {
+  const n = v => v === '' || v == null ? '' : num(v);
+  r.labour = (r.labour || []).filter(l => String(l.code || '').trim()).map(l => ({ code: String(l.code).trim(), st: n(l.st), ot: n(l.ot) }));
+  r.equip = (r.equip || []).filter(x => String(x.unit || '').trim() || String(x.desc || '').trim())
+    .map(x => ({ unit: String(x.unit || '').trim(), desc: String(x.desc || '').trim(), hr: n(x.hr), day: n(x.day), standby: n(x.standby) }))
+    .sort((a, b) => String(a.unit).localeCompare(String(b.unit), undefined, { numeric: true }));
+  ['labour', 'equip', 'material', 'third', 'accom'].forEach(k => { r.markup[k] = num(r.markup[k]); });
+  r.loaRate = num(r.loaRate); r.name = String(r.name || '').trim() || (r.clientId ? clientName(r.clientId) + ' rates' : 'General rates');
+  return r;
+}
+async function rgSave() {
+  const r = rgTidy(clone(S.rg));
+  const dup = {}; for (const x of r.equip) { if (x.unit && dup[x.unit.toLowerCase()]) return toast('Unit ' + x.unit + ' is listed twice', true); dup[x.unit.toLowerCase()] = 1; }
+  const doc = Object.assign({}, r, { tenantId: Cloud.tid || '', updatedAt: Date.now(), updatedBy: (me() || {}).name || '' }); delete doc.id;
+  if (!local()) {
+    try { await Cloud.T().collection('rates').doc(r.id).set(JSON.parse(JSON.stringify(doc))); }
+    catch (e) { return toast('Could not save — ' + (e.code === 'permission-denied' ? 'only an admin can change rates' : e.message), true); }
+  }
+  S.rateBook = (S.rateBook || []).filter(g => g.id !== r.id).concat([r]); lsSet(LS.rateBook, S.rateBook);
+  S.refs.rates = (S.refs.rates || []).filter(g => g.id !== r.id).concat([{ id: r.id, clientId: r.clientId || '', labour: r.labour.map(x => x.code), equip: r.equip.map(x => x.desc), units: r.equip.filter(x => x.unit).map(x => ({ unit: x.unit, desc: x.desc })) }]);
+  S.rg = r; toast('Rate guide saved'); render();
+}
+function rgClick(e) {
+  const t = e.target.closest('[data-rgopen],[data-rgadd],[data-rgrm],[data-act^="rg-"]'); if (!t) return false;
+  const d = t.dataset;
+  if (d.rgopen) { const g = (S.rateBook || []).find(x => x.id === d.rgopen); if (g) { S.rg = clone(g); S.rg.markup = Object.assign({ labour: 0, equip: 0, material: 0, third: 0, accom: 15 }, S.rg.markup || {}); if (S.rg.loaRate === undefined) S.rg.loaRate = 65; render(); window.scrollTo(0, 0); } return true; }
+  const r = S.rg;
+  if (d.rgadd) { r[d.rgadd].push(d.rgadd === 'labour' ? { code: '', st: '', ot: '' } : { unit: '', desc: '', hr: '', day: '', standby: '' }); reEdit(); return true; }
+  if (d.rgrm) { const [k, i] = d.rgrm.split('.'); r[k].splice(+i, 1); reEdit(); return true; }
+  switch (d.act) {
+    case 'rg-new': S.rg = rgBlank(null); render(); return true;
+    case 'rg-new-client': { const c = $('#rgClient').value; if (!c) { toast('Pick the client first', true); return true; } S.rg = rgBlank(c); render(); return true; }
+    case 'rg-back': S.rg = null; render(); return true;
+    case 'rg-save': rgSave(); return true;
+    case 'rg-pdf': downloadPdf('rate', rgTidy(clone(r))); return true;
+    case 'rg-print': printRec('rate', rgTidy(clone(r))); return true;
+    case 'rg-copy': { const g = rgList().find(x => !x.clientId); if (!g) return true;
+      const have = new Set(r.labour.map(x => String(x.code).toLowerCase()).concat(r.equip.map(x => 'u:' + String(x.unit).toLowerCase())));
+      r.labour = r.labour.filter(x => x.code).concat(clone(g.labour || []).filter(x => !have.has(String(x.code).toLowerCase())));
+      r.equip = r.equip.filter(x => x.unit || x.desc).concat(clone(g.equip || []).filter(x => !have.has('u:' + String(x.unit).toLowerCase())));
+      r.markup = Object.assign({}, g.markup || {}, r.markup); toast('Copied what was missing — change any rate for this client'); reEdit(); return true; }
+    case 'rg-fleet': { const fl = fleet(); const have = new Set(r.equip.map(x => String(x.unit).toLowerCase()).filter(Boolean)); let n = 0;
+      r.equip = r.equip.filter(x => x.unit || x.desc);
+      Object.entries(fl).forEach(([u, desc]) => { if (!have.has(u.toLowerCase())) { r.equip.push({ unit: u, desc, hr: '', day: '', standby: '' }); n++; } });
+      toast(n ? n + ' unit' + (n > 1 ? 's' : '') + ' added — fill in the rates' : 'Every unit on your tickets is already listed'); reEdit(); return true; }
+    case 'rg-del': if (!confirm('Delete the ' + r.name + ' guide? Tickets already priced keep their rates.')) return true;
+      (async () => { if (!local()) { try { await Cloud.T().collection('rates').doc(r.id).delete(); } catch (e) { return toast('Could not delete — ' + e.message, true); } }
+        S.rateBook = S.rateBook.filter(g => g.id !== r.id); lsSet(LS.rateBook, S.rateBook); S.refs.rates = (S.refs.rates || []).filter(g => g.id !== r.id); S.rg = null; toast('Deleted'); render(); })();
+      return true;
+  }
+  return false;
+}
+function rateSheet(r) {
+  const mk = r.markup || {}; const m$ = v => v === '' || v == null ? '' : money(v);
+  let h = `<div class="sheet">${sheetTop('RATE SCHEDULE', (r.name || '') + (r.effective ? ' · effective ' + fmtD(r.effective) : ''))}`
+    + kv([['Client', r.clientId ? clientName(r.clientId) : 'General'], ['Effective', fmtD(r.effective)], ['Currency', 'CAD, before GST'], ['Prepared', fmtD(today())]]);
+  if ((r.labour || []).length) h += secT('Labour') + `<table><tr><th>Position</th><th class="num">Straight time / h</th><th class="num">Overtime / h</th></tr>${r.labour.map(l => `<tr><td>${esc(l.code)}</td><td class="num">${m$(l.st)}</td><td class="num">${m$(l.ot || (num(l.st) ? num(l.st) * 1.5 : ''))}</td></tr>`).join('')}</table>`;
+  if ((r.equip || []).length) h += secT('Equipment') + `<table><tr><th>Unit #</th><th>Description</th><th class="num">Hourly</th><th class="num">Daily</th><th class="num">Standby / h</th></tr>${r.equip.map(x => `<tr><td><b>${esc(x.unit)}</b></td><td>${esc(x.desc)}</td><td class="num">${m$(x.hr)}</td><td class="num">${m$(x.day)}</td><td class="num">${m$(x.standby)}</td></tr>`).join('')}</table>`;
+  const acc = mk.accom === undefined || mk.accom === '' ? 15 : num(mk.accom);
+  h += secT('Accommodation, living allowance & markups') + `<table>
+    <tr><td>Accommodation</td><td class="num">Hotel cost + ${acc}%</td></tr>
+    <tr><td>Living allowance (LOA)</td><td class="num">${money(r.loaRate === undefined || r.loaRate === '' ? 65 : r.loaRate)} per person per day</td></tr>
+    ${['labour', 'equip', 'material', 'third'].filter(k => num(mk[k])).map(k => `<tr><td>${{ labour: 'Labour', equip: 'Equipment', material: 'Material', third: 'Third-party services' }[k]} markup</td><td class="num">${num(mk[k])}%</td></tr>`).join('')}
+    ${num(mk.material) ? '' : '<tr><td>Material</td><td class="num">At cost</td></tr>'}${num(mk.third) ? '' : '<tr><td>Third-party services</td><td class="num">At cost</td></tr>'}</table>`;
+  if (r.notes) h += secT('Notes') + `<table><tr><td>${txt(r.notes)}</td></tr></table>`;
+  h += `<div class="note-s">Rates are before GST and apply to work performed on or after the effective date. Overtime is time and a half of straight time unless shown.</div>`;
   return h + sheetFoot() + '</div>';
 }
 
@@ -3241,7 +3449,7 @@ function anCompute(from, to) {
   const items = []; // {siteId, client, wt, date, rev, labour, receipts, third, hours, kind, ref}
   earned.forEach(t => {
     const x = lemTotals(t);
-    const third = (t.third || []).filter(y => !y.direct).reduce((s, y) => s + num(y.amount), 0);
+    const third = (t.third || []).filter(y => !y.direct).reduce((s, y) => s + num(y.amount), 0) + x.accomCost;
     items.push({ siteId: t.siteId, client: t.clientId || clientOfSite(t.siteId), wt: normWT(t.workType) || wtFor(t.siteId, t.date), date: t.date, rev: x.subtotal, third, ref: t });
   });
   let labourHidden = !isAdmin(), noRateHours = 0;
