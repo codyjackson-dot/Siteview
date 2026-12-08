@@ -2242,10 +2242,13 @@ function invCalc(r) {
   const tix = (r.ticketIds || []).map(id => S.tickets[id]).filter(Boolean);
   const z = { L: 0, E: 0, M: 0, T: 0, sub: 0 };
   tix.forEach(t => { const x = lemTotals(t); z.L += x.L + x.A + x.O; z.E += x.E; z.M += x.M; z.T += x.T; z.sub += x.subtotal; });
-  const subtotal = cents(z.sub), gst = cents(z.sub * GST_RATE), total = cents(subtotal + gst);
+  // discount comes off before GST, so GST is charged on the discounted price
+  const gross = cents(z.sub), dv = Math.max(0, num(r.discValue));
+  const discount = Math.min(gross, cents(r.discType === 'amt' ? dv : gross * Math.min(dv, 100) / 100));
+  const subtotal = cents(gross - discount), gst = cents(subtotal * GST_RATE), total = cents(subtotal + gst);
   const holdback = cents(subtotal * num(r.holdbackPct) / 100);
   const dates = tix.map(t => t.date).sort();
-  return { tix, work: cents(z.L + z.E), materials: cents(z.M), third: cents(z.T), subtotal, gst, total, holdback, payable: cents(total - holdback),
+  return { tix, work: cents(z.L + z.E), materials: cents(z.M), third: cents(z.T), gross, discount, subtotal, gst, total, holdback, payable: cents(total - holdback),
     periodFrom: dates[0] || '', periodTo: dates[dates.length - 1] || '', siteIds: Array.from(new Set(tix.map(t => t.siteId).filter(Boolean))) };
 }
 function edInvb(r) {
@@ -2263,6 +2266,8 @@ function edInvb(r) {
       ${fld('Attention', inp('attn', r.attn))}${fld('AP email', inp('apEmail', r.apEmail))}
       ${fld('Pay within (days of receipt)', `<input class="inp" type="number" data-k="termsDays" value="${esc(r.termsDays)}">`)}
       ${fld('Lien holdback', `<select class="inp" data-k="holdbackPct"><option value="0"${!num(r.holdbackPct) ? ' selected' : ''}>None</option><option value="10"${num(r.holdbackPct) === 10 ? ' selected' : ''}>10% retained</option></select>`)}
+      ${fld('Discount', `<div style="display:flex;gap:6px"><select class="inp" data-k="discType" style="width:auto"><option value="pct"${r.discType !== 'amt' ? ' selected' : ''}>%</option><option value="amt"${r.discType === 'amt' ? ' selected' : ''}>$</option></select><input class="inp" type="number" step="0.01" min="0" data-k="discValue" value="${esc(r.discValue || '')}" placeholder="0"></div>`)}
+      ${fld('Discount reason (shown on invoice)', inp('discReason', r.discReason, ' placeholder="e.g. Volume discount, early-payment, goodwill"'))}
       ${fld('Note on invoice', `<textarea class="inp" data-k="notes">${esc(r.notes)}</textarea>`, 'full')}</div>
     ${num(r.termsDays) > 28 ? '<div class="banner warn" style="margin-top:10px">The PPCLA requires payment within 28 days of receipt; longer terms only bind if the contract allows them.</div>' : ''}`);
   h += sec('Totals', '<div id="invTot"></div>');
@@ -2275,6 +2280,7 @@ function invLive() {
     <tr><td>Period of work</td><td class="n">${c.periodFrom ? esc(fmtD(c.periodFrom)) + ' – ' + esc(fmtD(c.periodTo)) : '—'}</td></tr>
     <tr><td>Work (labour &amp; equipment)</td><td class="n">${money(c.work)}</td></tr><tr><td>Materials</td><td class="n">${money(c.materials)}</td></tr>
     ${c.third ? `<tr><td>Third-party services</td><td class="n">${money(c.third)}</td></tr>` : ''}
+    ${c.discount ? `<tr><td>Total before discount</td><td class="n">${money(c.gross)}</td></tr><tr><td>Less discount${ED.r.discType !== 'amt' ? ' ' + num(ED.r.discValue) + '%' : ''}${ED.r.discReason ? ' — ' + esc(ED.r.discReason) : ''}</td><td class="n">−${money(c.discount)}</td></tr>` : ''}
     <tr class="tot"><td>Subtotal</td><td class="n">${money(c.subtotal)}</td></tr><tr><td>GST 5%</td><td class="n">${money(c.gst)}</td></tr>
     <tr class="tot"><td>Invoice total</td><td class="n">${money(c.total)}</td></tr>
     ${c.holdback ? `<tr><td>Less ${num(ED.r.holdbackPct)}% holdback</td><td class="n">−${money(c.holdback)}</td></tr><tr class="tot"><td>Payable now</td><td class="n">${money(c.payable)}</td></tr>` : ''}
@@ -2297,6 +2303,8 @@ function saveInvoice() {
     terms: 'Net ' + (num(r.termsDays) || 28) + ' days from receipt (PPCLA)',
     periodFrom: c.periodFrom, periodTo: c.periodTo, siteIds: c.siteIds,
     breakdown: { work: c.work, materials: c.materials, third: c.third },
+    discType: r.discType === 'amt' ? 'amt' : 'pct', discValue: c.discount ? num(r.discValue) : 0, discReason: c.discount ? (r.discReason || '').trim() : '',
+    gross: c.gross, discount: c.discount,
     subtotal: c.subtotal, gst: c.gst, total: c.total, holdback: c.holdback, payable: c.payable,
     // SiteView's list shows one due date: the estimate until the client's receipt date is known
     due: invDates(r).due || addDays(r.date, num(r.termsDays) || 28)
@@ -2319,7 +2327,7 @@ function vInvoice(id) {
   const st = invState(i); const d = invDates(i);
   const open = ['Sent', 'Overdue'].includes(i.status);
   return `<div class="fhead"><div class="ft">Invoice ${esc(i.number)} <span class="pill ${st.tone}">${esc(st.label)}</span></div>
-      <div class="fs">${esc(i.clientName || clientName(i.clientId))} · ${esc(fmtD(i.date))} · ${money(i.total)}${num(i.holdback) ? ' · ' + money(i.payable) + ' payable now' : ''}</div></div>
+      <div class="fs">${esc(i.clientName || clientName(i.clientId))} · ${esc(fmtD(i.date))} · ${money(i.total)}${num(i.discount) ? ' · incl. ' + money(i.discount) + ' discount' : ''}${num(i.holdback) ? ' · ' + money(i.payable) + ' payable now' : ''}</div></div>
     ${i.status !== 'Draft' && i.status !== 'Void' ? `<div class="card"><div class="card-b"><table class="tbl"><tbody>
       <tr><td>Sent</td><td class="n">${esc(i.sentDate ? fmtD(i.sentDate) : '—')}${i.sentVia ? ' · ' + esc(i.sentVia) : ''}</td></tr>
       <tr><td>Received by client</td><td class="n">${esc(d.rec ? fmtD(d.rec) : '—')}</td></tr>
@@ -2439,8 +2447,10 @@ function invoiceSheet(i) {
       <tr><th>Category</th><th class="num">Amount</th><th>Due</th></tr>
       <tr><td>Work — labour &amp; equipment</td><td class="num">${money(bd.work)}</td><td>${termsD} days after receipt</td></tr>
       <tr><td>Materials furnished</td><td class="num">${money(bd.materials)}</td><td>${termsD} days after receipt</td></tr>
-      ${num(bd.third) ? `<tr><td>Third-party services</td><td class="num">${money(bd.third)}</td><td>${termsD} days after receipt</td></tr>` : ''}</table></div>
+      ${num(bd.third) ? `<tr><td>Third-party services</td><td class="num">${money(bd.third)}</td><td>${termsD} days after receipt</td></tr>` : ''}
+      ${num(i.discount) ? `<tr><td>Less discount</td><td class="num">−${money(i.discount)}</td><td></td></tr>` : ''}</table></div>
     <div style="flex:1">${secT('Amount requested')}<table>
+      ${num(i.discount) ? `<tr><td>Total before discount</td><td class="num">${money(i.gross)}</td></tr><tr><td>Less discount${i.discType !== 'amt' ? ' (' + num(i.discValue) + '%)' : ''}${i.discReason ? ' — ' + esc(i.discReason) : ''}</td><td class="num">−${money(i.discount)}</td></tr>` : ''}
       <tr><td>Subtotal</td><td class="num">${money(i.subtotal)}</td></tr><tr><td>GST 5%</td><td class="num">${money(i.gst)}</td></tr>
       <tr><td><b>Invoice total</b></td><td class="num"><b>${money(i.total)}</b></td></tr>
       ${num(i.holdback) ? `<tr><td>Less ${num(i.holdbackPct)}% lien holdback retained</td><td class="num">−${money(i.holdback)}</td></tr><tr><td><b>Amount payable now</b></td><td class="num"><b>${money(i.payable)}</b></td></tr>` : ''}</table></div></div>`;
