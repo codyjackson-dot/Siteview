@@ -425,7 +425,7 @@ const persist = kind => lsSet(LS[kind], S[kind]);
 const me = () => ({ uid: Cloud.uid || 'local', name: Cloud.name || 'Field worker' });
 const local = () => !Cloud.on || !Cloud.tid;
 // Limited users (ticked by an admin under Finance → Setup → ProTech access) get field tickets
-// (hours and quantities only — never prices), receipts and daily reports, and nothing else.
+// Limited users keep Today, tickets, reports, their own hours and receipts, but never see prices or company finances.
 const limited = () => !local() && !!Cloud.uid && ((S.rcfg && S.rcfg.limited) || []).includes(Cloud.uid);
 const isField = () => local() || (!limited() && FIELD_ROLES.includes(Cloud.role));
 const isEdit = () => local() || (!limited() && EDIT_ROLES.includes(Cloud.role));
@@ -941,7 +941,7 @@ async function retryPending() {
 
 /* ===================================================================== router */
 let ED = null;   // { kind, r } being edited
-const LIMITED_VIEWS = ['records', 'tview', 'rview', 'new', 'edit', 'money', 'billing', 'more'];
+const LIMITED_VIEWS = ['home', 'records', 'tview', 'rview', 'new', 'edit', 'hours', 'money', 'billing', 'more'];
 function go(view, param) {
   if (limited() && !LIMITED_VIEWS.includes(view)) { view = 'records'; param = null; }
   if (ED && view !== 'edit') ED = null;
@@ -965,8 +965,6 @@ function render() {
 function rerender() { renderBadges(); renderSitebar(); if (S.view !== 'edit' && !$('#modal')) render(); }
 function reEdit() { const y = window.scrollY; render(); window.scrollTo(0, y); }
 function renderBadges() {
-  const lim = limited();
-  $$('#bnav [data-nav="home"],#bnav [data-nav="hours"]').forEach(b => { b.style.display = lim ? 'none' : ''; });
   const rej = list('tickets').filter(t => t.status === 'Rejected' && (t.byUid === me().uid || (isField() && siteOk(t)))).length;
   const b = $('#rejBadge'); if (b) { b.textContent = rej; b.classList.toggle('hidden', !rej); }
   const pend = isEdit() && !local() ? list('hours').filter(h => h.status === 'Submitted').length : 0;
@@ -1050,9 +1048,9 @@ function vNew() {
     <div class="row" data-act="new-ticket"><div class="ic">FT</div><div class="mid"><div class="t1">Daily field ticket</div><div class="t2">Labour, equipment, material and third party — client rep signs on site, office applies rates</div></div></div>
     <div class="row" data-act="new-report"><div class="ic">DR</div><div class="mid"><div class="t1">Daily report</div><div class="t2">Weather, crew, work completed, quantities, delays, safety, photos</div></div></div>
     <label class="row" style="cursor:pointer"><div class="ic">RC</div><div class="mid"><div class="t1">Receipt</div><div class="t2">Snap it — total, GST and date are read for you</div></div><input type="file" accept="image/*" capture="environment" data-rcap="1" style="display:none"></label>
-    ${limited() ? '' : `<div class="row" data-act="new-hours"><div class="ic">HR</div><div class="mid"><div class="t1">Hours</div><div class="t2">Add a timesheet line${isField() ? ' for yourself or a crew member' : ''}</div></div></div>`}
+    <div class="row" data-act="new-hours"><div class="ic">HR</div><div class="mid"><div class="t1">Hours</div><div class="t2">Add a timesheet line${isField() ? ' for yourself or a crew member' : ''}</div></div></div>
   </div>
-  ${openEntry() || limited() ? '' : '<button class="btn pri blk" data-act="clock-in" style="margin-top:6px">Clock in now</button>'}`;
+  ${openEntry() ? '' : '<button class="btn pri blk" data-act="clock-in" style="margin-top:6px">Clock in now</button>'}`;
 }
 
 /* ===================================================================== TICKETS & REPORTS LIST */
@@ -1061,7 +1059,6 @@ function vRecords() {
   let rows = [];
   if (f.type !== 'reports') rows = rows.concat(list('tickets').filter(visible).map(t => ({ k: 't', r: t })));
   if (f.type !== 'tickets') rows = rows.concat(list('reports').filter(visible).map(r => ({ k: 'r', r })));
-  if (limited()) rows = rows.filter(x => x.r.byUid === me().uid);
   rows = rows.filter(x => (f.scope === 'all' || siteOk(x.r)) && (f.scope !== 'mine' || x.r.byUid === me().uid)
     && (!f.status || x.r.status === f.status)
     && (!q || JSON.stringify([x.r.number, x.r.siteName, x.r.supervisor, x.r.workDesc, x.r.work, (x.r.labour || []).map(l => l.name)]).toLowerCase().includes(q)))
@@ -1297,8 +1294,7 @@ function vMore() {
     <div class="g2"><div class="fld"><label>Ticket folder</label><input class="inp" id="setTix" value="${esc(st.tixFolder)}"></div>
     <div class="fld"><label>Report folder</label><input class="inp" id="setRep" value="${esc(st.repFolder)}"></div></div>
   </div></div>
-  ${limited() ? '<div class="banner">Your ProTech access is field tickets, receipts and daily reports.</div>' : ''}
-  <h2${limited() ? ' style="display:none"' : ''}>Hours</h2><div class="card"${limited() ? ' style="display:none"' : ''}><div class="card-b">
+  <h2>Hours</h2><div class="card"><div class="card-b">
     <div class="g2">
       <div class="fld"><label>Daily OT after (h)</label><input class="inp" type="number" step="0.5" id="setOt" value="${esc(st.otAfter)}"></div>
       <div class="fld"><label>Weekly OT after (h)</label><input class="inp" type="number" step="0.5" id="setWot" value="${esc(st.weekOt)}"></div>
@@ -1859,8 +1855,7 @@ function wire() {
     if (S.view !== 'edit' && canBill() && billClick(e)) return;
     const t = e.target.closest('[data-nav],[data-tick],[data-rep],[data-act],[data-hrs],[data-htab],[data-wk],[data-appr],[data-rej],[data-person]'); if (!t) return;
     const d = t.dataset;
-    if (limited() && (d.appr || d.rej || d.hrs || d.htab || d.wk || d.person
-      || ['new-hours', 'clock-in', 'clock-in-shop', 'clock-out', 'submit-week', 'approve-all', 'csv', 'print-hours', 'proj-new', 'proj-edit'].includes(d.act))) return;
+    if (limited() && (d.appr || d.rej || ['approve-all', 'proj-new', 'proj-edit'].includes(d.act))) return;
     if (d.appr) { const h = S.hours[d.appr]; h.status = 'Approved'; h.approvedBy = me().name; h.approvedAt = Date.now(); saveRec('hours', h); return toast('Approved'); }
     if (d.rej) return rejectHours(d.rej);
     if (d.nav) return go(d.nav);
@@ -2102,7 +2097,7 @@ function vBilling() {
       const lim = (S.rcfg && S.rcfg.limited) || [];
       const ppl = S.users.filter(u => u.id !== me().uid && !['Provider admin', 'Admin'].includes(u.role));
       h += `<h2 style="margin-top:4px">ProTech access</h2><div class="card"><div class="card-b">
-        <div class="help" style="font-size:12.5px;color:var(--soft);margin-bottom:6px">Ticked people only get <b>field tickets</b> (hours and quantities — no prices), <b>receipts</b> and <b>daily reports</b>, and only see their own. No hours, crew timesheets, approvals or Finance.</div>
+        <div class="help" style="font-size:12.5px;color:var(--soft);margin-bottom:6px">Ticked people keep Today, Tickets, daily reports, their own hours and their own receipts — but see <b>no prices or company finances</b>: no rates, priced tickets, invoices, Finance, payroll or analytics, and no approving.</div>
         ${ppl.length ? ppl.map(u => `<label class="ck-l"><input type="checkbox" data-lim="${esc(u.id)}"${lim.includes(u.id) ? ' checked' : ''}> ${esc(u.name)}${u.role ? ' <span style="color:var(--soft)">· ' + esc(u.role) + '</span>' : ''}</label>`).join('') : '<div class="empty">No one to restrict yet — refresh sites &amp; team under More.</div>'}
         <button class="btn pri" data-act="save-limited" style="margin-top:10px">Save access</button></div></div>`;
     }
