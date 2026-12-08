@@ -1,0 +1,21 @@
+{
+  "name": "SiteView \u2014 Retired Environmental",
+  "short_name": "SiteView",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#18211F",
+  "theme_color": "#18211F",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
