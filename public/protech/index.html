@@ -938,14 +938,41 @@ async function fileToSiteView(kind, r, o) {
     return false;
   }
 }
-async function retryPending() {
-  if (filing || local() || !navigator.onLine) return;
+// Records that never reached the server: written in local mode (before sign-in, or when Firebase
+// could not load) or whose write failed. Adopt local-mode ones to the signed-in person and send them up.
+const unsynced = () => ['tickets', 'reports', 'hours', 'rcpts'].reduce((n, k) => n + list(k).filter(r => r._local || r.byUid === 'local').length, 0);
+async function pushUnsynced() {
+  let sent = 0, failed = 0;
+  for (const k of ['tickets', 'reports', 'hours', 'rcpts']) {
+    for (const r of list(k).filter(x => x._local || x.byUid === 'local')) {
+      if (r.byUid === 'local' || !r.byUid) { r.byUid = Cloud.uid; r.by = Cloud.name; }
+      if (k === 'hours' && (r.uid === 'local' || !r.uid)) { r.uid = Cloud.uid; r.name = Cloud.name; }
+      if (k === 'rcpts' && !['Draft', 'Submitted'].includes(r.status) && !isEdit()) r.status = 'Submitted';
+      r.tid = Cloud.tid;
+      try { await Cloud.write(k, r); delete r._local; sent++; }
+      catch (e) {
+        // a record made in local mode may carry a status the server only accepts from the office: send it as submitted
+        if (e && e.code === 'permission-denied' && k === 'rcpts' && r.status !== 'Submitted') {
+          r.status = 'Submitted'; try { await Cloud.write(k, r); delete r._local; sent++; continue; } catch (e2) {}
+        }
+        failed++;
+      }
+    }
+    persist(k);
+  }
+  return { sent, failed };
+}
+async function retryPending(manual) {
+  if (filing || local() || !navigator.onLine) { if (manual) toast(local() ? 'Sign in first — this device is in local mode' : 'No signal — will sync when you are back in range', true); return; }
   filing = true;
   try {
+    const p = await pushUnsynced();
+    if (manual || p.sent) toast(p.sent ? p.sent + ' item' + (p.sent > 1 ? 's' : '') + ' synced' + (p.failed ? ' · ' + p.failed + ' refused by the server' : '') : p.failed ? p.failed + ' item' + (p.failed > 1 ? 's' : '') + ' refused by the server' : 'Everything is synced', !!p.failed);
     for (const k of ['tickets', 'reports']) for (const r of list(k).filter(x => x.filePending && x.byUid === Cloud.uid)) await fileToSiteView(k, r, { quiet: true });
     for (const r of list('rcpts').filter(x => !x.imgUp && x.byUid === Cloud.uid)) { try { await Cloud.uploadReceipt(r); } catch (e) { console.warn('receipt upload', e); } }
-  } finally { filing = false; }
+  } finally { filing = false; rerender(); }
 }
+setInterval(() => { if (!local() && navigator.onLine && unsynced()) retryPending(); }, 60000);
 
 /* ===================================================================== router */
 let ED = null;   // { kind, r } being edited
@@ -1296,6 +1323,7 @@ function vMore() {
     <div style="font-weight:700">${esc(me().name)}</div><div class="t2" style="font-size:13px;color:var(--soft)">${esc(local() ? 'Local mode — this device only' : (Cloud.email || '') + ' · ' + (Cloud.role || '') + (ptAccess() ? ' · ProTech: ' + PT_ACCESS[ptAccess()] : ''))}</div>
     ${canAddProject() ? `<div class="btnrow" style="margin-top:10px">${S.site && S.site.id ? `<button class="btn" data-act="proj-edit">Edit ${esc(S.site.name.length > 22 ? S.site.name.slice(0, 21) + '…' : S.site.name)}</button>` : ''}<button class="btn pri" data-act="proj-new">+ Add a project</button></div>` : ''}
     <div class="btnrow" style="margin-top:10px"><a class="btn" href="../" target="_blank" rel="noopener">Open SiteView</a><button class="btn" data-act="refresh">Refresh sites &amp; team</button></div>
+    <div class="btnrow" style="margin-top:8px;align-items:center"><button class="btn${unsynced() ? ' pri' : ''}" data-act="sync-now">Sync now</button><span style="font-size:13px;color:${unsynced() ? 'var(--red)' : 'var(--soft)'}">${unsynced() ? unsynced() + ' item' + (unsynced() > 1 ? 's' : '') + ' on this device not yet on the server' : 'Everything on this device is synced'}</span></div>
   </div></div>
   <h2>Filing to SiteView</h2><div class="card"><div class="card-b">
     <label class="ck-l"><input type="checkbox" id="setAutoFile"${st.autoFile ? ' checked' : ''}> File a PDF to the site's project files when a ticket is sent or a report is completed</label>
@@ -1908,6 +1936,7 @@ function wire() {
       case 'print-hours': return printHours();
       case 'proj-new': return projectDialog(null, ns => { S.site = ns; lsSet(LS.site, ns); render(); });
       case 'proj-edit': return projectDialog(S.site.id);
+      case 'sync-now': return retryPending(true);
       case 'refresh': await loadAll(); toast('Sites, team and rate book refreshed'); return render();
       case 'signout': if (confirm('Sign out of ProTech?')) { await Cloud.signOut(); location.reload(); } return;
       case 'pdf': return downloadPdf(d.kind, r);
