@@ -532,7 +532,7 @@ const Cloud = {
     if (Object.keys(clients).length) { S.clients = Object.entries(clients).map(([id, c]) => ({ id, name: c.name || 'Client' })).sort((a, b) => a.name.localeCompare(b.name)); lsSet(LS.clients, S.clients); }
     return docs.filter(s => !s.archived).map(s => ({
       id: s.id, name: s.name || s.uwi || 'Site', loc: s.lsd || s.surfaceLoc || s.uwi || '',
-      uwi: s.uwi || '', clientId: s.clientId || '', client: (clients[s.clientId] || {}).name || '', phase: s.phase || ''
+      uwi: s.uwi || '', clientId: s.clientId || '', client: (clients[s.clientId] || {}).name || '', phase: s.phase || '', workType: s.workType || '', status: s.status || '', type: s.type || '', licence: s.licence || '', po: s.po || '', lat: s.lat, lng: s.lng, notes: s.accessNotes || ''
     })).sort((a, b) => a.name.localeCompare(b.name));
   },
   async loadUsers() {
@@ -631,7 +631,7 @@ function newTicket() {
   return {
     id: uid('lem'), tenantId: Cloud.tid || '', number: nextLem(),
     siteId: s.id || '', siteName: s.name || '', siteLoc: s.loc || '', client: s.client || '', clientId: s.clientId || '',
-    scopeId: '', afeId: '', workType: ((list('tickets').filter(x => x.siteId && x.siteId === s.id && x.workType).sort((a, b) => b.updated - a.updated)[0]) || {}).workType || '',
+    scopeId: '', afeId: '', workType: normWT(((list('tickets').filter(x => x.siteId && x.siteId === s.id && x.workType).sort((a, b) => b.updated - a.updated)[0]) || {}).workType) || normWT(s.workType) || '',
     date: today(), supervisor: me().name, workDesc: '', weather: '', notes: '', crewNotes: '',
     labour: [], equip: [], material: [], third: [],
     status: 'Draft', signedBy: '', signedAt: null, sig: '', approvedBy: '', approvedAt: null, invoiceId: null,
@@ -1257,6 +1257,7 @@ function vMore() {
   return `<h1>More</h1>
   <div class="card"><div class="card-b">
     <div style="font-weight:700">${esc(me().name)}</div><div class="t2" style="font-size:13px;color:var(--soft)">${esc(local() ? 'Local mode — this device only' : (Cloud.email || '') + ' · ' + (Cloud.role || ''))}</div>
+    ${canAddProject() ? `<div class="btnrow" style="margin-top:10px">${S.site && S.site.id ? `<button class="btn" data-act="proj-edit">Edit ${esc(S.site.name.length > 22 ? S.site.name.slice(0, 21) + '…' : S.site.name)}</button>` : ''}<button class="btn pri" data-act="proj-new">+ Add a project</button></div>` : ''}
     <div class="btnrow" style="margin-top:10px"><a class="btn" href="../" target="_blank" rel="noopener">Open SiteView</a><button class="btn" data-act="refresh">Refresh sites &amp; team</button></div>
   </div></div>
   <h2>Filing to SiteView</h2><div class="card"><div class="card-b">
@@ -1293,7 +1294,7 @@ function saveSettings() {
 /* ===================================================================== SITE PICKER */
 function pickSite(after, onPick) {
   const sl = S.sites;
-  const body = `<input class="search" id="spQ" placeholder="Search sites…" style="margin-top:10px">
+  const body = `${canAddProject() ? '<button class="btn pri blk" id="spNew" style="margin-top:10px">+ Add a project</button>' : ''}<input class="search" id="spQ" placeholder="Search sites…" style="margin-top:10px">
     <div class="card" id="spList" style="max-height:52vh;overflow:auto">${siteRows(sl, '')}</div>
     ${local() ? `<details style="margin-top:6px" open><summary style="cursor:pointer;color:var(--forest);font-weight:600;padding:6px 0">Enter a site by hand</summary>
       <div class="fld"><label>Site name</label><input class="inp" id="spName"></div>
@@ -1307,6 +1308,7 @@ function pickSite(after, onPick) {
     S.site = s; lsSet(LS.site, s); render(); if (after) after();
   };
   $('#spQ').oninput = e => { $('#spList').innerHTML = siteRows(sl, e.target.value); };
+  if ($('#spNew')) $('#spNew').onclick = () => { closeModal(); projectDialog(null, ns => { if (onPick) return onPick(ns); S.site = ns; lsSet(LS.site, ns); render(); if (after) after(); }); };
   $('#spList').onclick = e => { const el = e.target.closest('[data-site]'); if (el) setSite(sl.find(s => s.id === el.dataset.site)); };
   if ($('#spManual')) $('#spManual').onclick = () => {
     const n = $('#spName').value.trim(); if (!n) return toast('Give the site a name', true);
@@ -1425,7 +1427,7 @@ function edTicket(t) {
       ${fld('Supervisor', inp('supervisor', t.supervisor, ' list="teamList"'))}
       ${scopes.length ? fld('Scope', `<select class="inp" data-k="scopeId"><option value="">Not scope specific</option>${scopes.map(x => `<option value="${x.id}"${t.scopeId === x.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`) : ''}
       ${afes.length ? fld('AFE', `<select class="inp" data-k="afeId"><option value="">—</option>${afes.map(x => `<option value="${x.id}"${t.afeId === x.id ? ' selected' : ''}>${esc(x.number)}</option>`).join('')}</select>`) : ''}
-      ${fld('Work type', `<select class="inp" data-k="workType"><option value="">— pick —</option>${opts(WORK_TYPES, t.workType)}</select>`, 'full')}
+      ${fld('Work type', `<select class="inp" data-k="workType"><option value="">— pick —</option>${opts(WORK_TYPES, normWT(t.workType))}</select>`, 'full')}
       ${fld('Conditions', inp('weather', t.weather, ' placeholder="Overcast, 8 C, ground firm"'), 'full')}
     </div>`);
   h += sec('Work performed <span class="rq">*</span>', `<div class="fld"><textarea class="inp" data-k="workDesc" placeholder="What the crew did today, where, and how much">${esc(t.workDesc)}</textarea></div>`);
@@ -1669,7 +1671,7 @@ function ticketSheet(t) {
   const scope = (S.refs.scopes || []).find(x => x.id === t.scopeId); const afe = (S.refs.afes || []).find(x => x.id === t.afeId);
   let h = `<div class="sheet">${sheetTop('FIELD TICKET', t.number + (t.rev ? ' rev ' + t.rev : '') + ' · ' + fmtD(t.date))}` +
     kv([['Client', t.client || site.client || ''], ['Date', fmtD(t.date)], ['Site', t.siteName || site.name || ''], ['Location', t.siteLoc || site.loc || ''],
-      ['Supervisor', t.supervisor], ['Conditions', t.weather], ['Scope', scope ? scope.name : ''], ['AFE', afe ? afe.number : ''], ['Work type', t.workType || '']]);
+      ['Supervisor', t.supervisor], ['Conditions', t.weather], ['Scope', scope ? scope.name : ''], ['AFE', afe ? afe.number : ''], ['Work type', normWT(t.workType)]]);
   h += secT('Work performed') + `<table><tr><td style="min-height:40px">${txt(t.workDesc)}</td></tr></table>`;
   if ((t.labour || []).length) h += secT('Labour') + `<table><tr><th>Name</th><th>Position</th><th class="num">ST h</th><th class="num">OT h</th><th class="num">Travel h</th><th>Sub</th></tr>
     ${t.labour.map(l => `<tr><td>${esc(l.name)}</td><td>${esc(l.cls)}</td><td class="num">${hh(l.st)}</td><td class="num">${hh(l.ot)}</td><td class="num">${num(l.travelHrs) ? hh(l.travelHrs) : ''}</td><td>${l.subDay ? 'Yes' : ''}</td></tr>`).join('')}
@@ -1815,6 +1817,8 @@ function wire() {
       }
       case 'csv': return exportCsv();
       case 'print-hours': return printHours();
+      case 'proj-new': return projectDialog(null, ns => { S.site = ns; lsSet(LS.site, ns); render(); });
+      case 'proj-edit': return projectDialog(S.site.id);
       case 'refresh': await loadAll(); toast('Sites, team and rate book refreshed'); return render();
       case 'signout': if (confirm('Sign out of ProTech?')) { await Cloud.signOut(); location.reload(); } return;
       case 'pdf': return downloadPdf(d.kind, r);
@@ -2018,7 +2022,7 @@ function edPrice(t) {
     <div class="fs">${esc([t.siteName, fmtD(t.date), t.client || clientName(t.clientId), t.supervisor].filter(Boolean).join(' · '))}</div></div>
     ${t.fieldSig ? `<div class="banner info">Signed on site by <b>${esc(t.fieldSignedBy || 'client rep')}</b>${t.fieldSignedTitle ? ', ' + esc(t.fieldSignedTitle) : ''}${t.fieldSignedAt ? ' · ' + esc(fmtTS(t.fieldSignedAt)) : ''}.</div>` : t.sig ? '' : '<div class="banner warn">No client signature on this ticket.</div>'}
     ${lock ? '<div class="banner info">Already invoiced — void the invoice to change prices.</div>' : ''}`;
-  h += sec('Work type', `<div class="fld"><select class="inp" data-k="workType"${ro}><option value="">— pick —</option>${opts(WORK_TYPES, t.workType)}</select></div>`);
+  h += sec('Work type', `<div class="fld"><select class="inp" data-k="workType"${ro}><option value="">— pick —</option>${opts(WORK_TYPES, normWT(t.workType))}</select></div>`);
   h += sec('Work performed', `<div style="margin-top:8px;white-space:pre-wrap">${esc(t.workDesc)}</div>${t.crewNotes ? `<div class="help" style="margin-top:8px;font-size:12.5px;color:var(--soft)"><b>Crew notes:</b> ${esc(t.crewNotes)}</div>` : ''}`);
   if ((t.labour || []).length) h += sec('Labour' + (num(mk.labour) ? ' · markup ' + num(mk.labour) + '%' : ''), t.labour.map((l, i) => `<div class="line"><span class="ln">${i + 1}</span>
     <div style="font-weight:700;margin-top:6px">${esc(l.name)} <span style="font-weight:400;color:var(--soft)">· ${esc(l.cls || 'no position')}</span></div>
@@ -3185,8 +3189,18 @@ function payInput(e) {
    Owned-equipment ownership costs and overhead are not allocated: the margin
    shown is the job's contribution.
    ===================================================================== */
-const WORK_TYPES = ['Environmental assessment', 'Remediation', 'Reclamation', 'Risk management & regulatory', 'Decommissioning & surface abandonment',
-  'Earthworks & heavy civil', 'Demolition', 'Field services', 'Project & program management', 'Waste hauling & disposal', 'Equipment rental'];
+const WORK_TYPES = ['Environmental Site Assessments', 'Environmental Consulting (Remediation)', 'Environmental Consulting (Reclamation)', 'Environmental Consulting (Other)',
+  'Decommissioning / Demolition', 'Remediation', 'Reclamation', 'Environmental Construction', 'Environmental Drilling / Coring', 'Other'];
+// tickets written before the list changed keep their meaning
+const WT_LEGACY = { 'Environmental assessment': 'Environmental Site Assessments', 'Remediation': 'Remediation', 'Reclamation': 'Reclamation',
+  'Risk management & regulatory': 'Environmental Consulting (Other)', 'Decommissioning & surface abandonment': 'Decommissioning / Demolition', 'Demolition': 'Decommissioning / Demolition',
+  'Earthworks & heavy civil': 'Environmental Construction', 'Field services': 'Other', 'Project & program management': 'Environmental Consulting (Other)',
+  'Waste hauling & disposal': 'Other', 'Equipment rental': 'Other' };
+const normWT = v => !v ? '' : WORK_TYPES.includes(v) ? v : (WT_LEGACY[v] || 'Other');
+// the SiteView closure phase a new project starts in
+const WT_PHASE = { 'Environmental Site Assessments': 'assessment', 'Environmental Consulting (Remediation)': 'remediation', 'Environmental Consulting (Reclamation)': 'reclamation',
+  'Environmental Consulting (Other)': 'assessment', 'Decommissioning / Demolition': 'decommissioning', 'Remediation': 'remediation', 'Reclamation': 'reclamation',
+  'Environmental Construction': 'other', 'Environmental Drilling / Coring': 'assessment', 'Other': 'other' };
 const UNASSIGNED = 'Unassigned';
 const VIZ = { s1: '#257de0', s2: '#f47230', grid: '#e6ebe8', text: '#191919', soft: '#666666', bad: '#c62828' };
 const AN_PERIODS = [['m0', 'This month'], ['m1', 'Last month'], ['q0', 'This quarter'], ['ytd', 'Year to date'], ['l12', 'Last 12 months'], ['all', 'All time']];
@@ -3215,15 +3229,15 @@ function anCompute(from, to) {
   const clientLabel = id => (S.clients.find(x => x.id === id) || {}).name || (S.sites.find(s => s.clientId === id) || {}).client || id || 'No client';
   // which work type a day on a site was: the ticket written for it, else what the site mostly is
   const dayWT = {}, siteCount = {};
-  list('tickets').forEach(t => { if (!t.workType) return; dayWT[t.siteId + '|' + t.date] = t.workType; const k = t.siteId; siteCount[k] = siteCount[k] || {}; siteCount[k][t.workType] = (siteCount[k][t.workType] || 0) + 1; });
-  const siteWT = id => { const m = siteCount[id]; if (!m) return UNASSIGNED; return Object.entries(m).sort((a, b) => b[1] - a[1])[0][0]; };
+  list('tickets').forEach(t => { const w = normWT(t.workType); if (!w) return; dayWT[t.siteId + '|' + t.date] = w; const k = t.siteId; siteCount[k] = siteCount[k] || {}; siteCount[k][w] = (siteCount[k][w] || 0) + 1; });
+  const siteWT = id => { const m = siteCount[id]; if (!m) return normWT((siteById(id) || {}).workType) || UNASSIGNED; return Object.entries(m).sort((a, b) => b[1] - a[1])[0][0]; };
   const wtFor = (siteId, date) => dayWT[siteId + '|' + date] || siteWT(siteId);
 
   const items = []; // {siteId, client, wt, date, rev, labour, receipts, third, hours, kind, ref}
   earned.forEach(t => {
     const x = lemTotals(t);
     const third = (t.third || []).filter(y => !y.direct).reduce((s, y) => s + num(y.amount), 0);
-    items.push({ siteId: t.siteId, client: t.clientId || clientOfSite(t.siteId), wt: t.workType || wtFor(t.siteId, t.date), date: t.date, rev: x.subtotal, third, ref: t });
+    items.push({ siteId: t.siteId, client: t.clientId || clientOfSite(t.siteId), wt: normWT(t.workType) || wtFor(t.siteId, t.date), date: t.date, rev: x.subtotal, third, ref: t });
   });
   let labourHidden = !isAdmin(), noRateHours = 0;
   if (!labourHidden) {
@@ -3323,7 +3337,7 @@ function vAnalytics() {
   const sites = a.sites.slice().sort((x, y) => sortK === 'name' ? x.name.localeCompare(y.name) : (y[sortK] || 0) - (x[sortK] || 0));
   const mp = (o) => `<span style="color:${o.margin < 0 ? VIZ.bad : 'inherit'}">${o.rev ? o.marginPct + '%' : '—'}</span>`;
   let h = `<div style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><select class="inp" id="anPeriod" style="flex:1">${AN_PERIODS.map(p => `<option value="${p[0]}"${p[0] === k ? ' selected' : ''}>${p[1]}</option>`).join('')}</select>
-    <button class="btn sm" data-act="an-csv">CSV</button></div>`;
+    <button class="btn sm" data-act="an-csv">CSV</button>${canAddProject() ? '<button class="btn sm pri" data-act="an-newproj">+ Project</button>' : ''}</div>`;
   if (a.labourHidden) h += `<div class="banner info">Labour cost needs pay rates, which only administrators can see — margins here count receipts and third-party costs only.</div>`;
   else if (a.noRateHours) h += `<div class="banner warn">${hh(a.noRateHours)} field hours have no pay rate, so their labour cost is missing. <a href="#" data-pv="people"><b>Set rates</b></a></div>`;
   if (a.unassigned.length) h += `<div class="banner warn">${a.unassigned.length} ticket${a.unassigned.length > 1 ? 's have' : ' has'} no work type. <a href="#" data-act="an-assign"><b>Assign work types</b></a></div>`;
@@ -3360,7 +3374,7 @@ function anSiteDialog(siteId) {
       <tr><td>Receipts</td><td class="n">${money(s.receipts)}</td></tr><tr><td>Third party</td><td class="n">${money(s.third)}</td></tr>
       <tr class="tot"><td>Margin</td><td class="n" style="color:${s.margin < 0 ? VIZ.bad : 'inherit'}">${money(s.margin)} · ${s.marginPct}%</td></tr>
       <tr><td>Field hours</td><td class="n">${hh(s.hours)}${s.hours ? ' · ' + money(s.rev / s.hours) + '/h billed' : ''}</td></tr></tbody></table>
-    <h2>Tickets</h2><div class="card">${tix.map(t => `<div class="row"><div class="mid"><div class="t1">${esc(t.number)} · ${esc(t.workType || UNASSIGNED)}</div><div class="t2">${esc(fmtD(t.date))}</div></div><div class="hrs">${money(lemTotals(t).subtotal)}</div></div>`).join('') || '<div class="empty">None priced.</div>'}</div>
+    <h2>Tickets</h2><div class="card">${tix.map(t => `<div class="row"><div class="mid"><div class="t1">${esc(t.number)} · ${esc(normWT(t.workType) || UNASSIGNED)}</div><div class="t2">${esc(fmtD(t.date))}</div></div><div class="hrs">${money(lemTotals(t).subtotal)}</div></div>`).join('') || '<div class="empty">None priced.</div>'}</div>
     ${rc.length ? `<h2>Receipts</h2><div class="card">${rc.map(r => `<div class="row"><div class="mid"><div class="t1">${esc(r.vendor)}</div><div class="t2">${esc(fmtD(r.date))} · ${esc(r.by)}</div></div><div class="hrs">${money(num(r.total) - num(r.gst))}</div></div>`).join('')}</div>` : ''}`,
     [{ label: 'Close', cls: 'btn', fn: closeModal }]);
 }
@@ -3392,8 +3406,85 @@ function anClick(e) {
   if (d.anclient != null) { const [from, to] = anRange(S.anP || 'ytd'); const c = anCompute(from, to).clients.find(x => x.key === d.anclient);
     if (c) toast(`${c.name}: ${money0(c.rev)} revenue, ${money0(c.margin)} margin (${c.marginPct}%), ${c.tickets} tickets`); return true; }
   if (d.act === 'an-csv') { anCsv(); return true; }
+  if (d.act === 'an-newproj') { projectDialog(null, () => render()); return true; }
   if (d.act === 'an-assign') { e.preventDefault(); anAssignDialog(); return true; }
   return false;
+}
+
+
+/* ===================================================================== PROJECTS (SiteView sites) */
+const SITE_TYPES = ['Wellsite', 'Battery', 'Compressor station', 'Pipeline right of way', 'Facility', 'Borrow pit', 'Camp', 'Building / structure', 'Other'];
+const SITE_STATUSES = ['Planning', 'Field ready', 'Active', 'On hold', 'Suspended by client', 'Closed'];
+const canAddProject = () => isEdit();
+function parseCoords(txt) {
+  const m = String(txt || '').match(/(-?\d{1,3}(?:\.\d+)?)\s*[, ]\s*(-?\d{1,3}(?:\.\d+)?)/);
+  if (!m) return null;
+  let a = +m[1], b = +m[2];
+  if (Math.abs(a) > 90 && Math.abs(b) <= 90) [a, b] = [b, a];
+  if (b > 0 && a > 40 && a < 70) b = -b;          // Western Canada: longitudes are west
+  return Math.abs(a) <= 90 && Math.abs(b) <= 180 ? { lat: +a.toFixed(6), lng: +b.toFixed(6) } : null;
+}
+function projectDialog(id, done) {
+  const cur = id ? siteById(id) : null;
+  const admin = isAdmin();
+  const cl = S.clients.length ? S.clients : Array.from(new Set(S.sites.map(x => x.clientId).filter(Boolean))).map(i => ({ id: i, name: (S.sites.find(x => x.clientId === i) || {}).client || i }));
+  modal(cur ? 'Edit project' : 'Add a project', `<div class="g2">
+    <div class="fld full"><label>Project / site name <span class="rq">*</span></label><input class="inp" id="pjName" value="${esc(cur ? cur.name : '')}" placeholder="Petrus 102/06-36-049-01W5, Leduc shop demo…"></div>
+    <div class="fld full"><label>Client <span class="rq">*</span></label><select class="inp" id="pjClient"><option value="">— pick —</option>${cl.map(c => `<option value="${esc(c.id)}"${cur && cur.clientId === c.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}${admin && !local() ? '<option value="__new">+ New client…</option>' : ''}</select></div>
+    <div class="fld full hidden" id="pjNewClientF"><label>New client name</label><input class="inp" id="pjNewClient" placeholder="Company name"></div>
+    <div class="fld full"><label>Work type <span class="rq">*</span></label><select class="inp" id="pjWT"><option value="">— pick —</option>${opts(WORK_TYPES, cur ? normWT(cur.workType) : '')}</select></div>
+    <div class="fld"><label>Site type</label><select class="inp" id="pjType">${opts(SITE_TYPES, cur && cur.type || 'Wellsite')}</select></div>
+    <div class="fld"><label>Status</label><select class="inp" id="pjStatus">${opts(SITE_STATUSES, cur && cur.status || 'Active')}</select></div>
+    <div class="fld"><label>Surface location (LSD)</label><input class="inp" id="pjLsd" value="${esc(cur ? cur.loc : '')}" placeholder="06-36-049-01W5"></div>
+    <div class="fld"><label>UWI</label><input class="inp" id="pjUwi" value="${esc(cur ? cur.uwi : '')}" placeholder="100/06-36-049-01W5/00"></div>
+    <div class="fld"><label>AER licence</label><input class="inp" id="pjLic" value="${esc(cur && cur.licence || '')}"></div>
+    <div class="fld"><label>Client PO / AFE</label><input class="inp" id="pjPo" value="${esc(cur && cur.po || '')}"></div>
+    <div class="fld full"><label>Location (lat, long) <span class="rq">*</span></label><div style="display:flex;gap:6px"><input class="inp" id="pjLL" value="${cur && cur.lat ? cur.lat + ', ' + cur.lng : ''}" placeholder="53.27, -114.24 — or paste from Google Maps"><button type="button" class="btn sm" id="pjGps">📍 Here</button></div></div>
+    <div class="fld full"><label>Access &amp; site notes</label><textarea class="inp" id="pjNotes" placeholder="Gate codes, approach, landowner, hazards">${esc(cur && cur.notes || '')}</textarea></div></div>
+    <div class="help" style="font-size:12px;color:var(--soft);margin-top:8px">The project is added to SiteView as a site, so its tickets, reports, files and costs land there.</div>`,
+    [{ label: 'Cancel', cls: 'btn', fn: closeModal }, { label: cur ? 'Save' : 'Add project', cls: 'btn pri', fn: () => saveProject(cur, done) }]);
+  $('#pjClient').onchange = e => $('#pjNewClientF').classList.toggle('hidden', e.target.value !== '__new');
+  $('#pjGps').onclick = () => {
+    if (!navigator.geolocation) return toast('No GPS on this device', true);
+    toast('Getting your location…');
+    navigator.geolocation.getCurrentPosition(p => { $('#pjLL').value = p.coords.latitude.toFixed(6) + ', ' + p.coords.longitude.toFixed(6); toast('Location set (±' + Math.round(p.coords.accuracy) + ' m)'); },
+      () => toast('Could not get a location — type or paste it', true), { enableHighAccuracy: true, timeout: 12000 });
+  };
+}
+async function saveProject(cur, done) {
+  const v = k => ($(k) || {}).value ? $(k).value.trim() : '';
+  const name = v('#pjName'); if (!name) return toast('Name the project', true);
+  let clientId = v('#pjClient');
+  if (!clientId) return toast('Pick the client', true);
+  const wt = v('#pjWT'); if (!wt) return toast('Pick the work type', true);
+  const ll = parseCoords(v('#pjLL')); if (!ll) return toast('Add the location — tap 📍 Here on site, or paste lat, long', true);
+  if (!cur && S.sites.some(x => x.name.toLowerCase() === name.toLowerCase()) && !confirm('There is already a project called ' + name + '. Add another?')) return;
+  let clientName = (S.clients.find(c => c.id === clientId) || {}).name || (S.sites.find(x => x.clientId === clientId) || {}).client || '';
+  if (clientId === '__new') {
+    const cn = v('#pjNewClient'); if (!cn) return toast('Name the new client', true);
+    clientId = uid('cl'); clientName = cn;
+    try { await Cloud.T().collection('clients').doc(clientId).set({ id: clientId, tenantId: Cloud.tid, name: cn, created: Date.now(), _ts: Date.now() }); }
+    catch (e) { return toast('Could not add the client — only administrators can', true); }
+    S.clients = S.clients.concat([{ id: clientId, name: cn }]).sort((a, b) => a.name.localeCompare(b.name)); lsSet(LS.clients, S.clients);
+  }
+  const fields = { name, clientId, workType: wt, type: v('#pjType'), status: v('#pjStatus'), lsd: v('#pjLsd'), surfaceLoc: v('#pjLsd'), uwi: v('#pjUwi'),
+    licence: v('#pjLic'), po: v('#pjPo'), lat: ll.lat, lng: ll.lng, accessNotes: v('#pjNotes') };
+  const id = cur ? cur.id : uid('st');
+  if (!local()) {
+    try {
+      const ref = Cloud.T().collection('sites').doc(id);
+      if (cur) await ref.update(Object.assign({}, fields, { _ts: Date.now() }));
+      else await ref.set(Object.assign({ id, tenantId: Cloud.tid, riskScore: 3, tags: [], created: Date.now(), phase: WT_PHASE[wt] || 'other', landUse: 'Cultivated', landOwner: 'Freehold',
+        areaHa: 0, targetCert: '', boundary: '', source: 'protech', createdBy: Cloud.name, _ts: Date.now() }, fields));
+      Cloud.siteLog(id, cur ? 'Project details updated in ProTech — ' + Cloud.name : 'Project added from ProTech (' + wt + ') — ' + Cloud.name);
+    } catch (e) { console.warn('project', e); return toast(e && e.code === 'permission-denied' ? 'SiteView refused — project managers and admins can add projects' : 'Could not save the project — check your signal', true); }
+  }
+  const ns = { id, name, loc: fields.lsd || fields.uwi, uwi: fields.uwi, clientId, client: clientName, phase: cur ? cur.phase : (WT_PHASE[wt] || 'other'), workType: wt,
+    status: fields.status, type: fields.type, licence: fields.licence, po: fields.po, lat: ll.lat, lng: ll.lng, notes: fields.accessNotes };
+  S.sites = S.sites.filter(x => x.id !== id).concat([ns]).sort((a, b) => a.name.localeCompare(b.name)); lsSet(LS.sites, S.sites);
+  if (S.site && S.site.id === id) { S.site = ns; lsSet(LS.site, ns); }
+  closeModal(); toast(cur ? 'Project saved' : 'Project added — it is in SiteView too');
+  if (done) done(ns); else render();
 }
 
 /* ===================================================================== BOOT */
