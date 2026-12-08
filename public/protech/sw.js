@@ -1,7 +1,7 @@
 /* ProTech offline shell: the page and its libraries are kept on the phone so
    crews can open the app, write tickets and log hours with no signal. Firestore keeps the
    records themselves and syncs them when the phone is back in range. */
-const CACHE = 'protech-2026-12-07b';
+const CACHE = 'protech-2026-12-07c';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 const LIBS = [
   'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',

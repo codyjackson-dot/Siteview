@@ -426,8 +426,16 @@ const me = () => ({ uid: Cloud.uid || 'local', name: Cloud.name || 'Field worker
 const local = () => !Cloud.on || !Cloud.tid;
 // Limited users (ticked by an admin under Finance → Setup → ProTech access) get field tickets
 // Limited users keep Today, tickets, reports, their own hours and receipts, but never see prices or company finances.
-const limited = () => !local() && !!Cloud.uid && ((S.rcfg && S.rcfg.limited) || []).includes(Cloud.uid);
-const isField = () => local() || (!limited() && FIELD_ROLES.includes(Cloud.role));
+// ProTech access level set by an admin (Finance → Setup → ProTech access):
+//   'lead' — Field lead: Today, own + crew hours, tickets, reports, own receipts; no finances
+//   'tech' — Field technician: Today, own hours, tickets, reports, own receipts; no crew hours, no finances
+//   ''     — follows their SiteView role
+const PT_ACCESS = { lead: 'Field lead', tech: 'Field technician' };
+const accessOf = id => { const c = S.rcfg || {}; return (c.access && c.access[id]) || ((c.limited || []).includes(id) ? 'tech' : ''); };
+const ptAccess = () => (local() || !Cloud.uid) ? '' : accessOf(Cloud.uid);
+const limited = () => !!ptAccess();
+// a Field lead setting only opens crew hours for people whose SiteView role already allows it (the server checks the role)
+const isField = () => local() || (ptAccess() === 'tech' ? false : FIELD_ROLES.includes(Cloud.role));
 const isEdit = () => local() || (!limited() && EDIT_ROLES.includes(Cloud.role));
 const list = kind => Object.values(S[kind]).filter(r => !r._deleted);
 const siteOk = r => !S.site || (S.site.id ? r.siteId === S.site.id : r.siteName === S.site.name);
@@ -494,8 +502,8 @@ const Cloud = {
     this.listen('rcpts', isEdit() ? this.T().collection('receipts').orderBy('_ts', 'desc').limit(1500)
       : this.T().collection('receipts').where('byUid', '==', this.uid));
     this.unsub.push(this.T().collection('billing').doc('receipts').onSnapshot(d => {
-      if (d.exists) { const was = limited(); const o = d.data(); delete o._ts; S.rcfg = o; lsSet(LS.rcfg, o);
-        if (limited() !== was) { this.attach(); go(S.view); } else rerender(); }
+      if (d.exists) { const was = ptAccess(); const o = d.data(); delete o._ts; S.rcfg = o; lsSet(LS.rcfg, o);
+        if (ptAccess() !== was) { this.attach(); go(S.view); } else rerender(); }
     }, e => console.warn('receipt setup', e)));
     if (isAdmin()) {
       this.listen('payPeople', this.T().collection('payPeople'));
@@ -1285,7 +1293,7 @@ function vMore() {
   const st = S.settings;
   return `<h1>More</h1>
   <div class="card"><div class="card-b">
-    <div style="font-weight:700">${esc(me().name)}</div><div class="t2" style="font-size:13px;color:var(--soft)">${esc(local() ? 'Local mode — this device only' : (Cloud.email || '') + ' · ' + (Cloud.role || ''))}</div>
+    <div style="font-weight:700">${esc(me().name)}</div><div class="t2" style="font-size:13px;color:var(--soft)">${esc(local() ? 'Local mode — this device only' : (Cloud.email || '') + ' · ' + (Cloud.role || '') + (ptAccess() ? ' · ProTech: ' + PT_ACCESS[ptAccess()] : ''))}</div>
     ${canAddProject() ? `<div class="btnrow" style="margin-top:10px">${S.site && S.site.id ? `<button class="btn" data-act="proj-edit">Edit ${esc(S.site.name.length > 22 ? S.site.name.slice(0, 21) + '…' : S.site.name)}</button>` : ''}<button class="btn pri" data-act="proj-new">+ Add a project</button></div>` : ''}
     <div class="btnrow" style="margin-top:10px"><a class="btn" href="../" target="_blank" rel="noopener">Open SiteView</a><button class="btn" data-act="refresh">Refresh sites &amp; team</button></div>
   </div></div>
@@ -1871,9 +1879,9 @@ function wire() {
       case 'save-limited': {
         if (!isAdmin()) return;
         const c = clone(S.rcfg && S.rcfg.companies && S.rcfg.companies.length ? S.rcfg : rcfg());
-        c.limited = $$('[data-lim]').filter(x => x.checked).map(x => x.dataset.lim);
+        c.access = {}; $$('[data-lim]').forEach(x => { if (PT_ACCESS[x.value]) c.access[x.dataset.lim] = x.value; }); delete c.limited;
         S.rcfg = c; lsSet(LS.rcfg, c); await Cloud.saveRcfg(c);
-        return toast(c.limited.length ? c.limited.length + ' limited user' + (c.limited.length > 1 ? 's' : '') + ' saved' : 'No one limited');
+        return toast('ProTech access saved');
       }
       case 'new-ticket': return startTicket();
       case 'new-report': return startReport();
@@ -2094,11 +2102,14 @@ function vBilling() {
   if (tab === 'setup') {
     const f = (k, label, ph, ta) => `<div class="fld"><label>${label}</label>${ta ? `<textarea class="inp" data-bset="${k}" placeholder="${esc(ph || '')}">${esc(b[k])}</textarea>` : `<input class="inp" data-bset="${k}" value="${esc(b[k])}" placeholder="${esc(ph || '')}">`}</div>`;
     if (isAdmin() && !local()) {
-      const lim = (S.rcfg && S.rcfg.limited) || [];
       const ppl = S.users.filter(u => u.id !== me().uid && !['Provider admin', 'Admin'].includes(u.role));
       h += `<h2 style="margin-top:4px">ProTech access</h2><div class="card"><div class="card-b">
-        <div class="help" style="font-size:12.5px;color:var(--soft);margin-bottom:6px">Ticked people keep Today, Tickets, daily reports, their own hours and their own receipts — but see <b>no prices or company finances</b>: no rates, priced tickets, invoices, Finance, payroll or analytics, and no approving.</div>
-        ${ppl.length ? ppl.map(u => `<label class="ck-l"><input type="checkbox" data-lim="${esc(u.id)}"${lim.includes(u.id) ? ' checked' : ''}> ${esc(u.name)}${u.role ? ' <span style="color:var(--soft)">· ' + esc(u.role) + '</span>' : ''}</label>`).join('') : '<div class="empty">No one to restrict yet — refresh sites &amp; team under More.</div>'}
+        <div class="help" style="font-size:12.5px;color:var(--soft);margin-bottom:8px">Neither level sees prices or company finances — no rates, priced tickets, invoices, Finance, payroll, analytics or approvals.<br>
+        <b>Field lead</b> — Today, Tickets, daily reports, own receipts, own <i>and crew</i> hours (needs a SiteView role of Field lead or higher).<br>
+        <b>Field technician</b> — Today, Tickets, daily reports, own receipts, own hours only.</div>
+        ${ppl.length ? ppl.map(u => { const v = accessOf(u.id); return `<div class="fld" style="display:flex;align-items:center;gap:10px;margin:6px 0">
+          <div style="flex:1;min-width:0">${esc(u.name)}${u.role ? ' <span style="color:var(--soft);font-size:12.5px">· ' + esc(u.role) + '</span>' : ''}</div>
+          <select class="inp" data-lim="${esc(u.id)}" style="width:auto;max-width:56%"><option value="">SiteView role</option>${Object.keys(PT_ACCESS).map(k => `<option value="${k}"${v === k ? ' selected' : ''}>${PT_ACCESS[k]}</option>`).join('')}</select></div>`; }).join('') : '<div class="empty">No one to set yet — refresh sites &amp; team under More.</div>'}
         <button class="btn pri" data-act="save-limited" style="margin-top:10px">Save access</button></div></div>`;
     }
     h += `<div class="card"><div class="card-b"><div style="font-weight:700">Contractor (appears on every invoice)</div>
