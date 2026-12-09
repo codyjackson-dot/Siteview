@@ -1412,7 +1412,7 @@ function vTicket(id) {
       ${ed ? `<button class="btn pri" data-act="edit-ticket" data-id="${t.id}">${t.status === 'Draft' ? 'Continue' : 'Edit'}</button>` : ''}
       <button class="btn" data-act="pdf" data-kind="tickets" data-id="${t.id}">PDF</button>
       <button class="btn" data-act="print" data-kind="tickets" data-id="${t.id}">Print</button>
-      ${canBill() && !['Draft'].includes(t.status) ? `<button class="btn" data-act="tpriced" data-id="${t.id}">Priced PDF</button><button class="btn" data-act="tpriced-print" data-id="${t.id}">Print priced</button><button class="btn" data-act="tpriced-email" data-id="${t.id}">Email client</button>` : ''}
+      ${canBill() && !['Draft'].includes(t.status) ? `<button class="btn" data-act="tpriced" data-id="${t.id}">Priced PDF</button><button class="btn" data-act="tpriced-print" data-id="${t.id}">Print priced</button><button class="btn" data-act="tpriced-email" data-id="${t.id}">Email client</button>${t.invoiceId ? `<button class="btn pri" data-act="tinvoice" data-id="${t.id}">Open invoice</button>` : ['Field complete', 'Submitted', 'Signed', 'Approved'].includes(t.status) ? `<button class="btn pri" data-act="tinvoice" data-id="${t.id}">Invoice this ticket</button>` : ''}` : ''}
       ${t.siteId && t.status !== 'Draft' ? `<button class="btn" data-act="file" data-kind="tickets" data-id="${t.id}">File to SiteView</button>` : ''}
       ${canDel ? `<button class="btn dgr" data-act="delete" data-kind="tickets" data-id="${t.id}">Delete</button>` : ''}
     </div>
@@ -1691,7 +1691,9 @@ async function edClick(e) {
   }
   if (ED.kind === 'price' || ED.kind === 'invb') {
     if (d.act === 'cancel') { const k = ED.kind, id = r.id; ED = null; if (k === 'invb' && S.inv[id]) go('invview', id); else go('money'); return true; }
-    if (d.act === 'price-pdf') { downloadPdf('tickets', r, true); return true; }
+    if (['price-pdf', 'price-print', 'price-email'].includes(d.act)) { await pricedOut(r, d.act); return true; }
+    if (d.act === 'price-openinv') { ED = null; go('invview', r.invoiceId); return true; }
+    if (d.act === 'price-invoice' && r.invoiceId) { ED = null; go('invview', r.invoiceId); return true; }
     if (d.act && d.act.indexOf('price-') === 0) { await priceAction(d.act); return true; }
     if (d.act === 'inv-save') { saveInvoice(); return true; }
     return false;
@@ -1940,21 +1942,10 @@ function wire() {
       case 'refresh': await loadAll(); toast('Sites, team and rate book refreshed'); return render();
       case 'signout': if (confirm('Sign out of ProTech?')) { await Cloud.signOut(); location.reload(); } return;
       case 'pdf': return downloadPdf(d.kind, r);
-      case 'tpriced': case 'tpriced-print': case 'tpriced-email': {
-        const t = S.tickets[d.id]; if (!t) return;
-        const pt = clone(t); if (!pt.clientId) pt.clientId = (siteById(pt.siteId) || {}).clientId || ''; applyRatesTo(pt);
-        if (unpriced(pt) && !confirm('Some lines have no rate yet — they show as blank. Continue?')) return;
-        if (d.act === 'tpriced-print') return printRec('tickets', pt, true);
-        await downloadPdf('tickets', pt, true);
-        if (d.act === 'tpriced-email') {
-          const cb = (billing().clients || {})[pt.clientId] || {};
-          const x = lemTotals(pt);
-          location.href = 'mailto:' + encodeURIComponent(cb.email || '') + '?subject=' + encodeURIComponent('Field ticket ' + pt.number + ' — ' + (pt.siteName || '') + ' — ' + fmtD(pt.date))
-            + '&body=' + encodeURIComponent('Hello' + (cb.attn ? ' ' + cb.attn : '') + ',\n\nAttached is the priced field ticket ' + pt.number + ' for ' + (pt.siteName || 'the site') + ' on ' + fmtD(pt.date) + ': ' + money(x.subtotal) + ' before GST (' + money(x.total) + ' with GST).\n\nThank you,\n' + (Cloud.name || ''));
-          toast('PDF downloaded — attach it to the email');
-        }
-        return;
-      }
+      case 'tpriced': case 'tpriced-print': case 'tpriced-email': { const t = S.tickets[d.id]; if (t) await pricedOut(t, d.act.replace('tpriced', 'price')); return; }
+      case 'tinvoice': { const t = S.tickets[d.id]; if (!t) return; if (t.invoiceId && S.inv[t.invoiceId]) return go('invview', t.invoiceId);
+        if (t.status !== 'Approved') { toast('Approve the ticket first — opening pricing'); return startPrice(t.id); }
+        return startInvoice(t.clientId || (siteById(t.siteId) || {}).clientId || '', null, [t.id]); }
       case 'print': return printRec(d.kind, r);
       case 'file': return fileToSiteView(d.kind, r);
       case 'delete':
@@ -2204,7 +2195,12 @@ function edPrice(t) {
     <div class="g2">${fld('Rate per day $', ri('loa.' + i + '.rate', l.rate))}</div><div class="calc" data-lt="loa.${i}"></div></div>`).join(''));
   h += sec('Ticket total', '<div id="priceTot"></div>');
   h += sec('Office note', `<div class="fld"><textarea class="inp" data-k="notes" placeholder="Shown to the crew if the ticket is sent back"${ro}>${esc(t.notes)}</textarea></div>`);
-  h += `<div class="actionbar"><button class="btn" data-act="cancel">Close</button><button class="btn" data-act="price-pdf">Priced PDF</button>${lock ? '' : `<button class="btn" data-act="price-reject">Send back</button><button class="btn" data-act="price-save">Save</button>
+  h += sec('Send to the client as', `<div class="g2">
+      <button type="button" class="btn" data-act="price-email" style="flex-direction:column;align-items:flex-start;text-align:left;height:auto;padding:12px"><b>Priced field ticket</b><span style="font-size:12px;color:var(--soft);font-weight:400">PDF with rates and totals, emailed to their AP. Not an invoice.</span></button>
+      ${t.invoiceId ? `<button type="button" class="btn" data-act="price-openinv" style="flex-direction:column;align-items:flex-start;text-align:left;height:auto;padding:12px"><b>Invoice ${esc((S.inv[t.invoiceId] || {}).number || '')}</b><span style="font-size:12px;color:var(--soft);font-weight:400">Already invoiced — open it.</span></button>`
+        : `<button type="button" class="btn" data-act="price-invoice" style="flex-direction:column;align-items:flex-start;text-align:left;height:auto;padding:12px"><b>Invoice</b><span style="font-size:12px;color:var(--soft);font-weight:400">Approves this ticket and makes a PPCLA invoice for it alone, ready to send.</span></button>`}</div>
+    <div class="btnrow" style="margin-top:8px"><button type="button" class="btn sm" data-act="price-pdf">Priced PDF only</button><button type="button" class="btn sm" data-act="price-print">Print priced</button></div>`);
+  h += `<div class="actionbar"><button class="btn" data-act="cancel">Close</button>${lock ? '' : `<button class="btn" data-act="price-reject">Send back</button><button class="btn" data-act="price-save">Save</button>
     <button class="btn pri" data-act="price-approve">${t.status === 'Approved' ? 'Save approved' : 'Approve'}</button>`}</div>`;
   return h;
 }
@@ -2223,7 +2219,7 @@ function priceLive() {
     <tr><td>Labour</td><td class="n">${money(tot.labour)}</td></tr><tr><td>Equipment</td><td class="n">${money(tot.equip)}</td></tr>
     <tr><td>Material</td><td class="n">${money(tot.material)}</td></tr><tr><td>Third party (rebilled)</td><td class="n">${money(tot.third)}</td></tr>
     ${tot.accomCost ? `<tr><td>Accommodation (cost ${money(tot.accomCost)} + ${tot.accomPct}%)</td><td class="n">${money(tot.A)}</td></tr>` : ''}${tot.O ? `<tr><td>Living allowance</td><td class="n">${money(tot.O)}</td></tr>` : ''}
-    ${tot.markup ? `<tr><td>Markup</td><td class="n">${money(tot.markup)}</td></tr>` : ''}
+    ${cents(tot.markup - (tot.A - tot.accomCost)) ? `<tr><td>Markup</td><td class="n">${money(tot.markup - (tot.A - tot.accomCost))}</td></tr>` : ''}
     <tr class="tot"><td>Subtotal</td><td class="n">${money(tot.subtotal)}</td></tr><tr><td>GST 5%</td><td class="n">${money(tot.gst)}</td></tr>
     <tr class="tot"><td>Total</td><td class="n">${money(tot.total)}</td></tr>
     ${tot.direct ? `<tr><td colspan="2" style="color:var(--soft);white-space:normal">Plus ${money(tot.direct)} billed direct to the client by the vendor (project cost, not on our invoice)</td></tr>` : ''}
@@ -2234,7 +2230,7 @@ async function priceAction(act) {
   if (act === 'price-reject') {
     const why = prompt('Why is ' + t.number + ' going back to the crew?', t.notes || ''); if (why === null) return;
     t.notes = why; t.status = 'Rejected';
-  } else if (act === 'price-approve') {
+  } else if (act === 'price-approve' || act === 'price-invoice') {
     if (unpriced(t) && !confirm('Some lines have no rate. Approve anyway?')) return;
     if (!t.sig && !t.fieldSig && !confirm('This ticket has no client signature. Approve it anyway?')) return;
     if (!t.sig && t.fieldSig) { t.sig = t.fieldSig; t.signedBy = t.fieldSignedBy || 'Client representative'; t.signedAt = t.fieldSignedAt || Date.now(); }
@@ -2244,18 +2240,34 @@ async function priceAction(act) {
   saveRec('tickets', t, true);
   Cloud.postCosts(t);
   if (act !== 'price-save') Cloud.siteLog(t.siteId, 'Field ticket ' + t.number + (t.status === 'Approved' ? ' approved — ' + money(lemTotals(t).subtotal) : ' sent back to the crew') + ' — ' + Cloud.name);
-  toast(act === 'price-approve' ? 'Approved — ' + money(lemTotals(t).subtotal) : act === 'price-reject' ? 'Sent back to the crew' : 'Prices saved');
+  toast(act === 'price-approve' || act === 'price-invoice' ? 'Approved — ' + money(lemTotals(t).subtotal) : act === 'price-reject' ? 'Sent back to the crew' : 'Prices saved');
+  if (act === 'price-invoice' && t.status === 'Approved') { ED = null; return startInvoice(t.clientId || '', null, [t.id]); }
   if (act !== 'price-save') { ED = null; S.bv = 'ready'; go('money'); }
 }
 
+/* a priced copy of a ticket for the client: PDF, print, or PDF + email */
+async function pricedOut(t, mode) {
+  const pt = clone(t); if (!pt.clientId) pt.clientId = (siteById(pt.siteId) || {}).clientId || ''; applyRatesTo(pt);
+        if (unpriced(pt) && !confirm('Some lines have no rate yet — they show as blank. Continue?')) return;
+        if (mode === 'price-print') return printRec('tickets', pt, true);
+        await downloadPdf('tickets', pt, true);
+        if (mode === 'price-email') {
+          const cb = (billing().clients || {})[pt.clientId] || {};
+          const x = lemTotals(pt);
+          location.href = 'mailto:' + encodeURIComponent(cb.email || '') + '?subject=' + encodeURIComponent('Field ticket ' + pt.number + ' — ' + (pt.siteName || '') + ' — ' + fmtD(pt.date))
+            + '&body=' + encodeURIComponent('Hello' + (cb.attn ? ' ' + cb.attn : '') + ',\n\nAttached is the priced field ticket ' + pt.number + ' for ' + (pt.siteName || 'the site') + ' on ' + fmtD(pt.date) + ': ' + money(x.subtotal) + ' before GST (' + money(x.total) + ' with GST).\n\nThank you,\n' + (Cloud.name || ''));
+          toast('PDF downloaded — attach it to the email');
+        }
+}
+
 /* ---------- invoice builder ---------- */
-function startInvoice(clientId, invId) {
+function startInvoice(clientId, invId, only) {
   const b = billing();
   let r;
   if (invId) { r = clone(S.inv[invId]); r._prevTickets = (r.ticketIds || []).slice(); }
   else {
     const cb = b.clients[clientId] || {};
-    const tix = list('tickets').filter(t => t.status === 'Approved' && !t.invoiceId && (t.clientId || '') === clientId);
+    const tix = list('tickets').filter(t => t.status === 'Approved' && !t.invoiceId && (t.clientId || '') === clientId && (!only || only.includes(t.id)));
     const afes = Array.from(new Set(tix.map(t => (S.refs.afes.find(a => a.id === t.afeId) || {}).number).filter(Boolean)));
     r = { id: uid('inv'), number: '', clientId, clientName: clientName(clientId), date: today(), ticketIds: tix.map(t => t.id),
       afe: afes.length === 1 ? afes[0] : '', contractRef: cb.contractRef || '', billTo: cb.billTo || '', attn: cb.attn || '', apEmail: cb.email || '',
