@@ -53,7 +53,7 @@ main{max-width:860px;margin:0 auto;padding:14px 12px calc(90px + var(--safe-b))}
 
 /* ---------- bottom nav ---------- */
 .bnav{position:fixed;left:0;right:0;bottom:0;z-index:40;background:#fff;border-top:1px solid var(--line);display:flex;padding-bottom:var(--safe-b)}
-.bnav button{flex:1;background:none;border:0;padding:8px 2px 7px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--soft);cursor:pointer;position:relative}
+.bnav button{flex:1;min-width:0;background:none;border:0;padding:8px 2px 7px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--soft);cursor:pointer;position:relative}
 .bnav button svg{width:23px;height:23px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .bnav button.on{color:var(--forest)}
 .bnav button.new{color:#fff}
@@ -260,6 +260,7 @@ textarea.inp{min-height:76px;resize:vertical}
     <button data-nav="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/></svg><span>Today</span></button>
     <button data-nav="records"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4"/></svg><span>Records</span></button>
     <button data-nav="new" class="new"><div class="plus"><svg viewBox="0 0 24 24" style="stroke:#fff;stroke-width:2.4"><path d="M12 5v14M5 12h14"/></svg></div><span>New form</span></button>
+    <button data-nav="library"><svg viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.5 0 015.5 4H10v16H5.5A1.5 1.5 0 014 18.5z"/><path d="M10 4h4v16h-4z"/><path d="M14.5 4.6l3.4-.9 2.6 15.4-3.4.9z"/></svg><span>Library</span><b class="badge hidden" id="libBadge"></b></button>
     <button data-nav="actions"><svg viewBox="0 0 24 24"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17v.5"/></svg><span>Actions</span><b class="badge hidden" id="actBadge"></b></button>
     <button data-nav="more"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.2"/><path d="M5 20c1.2-3.6 4-5 7-5s5.8 1.4 7 5"/></svg><span>More</span></button>
   </nav>
@@ -279,7 +280,7 @@ textarea.inp{min-height:76px;resize:vertical}
    24 April 2023) section that requires the record.
    ===================================================================== */
 
-const BUILD = '2026-12-09b';
+const BUILD = '2026-12-09c';
 
 /* ---------- shared option lists ---------- */
 const PPE = ['Hard hat','Safety glasses','Steel-toe boots','Hi-vis','FR coveralls','Work gloves','Hearing protection',
@@ -1170,14 +1171,17 @@ function render() {
   renderSitebar(); renderBadge();
   const v = S.view;
   const html = v === 'home' ? vHome() : v === 'new' ? vNew() : v === 'records' ? vRecords() : v === 'actions' ? vActions()
-    : v === 'more' ? vMore() : v === 'view' ? vRecord(S.param) : v === 'edit' ? vEdit() : vHome();
+    : v === 'more' ? vMore() : v === 'library' ? vLibrary() : v === 'view' ? vRecord(S.param) : v === 'edit' ? vEdit() : vHome();
   $('#main').innerHTML = html;
   if (v === 'edit') afterEditRender();
   if (v === 'view') fitSheet();
 }
 // redraw from data changes, but never under someone's thumb while they are filling a form
 function rerender() { renderBadge(); renderSitebar(); if (S.view !== 'edit' && !$('#modal')) render(); }
-function renderBadge() { const n = openActions().filter(x => siteMatch(x.r)).length; const b = $('#actBadge'); if (b) { b.textContent = n; b.classList.toggle('hidden', !n); } }
+function renderBadge() {
+  const n = openActions().filter(x => siteMatch(x.r)).length; const b = $('#actBadge'); if (b) { b.textContent = n; b.classList.toggle('hidden', !n); }
+  const u = typeof unreadMustRead === 'function' ? unreadMustRead().length : 0; const lb = $('#libBadge'); if (lb) { lb.textContent = u; lb.classList.toggle('hidden', !u); }
+}
 function renderSitebar() {
   const s = S.site;
   $('#sbName').textContent = s ? s.name : 'No site selected';
@@ -1202,6 +1206,8 @@ function vHome() {
   const acts = openActions().filter(x => siteMatch(x.r));
   let h = '';
   if (rulesShown) h += `<div class="banner bad"><b>SiteView refused SafeTech's records.</b> The updated Firestore and Storage rules need publishing in the siteview-cloud console. Records are saved on this device until then.</div>`;
+  const ur = unreadMustRead(); if (ur.length) h += `<div class="banner warn" data-golib="_unread" style="cursor:pointer">📖 <b>${ur.length} document${ur.length > 1 ? 's' : ''} to read and sign</b> in the Library.</div>`;
+  const ex = expiringDocs(); if (ex.length && canLibEdit()) h += `<div class="banner bad" data-golib="_exp" style="cursor:pointer">⏰ <b>${ex.filter(d => expState(d) === 'expired').length} expired, ${ex.filter(d => expState(d) === 'soon').length} expiring within 30 days</b> — ${esc(ex.slice(0, 3).map(d => d.title).join(', '))}${ex.length > 3 ? '…' : ''}</div>`;
   if (!S.site) h += `<div class="banner warn">Pick the site you're working at so every form is filed to the right SiteView site file. <a href="#" data-act="pick-site"><b>Pick site</b></a></div>`;
   const wa = todays.filter(r => r.type === 'walone').map(r => ({ r, next: ((r.data.ci || []).find(c => c && c.sched && !c.act) || {}).sched })).find(x => x.next);
   if (wa) h += `<div class="banner info" data-open="${wa.r.id}" style="cursor:pointer">🕑 <b>Working alone — next check-in ${esc(wa.next)}</b> (${esc(wa.r.data.worker || '')}). Tap to log it.</div>`;
@@ -1356,6 +1362,7 @@ function vMore() {
   </div></div>
   <h2>Required every day</h2><div class="card"><div class="card-b"><div class="chips">${FORMS.map(f => `<span class="chip${st.daily.includes(f.key) ? ' on' : ''}" data-daily="${f.key}">${esc(f.name)}</span>`).join('')}</div>
     <div class="help" style="font-size:12px;color:var(--soft);margin-top:8px">These show on the Today screen with a check when done.</div></div></div>
+  ${Cloud.isAdmin && Cloud.isAdmin() && lsGet('safetech.v1.corsok', 1) === 0 ? `<h2>Library setup</h2><div class="card"><div class="card-b" style="font-size:13px;line-height:1.5">Phones can't keep offline copies of library files yet. One-time fix: open <b>console.cloud.google.com</b> → project siteview-cloud → Cloud Shell, and run:<br><code style="display:block;background:#f3f5f3;padding:8px;border-radius:6px;margin-top:6px;word-break:break-all">echo '[{"origin":["https://codyjackson-dot.github.io"],"method":["GET"],"maxAgeSeconds":3600}]' &gt; cors.json &amp;&amp; gsutil cors set cors.json gs://siteview-cloud.firebasestorage.app</code></div></div>` : ''}
   <h2>Install</h2><div class="card"><div class="card-b" style="font-size:13.5px;line-height:1.5">On Android: Chrome menu ⋮ → <b>Add to Home screen</b>. Sign in once with signal; after that SafeTech opens and saves forms with no coverage and syncs when you're back in range.</div></div>
   <div class="empty">SafeTech build ${BUILD} · forms per DES Corporate HSE Manual Rev. 24 Apr 2023</div>`;
 }
@@ -1785,6 +1792,286 @@ function incidentNudge(r) {
 }
 </script>
 <script>
+/* =====================================================================
+   DOCUMENT LIBRARY
+   Company documents live at /tenants/{tid}/library/{id} with the file in
+   Storage at tenants/{tid}/library/{id}/{file}. Read-and-sign receipts are
+   /tenants/{tid}/libraryAcks/{docId}_{uid}. Project documents are the
+   SiteView site's own files (/tenants/{tid}/docs), so nothing is stored twice.
+   ===================================================================== */
+const LIB_CATS = [
+  { k:'policies', n:'Safety manual & policies', ic:'POL' },
+  { k:'swp',      n:'Safe work practices & procedures', ic:'SWP' },
+  { k:'erp',      n:'Emergency response', ic:'ERP' },
+  { k:'sds',      n:'Safety data sheets', ic:'SDS' },
+  { k:'vehicles', n:'Vehicles & equipment', ic:'VEH', unit:1, kinds:['Registration','Insurance','CVIP inspection','Operator manual','Other'] },
+  { k:'certs',    n:'Company certificates', ic:'CRT', kinds:['SECOR / COR','WCB clearance','Liability insurance','Business licence','Other'] },
+  { k:'regs',     n:'Regulations', ic:'REG' },
+  { k:'training', n:'Training & tickets', ic:'TRN' },
+  { k:'other',    n:'Other', ic:'DOC' }
+];
+const LIB_CAT = Object.fromEntries(LIB_CATS.map(c => [c.k, c]));
+const REG_LINKS = [
+  { title:'Alberta OHS Act, Regulation and Code', url:'https://www.alberta.ca/ohs-act-regulation-code', desc:'Government of Alberta overview and official versions.' },
+  { title:'OHS legislation search tool', url:'https://search-ohs-laws.alberta.ca/legislation/', desc:'Search the OHS Act, Regulation and Code section by section.' },
+  { title:'OHS Code — free version', url:'https://www.alberta.ca/occupational-health-and-safety-code', desc:'Current OHS Code download.' },
+  { title:'AER Directives', url:'https://www.aer.ca/regulations-and-compliance-enforcement/rules-and-regulations/directives', desc:'All AER directives — in effect, draft and rescinded.' },
+  { title:'Transportation of Dangerous Goods Regulations', url:'https://laws-lois.justice.gc.ca/eng/regulations/sor-2001-286/page-1.html', desc:'Federal TDG Regulations (SOR/2001-286).' }
+];
+S.lib = lsGet('safetech.v1.lib', {});
+S.acks = lsGet('safetech.v1.acks', {});      // my own read receipts, by docId
+S.libTab = 'company'; S.libCat = null; S.libQ = ''; S.projDocs = null;
+const libList = () => Object.values(S.lib).filter(d => !d._deleted);
+const canLibEdit = () => !Cloud.on || ['Provider admin','Admin','Project manager','Field lead'].includes(Cloud.role);
+const canLibDelete = () => !Cloud.on || ['Provider admin','Admin','Project manager'].includes(Cloud.role);
+const daysTo = d => d ? Math.round((new Date(d + 'T12:00') - new Date(today() + 'T12:00')) / 86400000) : null;
+function expState(d) { const n = daysTo(d.expires); if (n == null) return null; return n < 0 ? 'expired' : n <= 30 ? 'soon' : 'ok'; }
+const expPill = d => { const s = expState(d); if (!s) return '';
+  const n = daysTo(d.expires);
+  return s === 'expired' ? `<span class="pill bad">Expired ${esc(fmtD(d.expires))}</span>` : s === 'soon' ? `<span class="pill draft">Expires in ${n} day${n === 1 ? '' : 's'}</span>` : `<span class="pill ok">to ${esc(fmtD(d.expires))}</span>`; };
+const unreadMustRead = () => libList().filter(d => d.mustRead && !S.acks[d.id] && (!d.version || true));
+const expiringDocs = () => libList().filter(d => ['expired','soon'].includes(expState(d)));
+
+/* ---------- cloud ---------- */
+Object.assign(Cloud, {
+  attachLibrary() {
+    this.unsub.push(this.T().collection('library').onSnapshot(q => {
+      const m = {}; q.docs.forEach(d => { const o = d.data(); delete o._ts; m[d.id] = Object.assign(o, { id: d.id }); });
+      S.lib = m; lsSet('safetech.v1.lib', m); autoKeepOffline(); rerender();
+    }, e => console.warn('library', e)));
+    this.unsub.push(this.T().collection('libraryAcks').where('uid', '==', this.uid).onSnapshot(q => {
+      const m = {}; q.docs.forEach(d => { const o = d.data(); m[o.docId] = o; });
+      S.acks = m; lsSet('safetech.v1.acks', m); rerender();
+    }, e => console.warn('acks', e)));
+  },
+  async saveLib(d, file) {
+    if (file) {
+      const safe = file.name.replace(/[^\w.\- ]+/g, '_');
+      const path = 'tenants/' + this.tid + '/library/' + d.id + '/' + Date.now().toString(36) + '_' + safe;
+      const snap = await this.st.ref(path).put(file, { contentType: file.type || 'application/octet-stream' });
+      d.file = { path, name: file.name, type: file.type || '', size: file.size, url: await snap.ref.getDownloadURL() };
+    }
+    const o = clone(d); o.tid = this.tid; o._ts = Date.now();
+    await this.T().collection('library').doc(d.id).set(o);
+  },
+  async deleteLib(d) {
+    await this.T().collection('library').doc(d.id).delete();
+    if (d.file && d.file.path) { try { await this.st.ref(d.file.path).delete(); } catch (e) {} }
+  },
+  ack(d) {
+    const id = d.id + '_' + this.uid;
+    const o = { id, docId: d.id, uid: this.uid, name: this.name, version: d.version || '', at: Date.now(), tid: this.tid };
+    S.acks[d.id] = o; lsSet('safetech.v1.acks', S.acks);
+    return this.T().collection('libraryAcks').doc(id).set(o);
+  },
+  async acksFor(docId) { return (await this.T().collection('libraryAcks').where('docId', '==', docId).get()).docs.map(x => x.data()); },
+  async siteDocs(siteId) { return (await this.T().collection('docs').where('siteId', '==', siteId).get()).docs.map(x => Object.assign({ id: x.id }, x.data())); },
+  async projectUpload(file, folder) {
+    const docId = 'safetech_up_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    await this.st.ref('tenants/' + this.tid + '/docs/' + docId).put(file, { contentType: file.type || 'application/octet-stream' });
+    await this.T().collection('docs').doc(docId).set({ id: docId, tenantId: this.tid, siteId: S.site.id, scopeId: null, path: folder, folder, name: file.name,
+      type: file.type || '', size: file.size, by: this.name, at: Date.now(), source: 'safetech', _ts: Date.now() });
+    this.siteLog(S.site.id, 'Document added from SafeTech: ' + file.name + ' (' + folder + ')', docId);
+  },
+  async docUrl(id) { return this.st.ref('tenants/' + this.tid + '/docs/' + id).getDownloadURL(); }
+});
+
+/* ---------- offline copies (Cache Storage) ---------- */
+const FILE_CACHE = 'safetech-files';
+async function cacheFile(d) {
+  if (!('caches' in window) || !d.file || !d.file.url) return false;
+  try {
+    const res = await fetch(d.file.url, { mode: 'cors' }); if (!res.ok) throw new Error(res.status);
+    const c = await caches.open(FILE_CACHE); await c.put('/lib-file/' + d.id + '/' + encodeURIComponent(d.file.path), res);
+    lsSet('safetech.v1.corsok', 1); return true;
+  } catch (e) { lsSet('safetech.v1.corsok', 0); return false; }
+}
+async function cachedFile(d) {
+  if (!('caches' in window) || !d.file) return null;
+  const c = await caches.open(FILE_CACHE); return c.match('/lib-file/' + d.id + '/' + encodeURIComponent(d.file.path));
+}
+const keepList = () => lsGet('safetech.v1.keep', {});
+const autoKeep = d => d.cat === 'vehicles' || d.cat === 'certs' || d.cat === 'erp' || keepList()[d.id];
+let keeping = false;
+async function autoKeepOffline() {
+  if (keeping || !navigator.onLine || lsGet('safetech.v1.corsok', 1) === 0) return; keeping = true;
+  try { for (const d of libList().filter(autoKeep)) if (d.file && !(await cachedFile(d))) { if (!(await cacheFile(d))) break; } }
+  finally { keeping = false; }
+}
+async function openLibFile(d) {
+  if (d.url && !d.file) { window.open(d.url, '_blank', 'noopener'); return; }
+  const hit = await cachedFile(d);
+  if (hit && (!navigator.onLine || !d.file.url)) { const b = await hit.blob(); openBlob(b, d.file.name); return; }
+  if (navigator.onLine && d.file && d.file.url) { window.open(d.file.url, '_blank', 'noopener'); return; }
+  if (hit) { const b = await hit.blob(); openBlob(b, d.file.name); return; }
+  toast('Not saved on this phone — open it once with signal', true);
+}
+function openBlob(b, name) {
+  const u = URL.createObjectURL(b);
+  if (/^image\//.test(b.type)) { modal(name, `<img src="${u}" style="width:100%;border-radius:8px;margin-top:10px">`, []); return; }
+  const a = document.createElement('a'); a.href = u; a.target = '_blank'; a.rel = 'noopener';
+  if (!/pdf/.test(b.type)) a.download = name; document.body.appendChild(a); a.click(); a.remove();
+}
+
+/* ---------- views ---------- */
+function vLibrary() {
+  let h = `<h1>Library</h1><div class="seg" style="margin-bottom:10px"><button class="${S.libTab === 'company' ? 'on' : ''}" data-libtab="company">Company documents</button>
+    <button class="${S.libTab === 'project' ? 'on' : ''}" data-libtab="project">Project files${S.site && S.site.id ? ' — ' + esc(S.site.name) : ''}</button></div>`;
+  if (S.libTab === 'project') return h + vProjectFiles();
+  const unread = unreadMustRead(), exp = expiringDocs();
+  if (unread.length) h += `<div class="banner warn" data-libcat="_unread" style="cursor:pointer">📖 <b>${unread.length} document${unread.length > 1 ? 's' : ''} to read and sign.</b> Tap to review.</div>`;
+  if (exp.length && canLibEdit()) h += `<div class="banner bad" data-libcat="_exp" style="cursor:pointer">⏰ <b>${exp.length} document${exp.length > 1 ? 's' : ''} expired or expiring within 30 days.</b> Tap to see.</div>`;
+  h += `<input class="search" id="libSearch" placeholder="Search documents, units, SDS…" value="${esc(S.libQ)}">`;
+  if (canLibEdit()) h += `<div class="btnrow" style="margin-bottom:10px"><button class="btn pri" data-libadd="${S.libCat && LIB_CAT[S.libCat] ? S.libCat : ''}">＋ Add document</button></div>`;
+  const q = S.libQ.toLowerCase();
+  if (q || S.libCat) {
+    let list = libList();
+    if (S.libCat === '_unread') list = unread; else if (S.libCat === '_exp') list = exp; else if (S.libCat) list = list.filter(d => d.cat === S.libCat);
+    if (q) list = list.filter(d => [d.title, d.kind, d.unit, d.folder, d.desc, d.file && d.file.name].join(' ').toLowerCase().includes(q));
+    const title = S.libCat === '_unread' ? 'To read and sign' : S.libCat === '_exp' ? 'Expired or expiring' : S.libCat ? LIB_CAT[S.libCat].n : 'Search results';
+    h += `<div style="margin:2px 0 6px"><a href="#" data-libcat="" style="font-weight:600">‹ All categories</a></div><h2>${esc(title)} (${list.length})</h2>`;
+    if (S.libCat === 'regs' && canLibEdit() && !list.some(d => d.url && REG_LINKS.find(r => r.url === d.url))) h += `<div class="banner info">Add the standard links — Alberta OHS Act / Code, AER Directives, TDG Regulations. <a href="#" data-act="seedregs"><b>Add them</b></a></div>`;
+    if (!list.length) return h + '<div class="card"><div class="empty">Nothing here yet.</div></div>';
+    // group: vehicles by unit, others by folder
+    const key = d => S.libCat === 'vehicles' ? (d.unit || 'No unit') : (d.folder || '');
+    const groups = {}; list.sort((a, b) => key(a).localeCompare(key(b)) || a.title.localeCompare(b.title)).forEach(d => (groups[key(d)] = groups[key(d)] || []).push(d));
+    Object.keys(groups).forEach(g => { if (g) h += `<h2 style="margin-top:12px">${esc(g)}</h2>`; h += `<div class="card">${groups[g].map(libRow).join('')}</div>`; });
+    return h;
+  }
+  h += '<div class="card">' + LIB_CATS.map(c => { const n = libList().filter(d => d.cat === c.k);
+    const bad = n.filter(d => expState(d) === 'expired').length, ur = n.filter(d => d.mustRead && !S.acks[d.id]).length;
+    return `<div class="row" data-libcat="${c.k}"><div class="ic">${c.ic}</div><div class="mid"><div class="t1">${esc(c.n)}</div><div class="t2">${n.length} document${n.length === 1 ? '' : 's'}</div></div>
+      ${ur ? `<span class="pill draft">${ur} to read</span>` : ''}${bad ? `<span class="pill bad">${bad} expired</span>` : ''}<span style="color:var(--soft)">›</span></div>`; }).join('') + '</div>';
+  return h;
+}
+function libRow(d) {
+  const c = LIB_CAT[d.cat] || LIB_CAT.other;
+  const sub = [d.kind, d.unit && d.cat !== 'vehicles' ? d.unit : '', d.version ? 'v' + d.version : '', d.url && !d.file ? 'Web link' : d.file ? (d.file.name || '') : ''].filter(Boolean).join(' · ');
+  return `<div class="row" data-libdoc="${d.id}"><div class="ic">${d.url && !d.file ? '🔗' : c.ic}</div><div class="mid"><div class="t1">${esc(d.title)}</div><div class="t2">${esc(sub)}</div></div>
+    ${d.mustRead ? (S.acks[d.id] ? '<span class="pill ok">Read ✓</span>' : '<span class="pill draft">Read &amp; sign</span>') : ''}${expPill(d)}</div>`;
+}
+function libDocDialog(id) {
+  const d = S.lib[id]; if (!d) return;
+  const c = LIB_CAT[d.cat] || LIB_CAT.other;
+  const meta = [['Category', c.n], ['Type', d.kind], ['Unit / equipment', d.unit], ['Folder', d.folder], ['Version', d.version], ['Issued', fmtD(d.issued)],
+    ['Expires', d.expires ? fmtD(d.expires) + (daysTo(d.expires) < 0 ? ' — EXPIRED' : '') : ''], ['File', d.file ? d.file.name + ' (' + Math.max(1, Math.round((d.file.size || 0) / 1024)) + ' KB)' : ''],
+    ['Link', d.url ? `<a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.url.replace(/^https?:\/\//, '').slice(0, 60))}</a>` : ''], ['Added by', (d.by || '') + (d.at ? ' · ' + fmtTS(d.at) : '')]]
+    .filter(r => r[1]).map(r => `<tr><td style="color:var(--soft);padding:5px 10px 5px 0;white-space:nowrap;vertical-align:top">${r[0]}</td><td style="padding:5px 0">${r[0] === 'Link' ? r[1] : esc(r[1])}</td></tr>`).join('');
+  const ack = S.acks[d.id];
+  modal(d.title, `${d.desc ? `<p style="margin:10px 0;line-height:1.45">${esc(d.desc).replace(/\n/g, '<br>')}</p>` : ''}
+    <table style="width:100%;font-size:13.5px;margin-top:8px">${meta}</table>
+    ${d.mustRead ? (ack ? `<div class="banner info" style="margin-top:10px">✓ You read and signed this ${esc(fmtTS(ack.at))}${ack.version && d.version && ack.version !== d.version ? ' (an earlier version — please read the new one)' : ''}.</div>`
+      : `<div class="banner warn" style="margin-top:10px">Read this document, then tap <b>I have read it</b>.</div>`) : ''}
+    <div id="libKeep" class="help" style="font-size:12px;color:var(--soft);margin-top:8px"></div>
+    <div class="btnrow" style="margin-top:12px">
+      ${d.file || d.url ? `<button class="btn pri" id="ldOpen">Open ${d.file ? 'file' : 'link'}</button>` : ''}
+      ${d.mustRead && Cloud.on && (!ack || (d.version && ack.version !== d.version)) ? '<button class="btn pri" id="ldAck">I have read it</button>' : ''}
+      ${d.file ? '<button class="btn" id="ldKeep">Save on this phone</button>' : ''}</div>
+    ${d.mustRead && canLibDelete() && Cloud.on ? '<div class="btnrow" style="margin-top:8px"><button class="btn sm" id="ldWho">Who has read it?</button></div><div id="ldWhoOut"></div>' : ''}
+    ${canLibEdit() ? `<div class="btnrow" style="margin-top:12px"><button class="btn sm" id="ldEdit">Edit</button>${canLibDelete() ? '<button class="btn sm dgr" id="ldDel">Delete</button>' : ''}</div>` : ''}`, []);
+  cachedFile(d).then(hit => { const el = $('#libKeep'); if (el && d.file) el.textContent = hit ? '✓ Saved on this phone — opens with no signal.' : autoKeep(d) ? 'Saves to this phone automatically when there is signal.' : ''; });
+  if ($('#ldOpen')) $('#ldOpen').onclick = () => openLibFile(d);
+  if ($('#ldAck')) $('#ldAck').onclick = async () => { try { await Cloud.ack(d); toast('Signed as read'); closeModal(); render(); } catch (e) { toast('Could not save — ' + (e.code || e.message), true); } };
+  if ($('#ldKeep')) $('#ldKeep').onclick = async () => { const k = keepList(); k[d.id] = 1; lsSet('safetech.v1.keep', k);
+    toast((await cacheFile(d)) ? 'Saved on this phone' : 'Could not save a copy — see Library setup note in More', true); libDocDialog(id); };
+  if ($('#ldEdit')) $('#ldEdit').onclick = () => libEditDialog(d.cat, d.id);
+  if ($('#ldDel')) $('#ldDel').onclick = async () => { if (!confirm('Delete “' + d.title + '”?')) return;
+    try { if (Cloud.on) await Cloud.deleteLib(d); delete S.lib[d.id]; lsSet('safetech.v1.lib', S.lib); closeModal(); render(); toast('Deleted'); } catch (e) { toast('Not allowed: ' + (e.code || e.message), true); } };
+  if ($('#ldWho')) $('#ldWho').onclick = async () => {
+    const acks = await Cloud.acksFor(d.id).catch(() => []); const by = {}; acks.forEach(a => by[a.uid] = a);
+    $('#ldWhoOut').innerHTML = '<div class="card" style="margin-top:8px">' + S.users.map(u => `<div class="row" style="cursor:default"><div class="mid"><div class="t1">${esc(u.name)}</div></div>
+      ${by[u.id] ? `<span class="pill ok">Read ${esc(fmtD(new Date(by[u.id].at).toISOString().slice(0, 10)))}</span>` : '<span class="pill bad">Not yet</span>'}</div>`).join('') + '</div>';
+  };
+}
+function libEditDialog(cat, id) {
+  const d = id ? clone(S.lib[id]) : { id: uid('lb'), cat: cat || 'policies', title: '', mustRead: false };
+  const cats = LIB_CATS.map(c => `<option value="${c.k}"${c.k === d.cat ? ' selected' : ''}>${esc(c.n)}</option>`).join('');
+  const folders = [...new Set(libList().map(x => x.folder).filter(Boolean))];
+  const units = [...new Set(libList().map(x => x.unit).filter(Boolean))];
+  modal(id ? 'Edit document' : 'Add document', `
+    <div class="fld"><label>Category</label><select class="inp" id="leCat">${cats}</select></div>
+    <div class="fld" id="leKindF"><label>Type</label><select class="inp" id="leKind"></select></div>
+    <div class="fld"><label>Title <span class="rq">*</span></label><input class="inp" id="leTitle" value="${esc(d.title)}" placeholder="e.g. Unit 12 registration"></div>
+    <div class="fld" id="leUnitF"><label>Unit / equipment</label><input class="inp" id="leUnit" list="leUnits" value="${esc(d.unit || '')}" placeholder="e.g. Unit 12 — 2021 F-350"><datalist id="leUnits">${units.map(u => `<option value="${esc(u)}">`).join('')}</datalist></div>
+    <div class="fld"><label>File</label>${d.file ? `<div class="help" style="margin-bottom:6px">Current: ${esc(d.file.name)} — choose a new one to replace it</div>` : ''}
+      <input class="inp" type="file" id="leFile" accept="application/pdf,image/*,.doc,.docx,.xls,.xlsx"><div class="help">PDF, photo or Office file up to 25 MB. On a phone you can take a photo of a registration or insurance card.</div></div>
+    <div class="fld"><label>…or a web link</label><input class="inp" id="leUrl" type="url" value="${esc(d.url || '')}" placeholder="https://"></div>
+    <div class="rgrid"><div class="fld"><label>Issued</label><input class="inp" type="date" id="leIssued" value="${esc(d.issued || '')}"></div>
+      <div class="fld"><label>Expires</label><input class="inp" type="date" id="leExp" value="${esc(d.expires || '')}"></div></div>
+    <div class="rgrid"><div class="fld"><label>Version / revision</label><input class="inp" id="leVer" value="${esc(d.version || '')}"></div>
+      <div class="fld"><label>Folder</label><input class="inp" id="leFolder" list="leFolders" value="${esc(d.folder || '')}" placeholder="optional"><datalist id="leFolders">${folders.map(f => `<option value="${esc(f)}">`).join('')}</datalist></div></div>
+    <div class="fld"><label>Notes</label><textarea class="inp" id="leDesc">${esc(d.desc || '')}</textarea></div>
+    <label class="row" style="padding:10px 0 0;cursor:pointer"><input type="checkbox" id="leMust"${d.mustRead ? ' checked' : ''}> <span class="mid">Everyone must read and sign this</span></label>`, [
+    { label: 'Cancel', fn: closeModal },
+    { label: id ? 'Save' : 'Add', cls: 'pri', fn: async ev => {
+      d.cat = $('#leCat').value; d.title = $('#leTitle').value.trim(); if (!d.title) return toast('Give it a title', true);
+      const c = LIB_CAT[d.cat];
+      d.kind = c.kinds ? $('#leKind').value : ''; d.unit = c.unit ? $('#leUnit').value.trim() : (d.unit || '');
+      d.url = $('#leUrl').value.trim(); d.issued = $('#leIssued').value; d.expires = $('#leExp').value; d.version = $('#leVer').value.trim();
+      d.folder = $('#leFolder').value.trim(); d.desc = $('#leDesc').value.trim(); d.mustRead = $('#leMust').checked;
+      d.by = d.by || me().name; d.at = d.at || Date.now(); d.updated = Date.now(); d.updatedBy = me().name;
+      const file = $('#leFile').files[0];
+      if (!file && !d.file && !d.url) return toast('Attach a file or add a link', true);
+      if (file && file.size > 25 * 1024 * 1024) return toast('That file is over 25 MB', true);
+      if (!Cloud.on || !Cloud.tid) return toast('Sign in to add documents', true);
+      if (!navigator.onLine) return toast('Needs signal to upload', true);
+      const b = ev.target; b.disabled = true; b.textContent = file ? 'Uploading…' : 'Saving…';
+      try { await Cloud.saveLib(d, file); S.lib[d.id] = d; closeModal(); S.libCat = d.cat; S.libQ = ''; render(); toast(id ? 'Saved' : 'Added to ' + c.n); }
+      catch (e) { b.disabled = false; b.textContent = id ? 'Save' : 'Add'; toast('Could not save — ' + (e.code === 'permission-denied' || /unauthorized/.test(e.code || '') ? 'publish the updated rules' : (e.message || e.code)), true); }
+    }}]);
+  const sync = () => { const c = LIB_CAT[$('#leCat').value];
+    $('#leKindF').classList.toggle('hidden', !c.kinds); $('#leUnitF').classList.toggle('hidden', !c.unit);
+    if (c.kinds) $('#leKind').innerHTML = c.kinds.map(k => `<option${k === d.kind ? ' selected' : ''}>${k}</option>`).join(''); };
+  $('#leCat').onchange = sync; sync();
+}
+async function seedRegs() {
+  if (!Cloud.on) return toast('Sign in first', true);
+  try { for (const r of REG_LINKS) { if (libList().find(d => d.url === r.url)) continue;
+      const d = { id: uid('lb'), cat: 'regs', title: r.title, url: r.url, desc: r.desc, by: me().name, at: Date.now(), mustRead: false }; await Cloud.saveLib(d); S.lib[d.id] = d; }
+    toast('Regulation links added'); render(); }
+  catch (e) { toast('Could not add — publish the updated rules', true); }
+}
+
+/* ---------- project files: the SiteView site's own files ---------- */
+function vProjectFiles() {
+  if (!S.site || !S.site.id) return `<div class="card"><div class="empty">Pick a SiteView site to see its project files.<br><br><button class="btn" data-act="pick-site">Pick site</button></div></div>`;
+  if (!Cloud.on || !Cloud.tid) return '<div class="card"><div class="empty">Sign in to see project files.</div></div>';
+  if (!S.projDocs || S.projDocs.site !== S.site.id) { loadProjDocs(); return '<div class="card"><div class="empty">Loading project files…</div></div>'; }
+  const docs = S.projDocs.list; const q = S.libQ.toLowerCase();
+  let h = `<input class="search" id="libSearch" placeholder="Search this site's files…" value="${esc(S.libQ)}">
+    <div class="btnrow" style="margin-bottom:10px"><label class="btn pri">＋ Upload to this site<input type="file" id="projUp" hidden multiple></label><button class="btn" data-act="projreload">Refresh</button></div>`;
+  const list = docs.filter(d => !q || (d.name + ' ' + (d.path || '')).toLowerCase().includes(q));
+  if (!list.length) return h + '<div class="card"><div class="empty">No files on this site yet. Anything uploaded here shows in the site’s SiteView files.</div></div>';
+  const groups = {}; list.sort((a, b) => (a.path || '').localeCompare(b.path || '') || (b.at || 0) - (a.at || 0)).forEach(d => (groups[d.path || 'Unfiled'] = groups[d.path || 'Unfiled'] || []).push(d));
+  Object.keys(groups).forEach(g => { h += `<h2>${esc(g)}</h2><div class="card">` + groups[g].map(d => `<div class="row" data-projdoc="${d.id}"><div class="ic">${/pdf/.test(d.type || d.name) ? 'PDF' : /image/.test(d.type || '') ? 'IMG' : 'DOC'}</div>
+    <div class="mid"><div class="t1">${esc(d.name)}</div><div class="t2">${esc([d.by, d.at ? fmtTS(d.at) : ''].filter(Boolean).join(' · '))}</div></div></div>`).join('') + '</div>'; });
+  return h;
+}
+async function loadProjDocs() {
+  const site = S.site.id;
+  try { const list = await Cloud.siteDocs(site); S.projDocs = { site, list }; }
+  catch (e) { S.projDocs = { site, list: [] }; toast('Could not load project files', true); }
+  if (S.view === 'library') render();
+}
+async function openProjDoc(id) {
+  const w = window.open('', '_blank');
+  try { const u = await Cloud.docUrl(id); if (w) w.location = u; else window.open(u, '_blank'); }
+  catch (e) { if (w) w.close(); toast('Could not open — needs signal', true); }
+}
+async function projUpload(files) {
+  const folders = [...new Set((S.projDocs ? S.projDocs.list : []).map(d => d.path).filter(Boolean))];
+  modal('Upload to ' + S.site.name, `<div class="fld"><label>Folder</label><input class="inp" id="puFolder" list="puFolders" value="Project documents"><datalist id="puFolders">${folders.map(f => `<option value="${esc(f)}">`).join('')}</datalist>
+    <div class="help">${files.length} file${files.length > 1 ? 's' : ''}. They appear in this site’s files in SiteView.</div></div>`, [
+    { label: 'Cancel', fn: closeModal },
+    { label: 'Upload', cls: 'pri', fn: async ev => {
+      const folder = $('#puFolder').value.trim() || 'Project documents'; ev.target.disabled = true; ev.target.textContent = 'Uploading…';
+      try { for (const f of files) { if (f.size > 25 * 1024 * 1024) { toast(f.name + ' is over 25 MB', true); continue; } await Cloud.projectUpload(f, folder); }
+        closeModal(); toast('Uploaded to SiteView'); S.projDocs = null; render(); }
+      catch (e) { ev.target.disabled = false; ev.target.textContent = 'Upload'; toast('Upload refused — ' + (e.code || e.message), true); }
+    }}]);
+}
+</script>
+<script>
 /* ===================================================================== PRINTED SHEET */
 const box = (on, bad) => `<span class="box${on ? (bad ? ' bad' : ' x') : ''}">${on ? '✓' : '&nbsp;'}</span>`;
 function sheetVal(x, v) {
@@ -1909,6 +2196,7 @@ function wire() {
     if (S.view === 'edit') return edInput(e);
     const id = e.target.id;
     if (id === 'catSearch') { S.param = e.target.value; render(); const el = $('#catSearch'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+    if (id === 'libSearch') { S.libQ = e.target.value; render(); const el = $('#libSearch'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
     if (id === 'recSearch') { S.filter.q = e.target.value; render(); const el = $('#recSearch'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
   });
   main.addEventListener('change', e => {
@@ -1918,12 +2206,21 @@ function wire() {
     if (id === 'fType') { S.filter.type = e.target.value; render(); }
     if (id === 'fStatus') { S.filter.status = e.target.value; render(); }
     if (id === 'aScope') { S.filter.ascope = e.target.value; render(); }
+    if (id === 'projUp' && e.target.files.length) projUpload(Array.from(e.target.files));
     if (/^set/.test(id)) { saveSettings(); toast('Saved'); }
   });
   main.addEventListener('click', async e => {
     if (S.view === 'edit' && await edClick(e)) return;
-    const t = e.target.closest('[data-nav],[data-new],[data-open],[data-act],[data-closeact],[data-daily]'); if (!t) return;
+    const t = e.target.closest('[data-nav],[data-new],[data-open],[data-act],[data-closeact],[data-daily],[data-libtab],[data-libcat],[data-libadd],[data-libdoc],[data-projdoc],[data-golib]'); if (!t) return;
     const d = t.dataset;
+    if (d.libtab) { S.libTab = d.libtab; S.libQ = ''; return render(); }
+    if (d.libcat != null) { e.preventDefault(); S.libCat = d.libcat || null; S.libQ = ''; render(); return window.scrollTo(0, 0); }
+    if (d.golib != null) { S.libTab = 'company'; S.libCat = d.golib; return go('library'); }
+    if (d.libadd != null) return libEditDialog(d.libadd || S.libCat);
+    if (d.libdoc) return libDocDialog(d.libdoc);
+    if (d.projdoc) return openProjDoc(d.projdoc);
+    if (d.act === 'seedregs') { e.preventDefault(); return seedRegs(); }
+    if (d.act === 'projreload') { S.projDocs = null; return render(); }
     if (d.act === 'pick-site') { e.preventDefault(); return pickSite(); }
     if (d.nav) return go(d.nav);
     if (d.open) return openRecord(d.open);
@@ -1946,7 +2243,7 @@ function wire() {
       case 'delete': if (confirm('Delete ' + r.number + '? Copies already filed to SiteView stay there.')) { delete S.records[r.id]; persist(); Cloud.deleteRecord(r.id); go('records'); } break;
     }
   });
-  window.addEventListener('online', () => { Cloud.dot('syncing'); retryPending(); setTimeout(() => Cloud.dot('ok'), 2500); });
+  window.addEventListener('online', () => { Cloud.dot('syncing'); retryPending(); setTimeout(autoKeepOffline, 3000); setTimeout(() => Cloud.dot('ok'), 2500); });
   window.addEventListener('offline', () => Cloud.dot('offline'));
 }
 
@@ -1972,7 +2269,7 @@ async function onUser(user) {
   Cloud.profile = prof; Cloud.tid = prof.tid || user.uid; Cloud.role = prof.role || ''; Cloud.name = prof.name || user.email;
   $('#who').innerHTML = `<b>${esc(Cloud.name)}</b><br>${esc(Cloud.role)}`;
   showApp();
-  Cloud.attach();
+  Cloud.attach(); Cloud.attachLibrary();
   loadSitesUsers().then(() => { if (!S.site && S.sites.length) pickSite(); });
   setTimeout(retryPending, 4000);
 }

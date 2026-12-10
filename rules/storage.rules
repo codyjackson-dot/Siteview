@@ -66,6 +66,19 @@ service firebase.storage {
       allow delete: if member() && (request.auth.uid == owner || office());
     }
 
+    // SafeTech document library: tenants/{tid}/library/{docId}/{file}
+    match /tenants/{t}/library/{docId}/{file} {
+      function lp() { return firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data; }
+      function lmember() {
+        return request.auth != null && firestore.exists(/databases/(default)/documents/users/$(request.auth.uid))
+          && lp().active == true && (lp().tid == t || lp().role == 'Provider admin');
+      }
+      allow read:   if lmember();
+      allow write:  if lmember() && lp().role in ['Provider admin', 'Admin', 'Project manager', 'Field lead']
+                    && request.resource.size < 26 * 1024 * 1024;
+      allow delete: if lmember() && lp().role in ['Provider admin', 'Admin', 'Project manager'];
+    }
+
     match /{path=**} { allow read, write: if false; }
   }
 }

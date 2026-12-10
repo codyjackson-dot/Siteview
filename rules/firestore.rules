@@ -158,6 +158,22 @@ service cloud.firestore {
       // an FLHA can't wait for a role change. A record is created under the
       // author's own uid; crews then revise and close it out together.
       // Deleting one is for project staff only.
+      // ---------- document library (SafeTech) ----------
+      // Company documents: policies, SDS, vehicle registration / insurance,
+      // certificates, regulations. Crews and the office add and update them;
+      // only project staff delete. Read receipts are written by the reader only.
+      match /library/{id} {
+        allow read:           if inTenant(t);
+        allow create, update: if canField(t);
+        allow delete:         if canEdit(t);
+      }
+      match /libraryAcks/{id} {
+        allow read:   if inTenant(t);
+        allow create, update: if inTenant(t) && request.resource.data.uid == request.auth.uid
+                              && id == request.resource.data.docId + '_' + request.auth.uid;
+        allow delete: if canEdit(t);
+      }
+
       match /safetyRecords/{id} {
         allow read:   if inTenant(t);
         allow create: if inTenant(t) && licenceOk(t) && request.resource.data.byUid == request.auth.uid;
