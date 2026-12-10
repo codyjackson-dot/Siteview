@@ -280,7 +280,7 @@ textarea.inp{min-height:76px;resize:vertical}
    24 April 2023) section that requires the record.
    ===================================================================== */
 
-const BUILD = '2026-12-09c';
+const BUILD = '2026-12-10a';
 
 /* ---------- shared option lists ---------- */
 const PPE = ['Hard hat','Safety glasses','Steel-toe boots','Hi-vis','FR coveralls','Work gloves','Hearing protection',
@@ -655,6 +655,37 @@ const FORMS = [
     F('supsig','Supervisor','sig')
   ]},
 
+{ key:'witness', code:'WIT', name:'Witness Statement', cat:'Incidents & emergency', ref:'s.11', folder:'Incidents',
+  desc:'Statement from someone who saw or was involved in an incident. Take it as soon as possible, one witness per form.',
+  fields:[
+    F('h1','Incident','h'),
+    F('inc','Related incident report','sel',{optsFn: () => recList().filter(r => r.type === 'incident' && r.status !== 'Draft' && siteMatch(r))
+      .sort((a, b) => b.at - a.at).slice(0, 30).map(r => r.number + ' — ' + fmtD(r.date) + ' — ' + String(r.data.desc || '').slice(0, 40))}),
+    F('when','Date and time of the incident','dt',{req:1}),
+    F('where','Location','text',{req:1}),
+    F('h2','Witness','h'),
+    F('name','Witness name','text',{req:1}),
+    F('co','Company','text'), F('role','Job title / role','text'),
+    F('phone','Phone','text'), F('email','Email','text'),
+    F('rel','How were you involved?','seg',{opts:['Saw it happen','Heard it / arrived after','Involved in it','Gave first aid'],req:1}),
+    F('pos','Where were you, and what could you see?','area',{ph:'e.g. In the excavator cab about 15 m east, clear view of the trench'}),
+    F('h3','Statement','h'),
+    F('saw','In your own words, what did you see and hear?','area',{req:1}),
+    F('before','What was happening just before?','area'),
+    F('after','What happened right after? What was done?','area'),
+    F('cond','Conditions (weather, lighting, noise, ground)','text'),
+    F('others','Who else was there?','area'),
+    F('cause','What do you think contributed to it?','area'),
+    F('prevent','What could stop it happening again?','area'),
+    F('photos','Photos or a sketch','photos'),
+    F('h4','Declaration','h'),
+    F('decl','Declaration','info',{html:'This statement is true and complete to the best of my knowledge. Witness statements are used to find causes and prevent a repeat, not to assign blame.'}),
+    F('taken','Statement taken by','text',{req:1}),
+    F('takenAt','Date and time taken','dt',{req:1}),
+    F('sig','Witness signature','sig',{req:1}),
+    F('tsig','Taken by — signature','sig')
+  ]},
+
 { key:'spill', code:'SPL', name:'Spill / Release Report', cat:'Incidents & emergency', ref:'s.16', folder:'Incidents',
   desc:'Any release of product, waste or contaminated material.',
   fields:[
@@ -1025,6 +1056,7 @@ function newRecord(type, siteOverride) {
   if (type === 'erp') { r.data.lsd = site.loc || ''; if (site.lat != null) r.data.gps = { lat: site.lat, lng: site.lng, acc: null, src: 'SiteView' }; }
   if (type === 'walone') r.data.worker = me().name;
   if (type === 'homeoffice') r.data.emp = me().name;
+  if (type === 'witness') { r.data.taken = me().name; r.data.when = ''; }
   if (type === 'flha' || type === 'tailgate') {
     const erp = latest('erp'); if (erp) { r.data.muster = r.data.muster || erp.data.muster || ''; if (type === 'flha') r.data.hosp = [erp.data.hosp, erp.data.hphone].filter(Boolean).join(' — '); }
     if (type === 'tailgate') r.data.lead = me().name;
@@ -1267,6 +1299,15 @@ function copySummary(r) {
   if (r.type === 'jsa') return (d.job || '') + ' · ' + (d.steps || []).length + ' steps';
   return (d.topics || d.task || r.number || '').slice(0, 80);
 }
+function startWitness(incId) {
+  const inc = S.records[incId]; if (!inc) return;
+  const r = newRecord('witness');
+  Object.assign(r, { siteId: inc.siteId, siteName: inc.siteName, siteLoc: inc.siteLoc, client: inc.client, jobNo: inc.jobNo || '' });
+  r.data.inc = inc.number + ' — ' + fmtD(inc.date) + ' — ' + String(inc.data.desc || '').slice(0, 40);
+  r.data.incId = inc.id; r.data.when = inc.data.when || ''; r.data.where = inc.data.where || '';
+  ED = { r, mode: 'edit' }; go('edit');
+}
+const witnessesFor = inc => recList().filter(r => r.type === 'witness' && (r.data.incId === inc.id || String(r.data.inc || '').startsWith(inc.number + ' ')));
 // a fresh draft for today built from an earlier record: the plan carries over, the sign-offs do not
 function duplicateRecord(id) {
   const src = S.records[id]; if (!src) return;
@@ -1486,6 +1527,11 @@ function vRecord(id) {
     h += `<div class="btnrow" style="margin-bottom:10px">${f.living ? `<button class="btn" data-act="revise" data-id="${r.id}">✎ Update conditions</button>` : ''}
       ${f.closeout ? `<button class="btn pri" data-act="closeout" data-id="${r.id}">${r.type === 'loto' ? 'Release lockout' : 'Close out'}</button>` : ''}</div>`;
   }
+  if (r.type === 'incident') {
+    const ws = witnessesFor(r);
+    h += `<h2>Witness statements (${ws.length})</h2><div class="card">${ws.map(recRow).join('') || '<div class="empty">None yet. Take one from each person who saw it, as soon as you can.</div>'}</div>
+      <div class="btnrow" style="margin-bottom:10px"><button class="btn pri" data-act="witness" data-id="${r.id}">＋ Take a witness statement</button></div>`;
+  }
   if (r.type === 'walone' && r.date === today()) h += `<div class="btnrow" style="margin-bottom:10px"><button class="btn pri" data-act="checkin" data-id="${r.id}">✓ Log check-in now</button></div>`;
   if (acts.length) h += `<h2>Corrective actions</h2><div class="card">` + acts.map(a => `<div class="row" style="cursor:default;align-items:flex-start"><div class="mid">
       <div style="font-weight:600;white-space:normal">${esc(a.action || a.text)}</div><div class="t2" style="white-space:normal">${esc(a.action ? a.text : '')}</div>
@@ -1584,7 +1630,7 @@ function fieldHtml(x, p, v) {
     case 'date': case 'time': case 'num':
       return `<div class="fld">${lbl(x)}<input class="inp" type="${x.t === 'num' ? 'number' : x.t}"${x.t === 'num' ? ' inputmode="decimal" step="any"' : ''} data-p="${p}" value="${esc(v == null ? '' : v)}"></div>`;
     case 'dt': return `<div class="fld">${lbl(x)}<input class="inp" type="datetime-local" data-p="${p}" value="${esc(v || '')}"></div>`;
-    case 'sel': return `<div class="fld${x.full ? ' full' : ''}">${lbl(x)}<select class="inp" data-p="${p}"><option value=""></option>${x.opts.map(o => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></div>`;
+    case 'sel': return `<div class="fld${x.full ? ' full' : ''}">${lbl(x)}<select class="inp" data-p="${p}"><option value=""></option>${(x.optsFn ? (() => { const o = x.optsFn(); return v && !o.includes(v) ? [v].concat(o) : o; })() : x.opts).map(o => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></div>`;
     case 'seg': return `<div class="fld${x.full ? ' full' : ''}">${lbl(x)}<div class="seg">${x.opts.map(o => `<button type="button" data-seg="${p}" data-v="${esc(o)}" class="${o === v ? 'on' : ''}${o === v && o === x.bad ? ' bad' : ''}">${esc(o)}</button>`).join('')}</div></div>`;
     case 'multi': return `<div class="fld">${lbl(x)}<div class="chips">${x.opts.map(o => `<span class="chip${(v || []).includes(o) ? ' on' : ''}" data-chip="${p}" data-v="${esc(o)}">${esc(o)}</span>`).join('')}</div>
       ${x.all ? `<div style="margin-top:6px"><button type="button" class="btn sm" data-allchips="${p}">All covered</button></div>` : ''}</div>`;
@@ -1672,6 +1718,8 @@ function edInput(e) {
   if (el.dataset.p != null && ED) {
     let v = el.value; if (el.type === 'number' && v !== '') v = +v;
     setP(ED.r, el.dataset.p, v);
+    if (el.dataset.p === 'data.inc' && ED.r.type === 'witness') { const inc = recList().find(r => r.type === 'incident' && v.startsWith(r.number + ' '));
+      ED.r.data.incId = inc ? inc.id : ''; if (inc) { ED.r.data.when = ED.r.data.when || inc.data.when || ''; ED.r.data.where = ED.r.data.where || inc.data.where || ''; reEdit(); } }
     if (/\.n\d+$/.test(el.dataset.p)) renderDefsSoon();
     queueAutosave();
   }
@@ -2142,6 +2190,8 @@ function sheetHtml(r) {
     <tr><td class="k">Status</td><td>${esc(st)}</td><td class="k">Revision</td><td>${r.rev || 0}${r._why ? ' — ' + esc(r._why) : ''}</td></tr></table>`;
   h += sheetFields(f.fields, r.data || {});
   if (f.closeout && r.status === 'Complete') h += sheetFields(f.closeout, r.close || {});
+  if (r.type === 'incident') { const ws = witnessesFor(r); if (ws.length) h += `<div class="sec-t">Witness statements</div><table><tr><th>Number</th><th>Witness</th><th>Involvement</th><th>Taken</th></tr>` +
+    ws.map(w => `<tr><td>${esc(w.number)}</td><td>${esc(w.data.name || '')}${w.data.co ? ' (' + esc(w.data.co) + ')' : ''}</td><td>${esc(w.data.rel || '')}</td><td>${esc(String(w.data.takenAt || '').replace('T', ' '))} by ${esc(w.data.taken || '')}</td></tr>`).join('') + '</table>'; }
   const acts = r.actions || [];
   if (acts.length) h += `<div class="sec-t">Corrective actions</div><table><tr><th>Deficiency</th><th>Action</th><th>Assigned</th><th>Due</th><th>Status</th></tr>` +
     acts.map(a => `<tr><td>${esc(a.text)}</td><td>${esc(a.action || '')}</td><td>${esc(a.ownerName || '')}</td><td>${esc(a.due || '')}</td><td>${actionOpen(a) ? 'Open' : 'Closed' + (a.closeNote ? ': ' + esc(a.closeNote) : '')}</td></tr>`).join('') + '</table>';
@@ -2235,6 +2285,7 @@ function wire() {
       case 'closeout': startClose(d.id); break;
       case 'checkin': logCheckin(d.id); break;
       case 'dup': duplicateRecord(d.id); break;
+      case 'witness': startWitness(d.id); break;
       case 'invite': inviteDialog(); break;
       case 'team': teamDialog(); break;
       case 'pdf': downloadPdf(r); break;
