@@ -274,7 +274,7 @@ textarea.inp{min-height:76px;resize:vertical}
    24 April 2023) section that requires the record.
    ===================================================================== */
 
-const BUILD = '2026-12-07b';
+const BUILD = '2026-12-09a';
 
 /* ---------- shared option lists ---------- */
 const PPE = ['Hard hat','Safety glasses','Steel-toe boots','Hi-vis','FR coveralls','Work gloves','Hearing protection',
@@ -482,6 +482,40 @@ const FORMS = [
     F('clear','Fall clearance calculated','seg',{opts:YNO,bad:'No'}),
     F('rescue','Rescue plan','area',{req:1}),
     F('sig','Inspected by','sig',{req:1})
+  ]},
+
+{ key:'homeoffice', code:'HOI', name:'Home Office Inspection', cat:'Inspections', ref:'s.13 / s.2.7', folder:'Home Office Inspections', general:1,
+  desc:'Employee working from home: workstation set-up, electrical, fire and emergency, housekeeping, working alone. Filed under General.',
+  fields:[
+    F('h1','Workspace','h'),
+    F('emp','Employee','text',{req:1}),
+    F('addr','Home office address','text',{req:1}),
+    F('room','Room / location in home','text',{ph:'e.g. Basement office, 2nd bedroom'}),
+    F('hrs','Typical hours worked from home per week','num'),
+    F('h2','Workstation and ergonomics','h'),
+    F('erg','Workstation','yn',{items:['Chair adjusts in height with back support','Feet flat on the floor or on a footrest',
+      'Elbows about 90° with shoulders relaxed when typing','Keyboard and mouse at elbow height, wrists straight',
+      'Top of the monitor at or slightly below eye level, about an arm’s length away','Laptop used with a separate keyboard and mouse, or a stand',
+      'Lighting is adequate with no glare on the screen','Regular breaks and stretches through the day']}),
+    F('h3','Electrical','h'),
+    F('elec','Electrical','yn',{items:['Cords and plugs in good condition','Outlets and power bars not overloaded or daisy-chained','Power bars are CSA-approved with surge protection',
+      'Cords not across walkways or under rugs','Equipment has room to ventilate']}),
+    F('h4','Fire and emergency','h'),
+    F('fire','Fire and emergency','yn',{na:1,items:['Working smoke alarm on this floor','Carbon monoxide alarm (if fuel-burning appliances)','Fire extinguisher in the home and accessible',
+      'Clear escape route and a second way out','First aid kit available','Emergency numbers and the office contact known']}),
+    F('h5','Housekeeping and environment','h'),
+    F('env','Housekeeping and environment','yn',{na:1,items:['Floor clear of trip hazards','Stairs lit with a handrail','Temperature and ventilation comfortable',
+      'Noise allows focused work and calls','Heavy items and files stored low and stable']}),
+    F('h6','Working alone and communication','h'),
+    F('wa','Working alone and communication','yn',{items:['Check-in arrangement agreed with supervisor','Knows how to report an incident, injury or hazard from home',
+      'Phone or other way to call for help at hand']}),
+    F('h7','Information security','h'),
+    F('sec','Information security','yn',{na:1,items:['Screen locks when away from the desk','Confidential paper files kept secure','Home Wi-Fi is password-protected']}),
+    F('h8','Sign-off','h'),
+    F('notes','Other comments','area'),
+    F('photos','Photos of the workstation','photos'),
+    F('sig','Employee','sig',{req:1}),
+    F('supsig','Supervisor review','sig')
   ]},
 
 /* ---------------- PERMITS & HIGH-RISK WORK ---------------- */
@@ -914,8 +948,14 @@ function normalize(r) {
   });
   r.data.controls = out; return r;
 }
-function newRecord(type) {
-  const f = FORM[type]; const site = S.site || {};
+// "General" — for work that isn't at a site: vehicle checks on meeting days, job walks, home offices.
+// Uses a SiteView site named General if there is one (so records file there), otherwise stays in SafeTech.
+function generalSite() {
+  const s = S.sites.find(x => /^general\b/i.test(x.name));
+  return s ? Object.assign({}, s, { general: true }) : { id: null, name: 'General', loc: 'No specific site', client: '', general: true };
+}
+function newRecord(type, siteOverride) {
+  const f = FORM[type]; const site = siteOverride || S.site || {};
   const n = recList().filter(r => r.type === type && r.date === today()).length + 1;
   const r = {
     id: uid('st'), type, code: f.code, title: f.name,
@@ -934,6 +974,7 @@ function newRecord(type) {
   });
   if (type === 'erp') { r.data.lsd = site.loc || ''; if (site.lat != null) r.data.gps = { lat: site.lat, lng: site.lng, acc: null, src: 'SiteView' }; }
   if (type === 'walone') r.data.worker = me().name;
+  if (type === 'homeoffice') r.data.emp = me().name;
   if (type === 'flha' || type === 'tailgate') {
     const erp = latest('erp'); if (erp) { r.data.muster = r.data.muster || erp.data.muster || ''; if (type === 'flha') r.data.hosp = [erp.data.hosp, erp.data.hphone].filter(Boolean).join(' — '); }
     if (type === 'tailgate') r.data.lead = me().name;
@@ -1150,6 +1191,7 @@ function vNew() {
 }
 const COPY_OFFER = ['flha', 'jsa', 'tailgate'];
 function startNew(type, blank) {
+  if (FORM[type].general) { ED = { r: newRecord(type, generalSite()), mode: 'edit' }; go('edit'); return; }
   if (!S.site) { pickSite(() => startNew(type)); return; }
   const prev = recList().filter(r => r.type === type && siteMatch(r) && r.status !== 'Draft').sort((a, b) => b.at - a.at).slice(0, 5);
   if (!blank && COPY_OFFER.includes(type) && prev.length) {
@@ -1288,16 +1330,20 @@ function pickSite(after) {
   modal('Pick your site', body, []);
   const setSite = s => { S.site = s; lsSet(LS.site, s); closeModal(); render(); if (after) after(); };
   $('#spQ').oninput = e => $('#spList').innerHTML = siteRows(list, e.target.value);
-  $('#spList').onclick = e => { const el = e.target.closest('[data-site]'); if (el) setSite(list.find(s => s.id === el.dataset.site)); };
+  $('#spList').onclick = e => { const el = e.target.closest('[data-site]'); if (!el) return;
+    if (el.dataset.site === '__general') return setSite(generalSite()); setSite(list.find(s => s.id === el.dataset.site)); };
   $('#spManual').onclick = () => { const n = $('#spName').value.trim(); if (!n) return toast('Give the site a name', true);
     setSite({ id: null, name: n, loc: $('#spLoc').value.trim(), client: $('#spClient').value.trim() }); };
 }
 function siteRows(list, q) {
   q = (q || '').toLowerCase();
-  const l = list.filter(s => !q || (s.name + ' ' + s.loc + ' ' + s.uwi + ' ' + s.client).toLowerCase().includes(q));
-  if (!list.length) return `<div class="empty">${Cloud.on && Cloud.tid ? 'No SiteView sites found. Add them in SiteView, or enter one by hand below.' : 'Sign in to load SiteView sites, or enter one by hand below.'}</div>`;
-  return l.map(s => `<div class="row" data-site="${s.id}"><div class="ic">⌖</div><div class="mid"><div class="t1">${esc(s.name)}</div>
-    <div class="t2">${esc([s.loc, s.client, s.phase].filter(Boolean).join(' · '))}</div></div>${S.site && S.site.id === s.id ? '<span class="pill ok">Current</span>' : ''}</div>`).join('') || '<div class="empty">No match.</div>';
+  const g = generalSite(); const onG = S.site && S.site.general;
+  const gen = (!q || 'general no site meeting office'.includes(q)) ? `<div class="row" data-site="__general"><div class="ic" style="background:#eef0ee;color:#555">GEN</div><div class="mid"><div class="t1">General — no site</div>
+    <div class="t2">Vehicle checks on meeting days, looking at jobs, office${g.id ? ' · files to SiteView “' + esc(g.name) + '”' : ''}</div></div>${onG ? '<span class="pill ok">Current</span>' : ''}</div>` : '';
+  const l = list.filter(s => !/^general\b/i.test(s.name) && (!q || (s.name + ' ' + s.loc + ' ' + s.uwi + ' ' + s.client).toLowerCase().includes(q)));
+  if (!list.length) return gen + `<div class="empty">${Cloud.on && Cloud.tid ? 'No SiteView sites found. Add them in SiteView, or enter one by hand below.' : 'Sign in to load SiteView sites, or enter one by hand below.'}</div>`;
+  return gen + l.map(s => `<div class="row" data-site="${s.id}"><div class="ic">⌖</div><div class="mid"><div class="t1">${esc(s.name)}</div>
+    <div class="t2">${esc([s.loc, s.client, s.phase].filter(Boolean).join(' · '))}</div></div>${S.site && !S.site.general && S.site.id === s.id ? '<span class="pill ok">Current</span>' : ''}</div>`).join('') || (gen ? '' : '<div class="empty">No match.</div>');
 }
 
 /* ===================================================================== RECORD VIEW */
@@ -1310,7 +1356,7 @@ function vRecord(id) {
   const acts = r.actions || [];
   let h = `<div class="fhead"><div style="display:flex;gap:8px;align-items:center"><div class="ft" style="flex:1">${esc(f.name)}</div>${statusPill(r)}</div>
     <div class="fs">${esc(r.number)} · ${esc(fmtD(r.date))} · ${esc(r.siteName || 'No site')} · ${esc(r.by)}</div>
-    <div class="fs">${lastFiled ? '✓ Filed to SiteView ' + esc(fmtTS(lastFiled.at)) + (r.filed.length > 1 ? ' (' + r.filed.length + ' versions)' : '') : r.filePending ? '⇪ Waiting for signal to file to SiteView' : r.siteId ? 'Not yet filed to SiteView' : 'Hand-entered site — kept in SafeTech only'}</div></div>`;
+    <div class="fs">${lastFiled ? '✓ Filed to SiteView ' + esc(fmtTS(lastFiled.at)) + (r.filed.length > 1 ? ' (' + r.filed.length + ' versions)' : '') : r.filePending ? '⇪ Waiting for signal to file to SiteView' : r.siteId ? 'Not yet filed to SiteView' : r.siteName === 'General' ? 'General — kept in SafeTech (add a SiteView site named “General” to file these)' : 'Hand-entered site — kept in SafeTech only'}</div></div>`;
   if (r.status === 'Open') {
     h += `<div class="btnrow" style="margin-bottom:10px">${f.living ? `<button class="btn" data-act="revise" data-id="${r.id}">✎ Update conditions</button>` : ''}
       ${f.closeout ? `<button class="btn pri" data-act="closeout" data-id="${r.id}">${r.type === 'loto' ? 'Release lockout' : 'Close out'}</button>` : ''}</div>`;
@@ -1789,7 +1835,8 @@ async function loadSitesUsers(force) {
   const [sites, users] = await Promise.all([Cloud.loadSites(), Cloud.loadUsers()]);
   if (sites) { S.sites = sites; lsSet(LS.sites, sites);
     // keep the active site's details current
-    if (S.site && S.site.id) { const s = sites.find(x => x.id === S.site.id); if (s) { S.site = s; lsSet(LS.site, s); } } }
+    if (S.site && S.site.id) { const s = sites.find(x => x.id === S.site.id); if (s) { S.site = S.site.general ? Object.assign({}, s, { general: true }) : s; lsSet(LS.site, S.site); } }
+    else if (S.site && S.site.general) { S.site = generalSite(); lsSet(LS.site, S.site); } }
   if (users) { S.users = users; lsSet(LS.users, users); }
   renderSitebar();
 }

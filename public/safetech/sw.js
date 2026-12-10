@@ -1,7 +1,7 @@
 /* SafeTech offline shell: the page and its libraries are kept on the phone so
    crews can open the app and fill forms with no signal. Firestore keeps the
    records themselves and syncs them when the phone is back in range. */
-const CACHE = 'safetech-2026-12-07b';
+const CACHE = 'safetech-2026-12-09a';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 const LIBS = [
   'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
