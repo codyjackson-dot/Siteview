@@ -216,6 +216,9 @@ textarea.inp{min-height:76px;resize:vertical}
   #printArea{display:block!important}
   #printArea .sheet{width:auto;padding:0}
   @page{size:letter;margin:12mm}
+  .sheet tr,.sheet .keep,.sheet .sigs{break-inside:avoid;page-break-inside:avoid}
+  .sheet .sec-t,.sheet .keep>div:first-child{break-after:avoid;page-break-after:avoid}
+  .sheet thead{display:table-header-group}
 }
 #printArea{display:none}
 
@@ -424,19 +427,8 @@ const S = {
 const persist = kind => lsSet(LS[kind], S[kind]);
 const me = () => ({ uid: Cloud.uid || 'local', name: Cloud.name || 'Field worker' });
 const local = () => !Cloud.on || !Cloud.tid;
-// Limited users (ticked by an admin under Finance → Setup → ProTech access) get field tickets
-// Limited users keep Today, tickets, reports, their own hours and receipts, but never see prices or company finances.
-// ProTech access level set by an admin (Finance → Setup → ProTech access):
-//   'lead' — Field lead: Today, own + crew hours, tickets, reports, own receipts; no finances
-//   'tech' — Field technician: Today, own hours, tickets, reports, own receipts; no crew hours, no finances
-//   ''     — follows their SiteView role
-const PT_ACCESS = { lead: 'Field lead', tech: 'Field technician' };
-const accessOf = id => { const c = S.rcfg || {}; return (c.access && c.access[id]) || ((c.limited || []).includes(id) ? 'tech' : ''); };
-const ptAccess = () => (local() || !Cloud.uid) ? '' : accessOf(Cloud.uid);
-const limited = () => !!ptAccess();
-// a Field lead setting only opens crew hours for people whose SiteView role already allows it (the server checks the role)
-const isField = () => local() || (ptAccess() === 'tech' ? false : FIELD_ROLES.includes(Cloud.role));
-const isEdit = () => local() || (!limited() && EDIT_ROLES.includes(Cloud.role));
+const isField = () => local() || FIELD_ROLES.includes(Cloud.role);
+const isEdit = () => local() || EDIT_ROLES.includes(Cloud.role);
 const list = kind => Object.values(S[kind]).filter(r => !r._deleted);
 const siteOk = r => !S.site || (S.site.id ? r.siteId === S.site.id : r.siteName === S.site.name);
 /* a person pinned to one business unit sees only that unit's sites, and the paperwork for them */
@@ -502,8 +494,7 @@ const Cloud = {
     this.listen('rcpts', isEdit() ? this.T().collection('receipts').orderBy('_ts', 'desc').limit(1500)
       : this.T().collection('receipts').where('byUid', '==', this.uid));
     this.unsub.push(this.T().collection('billing').doc('receipts').onSnapshot(d => {
-      if (d.exists) { const was = ptAccess(); const o = d.data(); delete o._ts; S.rcfg = o; lsSet(LS.rcfg, o);
-        if (ptAccess() !== was) { this.attach(); go(S.view); } else rerender(); }
+      if (d.exists) { const o = d.data(); delete o._ts; S.rcfg = o; lsSet(LS.rcfg, o); rerender(); }
     }, e => console.warn('receipt setup', e)));
     if (isAdmin()) {
       this.listen('payPeople', this.T().collection('payPeople'));
@@ -938,47 +929,18 @@ async function fileToSiteView(kind, r, o) {
     return false;
   }
 }
-// Records that never reached the server: written in local mode (before sign-in, or when Firebase
-// could not load) or whose write failed. Adopt local-mode ones to the signed-in person and send them up.
-const unsynced = () => ['tickets', 'reports', 'hours', 'rcpts'].reduce((n, k) => n + list(k).filter(r => r._local || r.byUid === 'local').length, 0);
-async function pushUnsynced() {
-  let sent = 0, failed = 0;
-  for (const k of ['tickets', 'reports', 'hours', 'rcpts']) {
-    for (const r of list(k).filter(x => x._local || x.byUid === 'local')) {
-      if (r.byUid === 'local' || !r.byUid) { r.byUid = Cloud.uid; r.by = Cloud.name; }
-      if (k === 'hours' && (r.uid === 'local' || !r.uid)) { r.uid = Cloud.uid; r.name = Cloud.name; }
-      if (k === 'rcpts' && !['Draft', 'Submitted'].includes(r.status) && !isEdit()) r.status = 'Submitted';
-      r.tid = Cloud.tid;
-      try { await Cloud.write(k, r); delete r._local; sent++; }
-      catch (e) {
-        // a record made in local mode may carry a status the server only accepts from the office: send it as submitted
-        if (e && e.code === 'permission-denied' && k === 'rcpts' && r.status !== 'Submitted') {
-          r.status = 'Submitted'; try { await Cloud.write(k, r); delete r._local; sent++; continue; } catch (e2) {}
-        }
-        failed++;
-      }
-    }
-    persist(k);
-  }
-  return { sent, failed };
-}
-async function retryPending(manual) {
-  if (filing || local() || !navigator.onLine) { if (manual) toast(local() ? 'Sign in first — this device is in local mode' : 'No signal — will sync when you are back in range', true); return; }
+async function retryPending() {
+  if (filing || local() || !navigator.onLine) return;
   filing = true;
   try {
-    const p = await pushUnsynced();
-    if (manual || p.sent) toast(p.sent ? p.sent + ' item' + (p.sent > 1 ? 's' : '') + ' synced' + (p.failed ? ' · ' + p.failed + ' refused by the server' : '') : p.failed ? p.failed + ' item' + (p.failed > 1 ? 's' : '') + ' refused by the server' : 'Everything is synced', !!p.failed);
     for (const k of ['tickets', 'reports']) for (const r of list(k).filter(x => x.filePending && x.byUid === Cloud.uid)) await fileToSiteView(k, r, { quiet: true });
     for (const r of list('rcpts').filter(x => !x.imgUp && x.byUid === Cloud.uid)) { try { await Cloud.uploadReceipt(r); } catch (e) { console.warn('receipt upload', e); } }
-  } finally { filing = false; rerender(); }
+  } finally { filing = false; }
 }
-setInterval(() => { if (!local() && navigator.onLine && unsynced()) retryPending(); }, 60000);
 
 /* ===================================================================== router */
 let ED = null;   // { kind, r } being edited
-const LIMITED_VIEWS = ['home', 'records', 'tview', 'rview', 'new', 'edit', 'hours', 'money', 'billing', 'more'];
 function go(view, param) {
-  if (limited() && !LIMITED_VIEWS.includes(view)) { view = 'records'; param = null; }
   if (ED && view !== 'edit') ED = null;
   S.view = view; S.param = param == null ? null : param;
   $$('#bnav [data-nav]').forEach(b => b.classList.toggle('on', b.dataset.nav === view || ((view === 'tview' || view === 'rview') && b.dataset.nav === 'records') || ((view === 'invview' || view === 'prun') && b.dataset.nav === 'money')));
@@ -987,7 +949,6 @@ function go(view, param) {
 }
 function render() {
   renderSitebar(); renderBadges();
-  if (limited() && !LIMITED_VIEWS.includes(S.view)) { S.view = 'records'; S.param = null; }
   const v = S.view;
   const html = v === 'home' ? vHome() : v === 'new' ? vNew() : v === 'records' ? vRecords() : v === 'hours' ? vHours()
     : v === 'more' ? vMore() : v === 'tview' ? vTicket(S.param) : v === 'rview' ? vReport(S.param) : v === 'edit' ? vEdit()
@@ -1320,10 +1281,9 @@ function vMore() {
   const st = S.settings;
   return `<h1>More</h1>
   <div class="card"><div class="card-b">
-    <div style="font-weight:700">${esc(me().name)}</div><div class="t2" style="font-size:13px;color:var(--soft)">${esc(local() ? 'Local mode — this device only' : (Cloud.email || '') + ' · ' + (Cloud.role || '') + (ptAccess() ? ' · ProTech: ' + PT_ACCESS[ptAccess()] : ''))}</div>
+    <div style="font-weight:700">${esc(me().name)}</div><div class="t2" style="font-size:13px;color:var(--soft)">${esc(local() ? 'Local mode — this device only' : (Cloud.email || '') + ' · ' + (Cloud.role || ''))}</div>
     ${canAddProject() ? `<div class="btnrow" style="margin-top:10px">${S.site && S.site.id ? `<button class="btn" data-act="proj-edit">Edit ${esc(S.site.name.length > 22 ? S.site.name.slice(0, 21) + '…' : S.site.name)}</button>` : ''}<button class="btn pri" data-act="proj-new">+ Add a project</button></div>` : ''}
     <div class="btnrow" style="margin-top:10px"><a class="btn" href="../" target="_blank" rel="noopener">Open SiteView</a><button class="btn" data-act="refresh">Refresh sites &amp; team</button></div>
-    <div class="btnrow" style="margin-top:8px;align-items:center"><button class="btn${unsynced() ? ' pri' : ''}" data-act="sync-now">Sync now</button><span style="font-size:13px;color:${unsynced() ? 'var(--red)' : 'var(--soft)'}">${unsynced() ? unsynced() + ' item' + (unsynced() > 1 ? 's' : '') + ' on this device not yet on the server' : 'Everything on this device is synced'}</span></div>
   </div></div>
   <h2>Filing to SiteView</h2><div class="card"><div class="card-b">
     <label class="ck-l"><input type="checkbox" id="setAutoFile"${st.autoFile ? ' checked' : ''}> File a PDF to the site's project files when a ticket is sent or a report is completed</label>
@@ -1828,7 +1788,14 @@ async function buildPdf(html, label) {
   if (!window.jspdf || !window.html2canvas) throw new Error('PDF tools not loaded (no connection the first time the app opened)');
   const host = $('#sheetHost'); host.innerHTML = html;
   await Promise.all($$('img', host).map(im => im.complete ? 1 : new Promise(res => { im.onload = im.onerror = res; })));
-  const canvas = await html2canvas(host.firstElementChild, { scale: 2, backgroundColor: '#fff', useCORS: true, logging: false });
+  const root = host.firstElementChild, top0 = root.getBoundingClientRect().top;
+  const at = el => el.getBoundingClientRect().top - top0;
+  // good places to start a new page: before a kept block or a section title (best), else between table rows
+  const good = $$('.keep, .sec-t, .sigs, .note-s, .foot', root).filter(el => !el.parentElement.closest('.keep') || el.classList.contains('keep')).map(at);
+  const rows = $$('tr', root).filter(tr => !tr.closest('.keep') || tr.closest('.keep').offsetHeight > 700).map(at);
+  const forced = $$('.pgbrk', root).map(at);
+  const canvas = await html2canvas(root, { scale: 2, backgroundColor: '#fff', useCORS: true, logging: false });
+  const k = canvas.height / root.offsetHeight;
   host.innerHTML = '';
   const { jsPDF } = window.jspdf;
   const pdf = new jsPDF({ unit: 'pt', format: 'letter' });
@@ -1839,7 +1806,14 @@ async function buildPdf(html, label) {
   let y = 0, page = 0;
   while (y < canvas.height) {
     let h = Math.min(slice, canvas.height - y);
-    if (y + h < canvas.height) { for (let k = 0; k < 180; k += 2) if (blankRow(y + h - k)) { h -= k; break; } }
+    const fb = forced.map(v => Math.round(v * k)).find(v => v > y + 40 && v < y + h);
+    if (fb) h = fb - y;
+    else if (y + h < canvas.height) {
+      const pick = (list, minFrac) => list.map(v => Math.round(v * k) - 6).filter(v => v > y + slice * minFrac && v <= y + h).pop();
+      const cut = pick(good, 0.55) || pick(rows, 0.5);
+      if (cut) h = cut - y;
+      else { for (let j = 0; j < 180; j += 2) if (blankRow(y + h - j)) { h -= j; break; } }
+    }
     const pc = document.createElement('canvas'); pc.width = canvas.width; pc.height = h;
     pc.getContext('2d').drawImage(canvas, 0, y, canvas.width, h, 0, 0, canvas.width, h);
     if (page) pdf.addPage();
@@ -1893,7 +1867,6 @@ function wire() {
     if (S.view !== 'edit' && canBill() && billClick(e)) return;
     const t = e.target.closest('[data-nav],[data-tick],[data-rep],[data-act],[data-hrs],[data-htab],[data-wk],[data-appr],[data-rej],[data-person]'); if (!t) return;
     const d = t.dataset;
-    if (limited() && (d.appr || d.rej || ['approve-all', 'proj-new', 'proj-edit'].includes(d.act))) return;
     if (d.appr) { const h = S.hours[d.appr]; h.status = 'Approved'; h.approvedBy = me().name; h.approvedAt = Date.now(); saveRec('hours', h); return toast('Approved'); }
     if (d.rej) return rejectHours(d.rej);
     if (d.nav) return go(d.nav);
@@ -1906,13 +1879,6 @@ function wire() {
     const r = d.id && d.kind && S[d.kind][d.id];
     switch (d.act) {
       case 'pick-site': e.preventDefault(); return pickSite();
-      case 'save-limited': {
-        if (!isAdmin()) return;
-        const c = clone(S.rcfg && S.rcfg.companies && S.rcfg.companies.length ? S.rcfg : rcfg());
-        c.access = {}; $$('[data-lim]').forEach(x => { if (PT_ACCESS[x.value]) c.access[x.dataset.lim] = x.value; }); delete c.limited;
-        S.rcfg = c; lsSet(LS.rcfg, c); await Cloud.saveRcfg(c);
-        return toast('ProTech access saved');
-      }
       case 'new-ticket': return startTicket();
       case 'new-report': return startReport();
       case 'new-hours': return hoursDialog(null, d.date ? { date: d.date } : null);
@@ -1938,7 +1904,6 @@ function wire() {
       case 'print-hours': return printHours();
       case 'proj-new': return projectDialog(null, ns => { S.site = ns; lsSet(LS.site, ns); render(); });
       case 'proj-edit': return projectDialog(S.site.id);
-      case 'sync-now': return retryPending(true);
       case 'refresh': await loadAll(); toast('Sites, team and rate book refreshed'); return render();
       case 'signout': if (confirm('Sign out of ProTech?')) { await Cloud.signOut(); location.reload(); } return;
       case 'pdf': return downloadPdf(d.kind, r);
@@ -1967,15 +1932,15 @@ function wire() {
    ===================================================================== */
 const GST_RATE = 0.05;
 const cents = v => Math.round(num(v) * 100) / 100;
-const money = v => '$' + cents(v).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const money = v => '$' + (cents(v) || 0).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const DEFAULT_BILLING = {
-  legalName: 'Retired Environmental', address: '', phone: '', email: '', gstNo: '',
+  legalName: 'Retired Environmental', address: '', phone: '', email: '', gstNo: '788130557 RT0001',
   remitName: '', remitTitle: '', remitContact: '', remitAddress: '', payMethods: '',
   termsDays: 28, holdbackPct: 0, folder: 'Invoices', fileOnSend: true,
   interest: 'Overdue amounts bear interest at 1.5% per month (18% per annum) from the due date until paid.',
   clients: {}
 };
-const billing = () => Object.assign({}, DEFAULT_BILLING, S.billing || {}, { clients: (S.billing && S.billing.clients) || {} });
+const billing = () => Object.assign({}, DEFAULT_BILLING, S.billing || {}, { clients: (S.billing && S.billing.clients) || {}, gstNo: (S.billing && String(S.billing.gstNo || '').trim()) || DEFAULT_BILLING.gstNo });
 const clientName = id => (S.clients.find(c => c.id === id) || {}).name || (list('tickets').find(t => t.clientId === id) || {}).client || 'Client';
 const canBill = () => isEdit();
 
@@ -2121,17 +2086,6 @@ function vBilling() {
 
   if (tab === 'setup') {
     const f = (k, label, ph, ta) => `<div class="fld"><label>${label}</label>${ta ? `<textarea class="inp" data-bset="${k}" placeholder="${esc(ph || '')}">${esc(b[k])}</textarea>` : `<input class="inp" data-bset="${k}" value="${esc(b[k])}" placeholder="${esc(ph || '')}">`}</div>`;
-    if (isAdmin() && !local()) {
-      const ppl = S.users.filter(u => u.id !== me().uid && !['Provider admin', 'Admin'].includes(u.role));
-      h += `<h2 style="margin-top:4px">ProTech access</h2><div class="card"><div class="card-b">
-        <div class="help" style="font-size:12.5px;color:var(--soft);margin-bottom:8px">Neither level sees prices or company finances — no rates, priced tickets, invoices, Finance, payroll, analytics or approvals.<br>
-        <b>Field lead</b> — Today, Tickets, daily reports, own receipts, own <i>and crew</i> hours (needs a SiteView role of Field lead or higher).<br>
-        <b>Field technician</b> — Today, Tickets, daily reports, own receipts, own hours only.</div>
-        ${ppl.length ? ppl.map(u => { const v = accessOf(u.id); return `<div class="fld" style="display:flex;align-items:center;gap:10px;margin:6px 0">
-          <div style="flex:1;min-width:0">${esc(u.name)}${u.role ? ' <span style="color:var(--soft);font-size:12.5px">· ' + esc(u.role) + '</span>' : ''}</div>
-          <select class="inp" data-lim="${esc(u.id)}" style="width:auto;max-width:56%"><option value="">SiteView role</option>${Object.keys(PT_ACCESS).map(k => `<option value="${k}"${v === k ? ' selected' : ''}>${PT_ACCESS[k]}</option>`).join('')}</select></div>`; }).join('') : '<div class="empty">No one to set yet — refresh sites &amp; team under More.</div>'}
-        <button class="btn pri" data-act="save-limited" style="margin-top:10px">Save access</button></div></div>`;
-    }
     h += `<div class="card"><div class="card-b"><div style="font-weight:700">Contractor (appears on every invoice)</div>
       ${f('legalName', 'Legal business name')}${f('address', 'Business address', 'Box / street, Thorsby, AB  T0C 2P0', 1)}
       <div class="g2">${f('phone', 'Phone')}${f('email', 'Accounts email')}</div>${f('gstNo', 'GST registration number', '123456789 RT0001')}</div></div>
@@ -2283,13 +2237,10 @@ function invCalc(r) {
   const tix = (r.ticketIds || []).map(id => S.tickets[id]).filter(Boolean);
   const z = { L: 0, E: 0, M: 0, T: 0, sub: 0 };
   tix.forEach(t => { const x = lemTotals(t); z.L += x.L + x.A + x.O; z.E += x.E; z.M += x.M; z.T += x.T; z.sub += x.subtotal; });
-  // discount comes off before GST, so GST is charged on the discounted price
-  const gross = cents(z.sub), dv = Math.max(0, num(r.discValue));
-  const discount = Math.min(gross, cents(r.discType === 'amt' ? dv : gross * Math.min(dv, 100) / 100));
-  const subtotal = cents(gross - discount), gst = cents(subtotal * GST_RATE), total = cents(subtotal + gst);
+  const subtotal = cents(z.sub), gst = cents(z.sub * GST_RATE), total = cents(subtotal + gst);
   const holdback = cents(subtotal * num(r.holdbackPct) / 100);
   const dates = tix.map(t => t.date).sort();
-  return { tix, work: cents(z.L + z.E), materials: cents(z.M), third: cents(z.T), gross, discount, subtotal, gst, total, holdback, payable: cents(total - holdback),
+  return { tix, work: cents(z.L + z.E), materials: cents(z.M), third: cents(z.T), subtotal, gst, total, holdback, payable: cents(total - holdback),
     periodFrom: dates[0] || '', periodTo: dates[dates.length - 1] || '', siteIds: Array.from(new Set(tix.map(t => t.siteId).filter(Boolean))) };
 }
 function edInvb(r) {
@@ -2307,8 +2258,6 @@ function edInvb(r) {
       ${fld('Attention', inp('attn', r.attn))}${fld('AP email', inp('apEmail', r.apEmail))}
       ${fld('Pay within (days of receipt)', `<input class="inp" type="number" data-k="termsDays" value="${esc(r.termsDays)}">`)}
       ${fld('Lien holdback', `<select class="inp" data-k="holdbackPct"><option value="0"${!num(r.holdbackPct) ? ' selected' : ''}>None</option><option value="10"${num(r.holdbackPct) === 10 ? ' selected' : ''}>10% retained</option></select>`)}
-      ${fld('Discount', `<div style="display:flex;gap:6px"><select class="inp" data-k="discType" style="width:auto"><option value="pct"${r.discType !== 'amt' ? ' selected' : ''}>%</option><option value="amt"${r.discType === 'amt' ? ' selected' : ''}>$</option></select><input class="inp" type="number" step="0.01" min="0" data-k="discValue" value="${esc(r.discValue || '')}" placeholder="0"></div>`)}
-      ${fld('Discount reason (shown on invoice)', inp('discReason', r.discReason, ' placeholder="e.g. Volume discount, early-payment, goodwill"'))}
       ${fld('Note on invoice', `<textarea class="inp" data-k="notes">${esc(r.notes)}</textarea>`, 'full')}</div>
     ${num(r.termsDays) > 28 ? '<div class="banner warn" style="margin-top:10px">The PPCLA requires payment within 28 days of receipt; longer terms only bind if the contract allows them.</div>' : ''}`);
   h += sec('Totals', '<div id="invTot"></div>');
@@ -2321,7 +2270,6 @@ function invLive() {
     <tr><td>Period of work</td><td class="n">${c.periodFrom ? esc(fmtD(c.periodFrom)) + ' – ' + esc(fmtD(c.periodTo)) : '—'}</td></tr>
     <tr><td>Work (labour &amp; equipment)</td><td class="n">${money(c.work)}</td></tr><tr><td>Materials</td><td class="n">${money(c.materials)}</td></tr>
     ${c.third ? `<tr><td>Third-party services</td><td class="n">${money(c.third)}</td></tr>` : ''}
-    ${c.discount ? `<tr><td>Total before discount</td><td class="n">${money(c.gross)}</td></tr><tr><td>Less discount${ED.r.discType !== 'amt' ? ' ' + num(ED.r.discValue) + '%' : ''}${ED.r.discReason ? ' — ' + esc(ED.r.discReason) : ''}</td><td class="n">−${money(c.discount)}</td></tr>` : ''}
     <tr class="tot"><td>Subtotal</td><td class="n">${money(c.subtotal)}</td></tr><tr><td>GST 5%</td><td class="n">${money(c.gst)}</td></tr>
     <tr class="tot"><td>Invoice total</td><td class="n">${money(c.total)}</td></tr>
     ${c.holdback ? `<tr><td>Less ${num(ED.r.holdbackPct)}% holdback</td><td class="n">−${money(c.holdback)}</td></tr><tr class="tot"><td>Payable now</td><td class="n">${money(c.payable)}</td></tr>` : ''}
@@ -2344,8 +2292,6 @@ function saveInvoice() {
     terms: 'Net ' + (num(r.termsDays) || 28) + ' days from receipt (PPCLA)',
     periodFrom: c.periodFrom, periodTo: c.periodTo, siteIds: c.siteIds,
     breakdown: { work: c.work, materials: c.materials, third: c.third },
-    discType: r.discType === 'amt' ? 'amt' : 'pct', discValue: c.discount ? num(r.discValue) : 0, discReason: c.discount ? (r.discReason || '').trim() : '',
-    gross: c.gross, discount: c.discount,
     subtotal: c.subtotal, gst: c.gst, total: c.total, holdback: c.holdback, payable: c.payable,
     // SiteView's list shows one due date: the estimate until the client's receipt date is known
     due: invDates(r).due || addDays(r.date, num(r.termsDays) || 28)
@@ -2368,7 +2314,7 @@ function vInvoice(id) {
   const st = invState(i); const d = invDates(i);
   const open = ['Sent', 'Overdue'].includes(i.status);
   return `<div class="fhead"><div class="ft">Invoice ${esc(i.number)} <span class="pill ${st.tone}">${esc(st.label)}</span></div>
-      <div class="fs">${esc(i.clientName || clientName(i.clientId))} · ${esc(fmtD(i.date))} · ${money(i.total)}${num(i.discount) ? ' · incl. ' + money(i.discount) + ' discount' : ''}${num(i.holdback) ? ' · ' + money(i.payable) + ' payable now' : ''}</div></div>
+      <div class="fs">${esc(i.clientName || clientName(i.clientId))} · ${esc(fmtD(i.date))} · ${money(i.total)}${num(i.holdback) ? ' · ' + money(i.payable) + ' payable now' : ''}</div></div>
     ${i.status !== 'Draft' && i.status !== 'Void' ? `<div class="card"><div class="card-b"><table class="tbl"><tbody>
       <tr><td>Sent</td><td class="n">${esc(i.sentDate ? fmtD(i.sentDate) : '—')}${i.sentVia ? ' · ' + esc(i.sentVia) : ''}</td></tr>
       <tr><td>Received by client</td><td class="n">${esc(d.rec ? fmtD(d.rec) : '—')}</td></tr>
@@ -2488,25 +2434,23 @@ function invoiceSheet(i) {
       <tr><th>Category</th><th class="num">Amount</th><th>Due</th></tr>
       <tr><td>Work — labour &amp; equipment</td><td class="num">${money(bd.work)}</td><td>${termsD} days after receipt</td></tr>
       <tr><td>Materials furnished</td><td class="num">${money(bd.materials)}</td><td>${termsD} days after receipt</td></tr>
-      ${num(bd.third) ? `<tr><td>Third-party services</td><td class="num">${money(bd.third)}</td><td>${termsD} days after receipt</td></tr>` : ''}
-      ${num(i.discount) ? `<tr><td>Less discount</td><td class="num">−${money(i.discount)}</td><td></td></tr>` : ''}</table></div>
+      ${num(bd.third) ? `<tr><td>Third-party services</td><td class="num">${money(bd.third)}</td><td>${termsD} days after receipt</td></tr>` : ''}</table></div>
     <div style="flex:1">${secT('Amount requested')}<table>
-      ${num(i.discount) ? `<tr><td>Total before discount</td><td class="num">${money(i.gross)}</td></tr><tr><td>Less discount${i.discType !== 'amt' ? ' (' + num(i.discValue) + '%)' : ''}${i.discReason ? ' — ' + esc(i.discReason) : ''}</td><td class="num">−${money(i.discount)}</td></tr>` : ''}
       <tr><td>Subtotal</td><td class="num">${money(i.subtotal)}</td></tr><tr><td>GST 5%</td><td class="num">${money(i.gst)}</td></tr>
       <tr><td><b>Invoice total</b></td><td class="num"><b>${money(i.total)}</b></td></tr>
       ${num(i.holdback) ? `<tr><td>Less ${num(i.holdbackPct)}% lien holdback retained</td><td class="num">−${money(i.holdback)}</td></tr><tr><td><b>Amount payable now</b></td><td class="num"><b>${money(i.payable)}</b></td></tr>` : ''}</table></div></div>`;
-  h += secT('Remit payment to') + `<table><tr><td><b>${esc(b.remitName)}</b>${b.remitTitle ? ', ' + esc(b.remitTitle) : ''} — ${esc(b.legalName)}<br>${b.remitContact ? esc(b.remitContact) + '<br>' : ''}${nl(b.remitAddress || b.address)}${b.payMethods ? '<br>' + nl(b.payMethods) : ''}</td></tr></table>`;
+  h += '<div class="keep">' + secT('Remit payment to') + `<table><tr><td><b>${esc(b.remitName)}</b>${b.remitTitle ? ', ' + esc(b.remitTitle) : ''} — ${esc(b.legalName)}<br>${b.remitContact ? esc(b.remitContact) + '<br>' : ''}${nl(b.remitAddress || b.address)}${b.payMethods ? '<br>' + nl(b.payMethods) : ''}</td></tr></table>`;
   h += `<div class="note-s" style="margin-top:10px;font-size:10px;line-height:1.45">
     <b>This invoice is intended to be a proper invoice under the Prompt Payment and Construction Lien Act (Alberta).</b>
     Payment of the undisputed amount is due within ${termsD} days after receipt. If any amount is disputed, a notice of dispute in the prescribed form, identifying the amount disputed and the reasons, must be given within 14 days after receipt; the undisputed amount remains payable when due.
     ${esc(b.interest)} ${num(i.holdback) ? 'The holdback shown is retained by the owner and payable on release in accordance with the Act and the contract.' : ''}
     Work performed per the field tickets listed${tix.some(t => t.sig || t.fieldSig) ? ', signed by the owner\'s representative' : ''}; ticket detail follows.</div>
-    ${i.notes ? `<div class="note-s" style="margin-top:6px">${nl(i.notes)}</div>` : ''}`;
+    ${i.notes ? `<div class="note-s" style="margin-top:6px">${nl(i.notes)}</div>` : ''}</div>`;
   // backup: each ticket's priced lines
-  h += `<div style="page-break-before:always"></div>` + secT('Ticket detail');
+  h += `<div style="height:14px"></div>` + secT('Ticket detail');
   tix.forEach(t => {
     const x = lemTotals(t);
-    h += `<div style="margin:10px 0 4px;font-weight:700;font-size:11.5px">${esc(t.number)} · ${esc(fmtD(t.date))} · ${esc(t.siteName || '')}${t.signedBy || t.fieldSignedBy ? ' <span style="font-weight:400">— signed by ' + esc(t.signedBy || t.fieldSignedBy) + '</span>' : ''}</div><table>
+    h += `<div class="keep"><div style="margin:10px 0 4px;font-weight:700;font-size:11.5px">${esc(t.number)} · ${esc(fmtD(t.date))} · ${esc(t.siteName || '')}${t.signedBy || t.fieldSignedBy ? ' <span style="font-weight:400">— signed by ' + esc(t.signedBy || t.fieldSignedBy) + '</span>' : ''}</div><table>
       <tr><th>Item</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr>
       ${(t.labour || []).map(l => { const ot = num(l.otRate) || num(l.rate) * 1.5; return (num(l.st) ? `<tr><td>${esc(l.name)} — ${esc(l.cls)} (ST)</td><td class="num">${hh(l.st)} h</td><td class="num">${money(l.rate)}</td><td class="num">${money(num(l.st) * num(l.rate))}</td></tr>` : '')
         + (num(l.ot) ? `<tr><td>${esc(l.name)} — ${esc(l.cls)} (OT)</td><td class="num">${hh(l.ot)} h</td><td class="num">${money(ot)}</td><td class="num">${money(num(l.ot) * ot)}</td></tr>` : '')
@@ -2515,9 +2459,11 @@ function invoiceSheet(i) {
       ${(t.equip || []).map(e => `<tr><td>${esc([e.unit, e.desc].filter(Boolean).join(' — '))}</td><td class="num">${esc(e.qty)} ${esc(e.uom)}</td><td class="num">${money(e.rate)}</td><td class="num">${money(num(e.qty) * num(e.rate))}</td></tr>`
         + (num(e.standby) ? `<tr><td>${esc(e.unit || e.desc)} — standby</td><td class="num">${esc(e.standby)} h</td><td class="num">${money(e.standbyRate)}</td><td class="num">${money(num(e.standby) * num(e.standbyRate))}</td></tr>` : '')).join('')}
       ${(t.material || []).map(m => `<tr><td>${esc(m.desc)}</td><td class="num">${esc(m.qty)} ${esc(m.uom)}</td><td class="num">${money(m.price)}</td><td class="num">${money(num(m.qty) * num(m.price))}</td></tr>`).join('')}
-      ${(t.third || []).filter(y => !y.direct).map(y => `<tr><td>${esc(y.vendor)} — ${esc(y.desc)}</td><td class="num"></td><td class="num"></td><td class="num">${money(y.amount)}</td></tr>`).join('')}
-      ${x.markup ? `<tr><td colspan="3">Markup</td><td class="num">${money(x.markup)}</td></tr>` : ''}
-      <tr><td colspan="3"><b>Ticket subtotal</b></td><td class="num"><b>${money(x.subtotal)}</b></td></tr></table>`;
+      ${(t.third || []).filter(y => !y.direct).map(y => `<tr><td>${esc([y.vendor, y.desc].filter(Boolean).join(' — '))}</td><td class="num"></td><td class="num"></td><td class="num">${money(y.amount)}</td></tr>`).join('')}
+      ${(t.accom || []).map(a => `<tr><td>Accommodation — ${esc(a.hotel || 'Hotel')}${a.guests ? ' (' + esc(a.guests) + ')' : ''}, cost + ${x.accomPct}%</td><td class="num">${num(a.rooms || 1) * num(a.nights)} rm-night</td><td class="num">${money(num(a.cost) * (1 + x.accomPct / 100))}</td><td class="num">${money(num(a.rooms || 1) * num(a.nights) * num(a.cost) * (1 + x.accomPct / 100))}</td></tr>`).join('')}
+      ${(t.loa || []).map(l => `<tr><td>Living allowance — ${esc(l.name)}</td><td class="num">${hh(l.days)} day</td><td class="num">${money(l.rate)}</td><td class="num">${money(num(l.days) * num(l.rate))}</td></tr>`).join('')}
+      ${Math.abs(x.markup - (x.A - x.accomCost)) >= 0.005 ? `<tr><td colspan="3">Markup</td><td class="num">${money(x.markup - (x.A - x.accomCost))}</td></tr>` : ''}
+      <tr><td colspan="3"><b>Ticket subtotal</b></td><td class="num"><b>${money(x.subtotal)}</b></td></tr></table></div>`;
   });
   return h + sheetFoot() + '</div>';
 }
@@ -3178,7 +3124,7 @@ function rcClick(e) {
    posted to each SiteView site. Admins only.
    Records: /tenants/{tid}/payPeople/{uid}, /payRuns/{id}; settings: /billing/payroll
    ===================================================================== */
-const isAdmin = () => local() || (!limited() && ['Provider admin', 'Admin'].includes(Cloud.role));
+const isAdmin = () => local() || ['Provider admin', 'Admin'].includes(Cloud.role);
 const PAY_FREQ = ['Weekly', 'Bi-weekly', 'Semi-monthly', 'Monthly'];
 const DEFAULT_PCFG = {
   freq: 'Bi-weekly', anchor: '2026-11-30', payLag: 5, otMult: 1.5, vacPct: 4, vacOnCheque: true,
