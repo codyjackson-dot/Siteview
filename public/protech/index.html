@@ -1934,13 +1934,13 @@ const GST_RATE = 0.05;
 const cents = v => Math.round(num(v) * 100) / 100;
 const money = v => '$' + (cents(v) || 0).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const DEFAULT_BILLING = {
-  legalName: 'Retired Environmental', address: '', phone: '', email: '', gstNo: '788130557 RT0001',
+  legalName: 'Retired Environmental', address: 'RR 1\nThorsby, Alberta T0C 2P0', phone: '', email: '', gstNo: '788130557 RT0001',
   remitName: '', remitTitle: '', remitContact: '', remitAddress: '', payMethods: '',
   termsDays: 28, holdbackPct: 0, folder: 'Invoices', fileOnSend: true,
   interest: 'Overdue amounts bear interest at 1.5% per month (18% per annum) from the due date until paid.',
   clients: {}
 };
-const billing = () => Object.assign({}, DEFAULT_BILLING, S.billing || {}, { clients: (S.billing && S.billing.clients) || {}, gstNo: (S.billing && String(S.billing.gstNo || '').trim()) || DEFAULT_BILLING.gstNo });
+const billing = () => Object.assign({}, DEFAULT_BILLING, S.billing || {}, { clients: (S.billing && S.billing.clients) || {}, gstNo: (S.billing && String(S.billing.gstNo || '').trim()) || DEFAULT_BILLING.gstNo, address: (S.billing && String(S.billing.address || '').trim()) || DEFAULT_BILLING.address });
 const clientName = id => (S.clients.find(c => c.id === id) || {}).name || (list('tickets').find(t => t.clientId === id) || {}).client || 'Client';
 const canBill = () => isEdit();
 
@@ -2439,7 +2439,7 @@ function invoiceSheet(i) {
       <tr><td>Subtotal</td><td class="num">${money(i.subtotal)}</td></tr><tr><td>GST 5%</td><td class="num">${money(i.gst)}</td></tr>
       <tr><td><b>Invoice total</b></td><td class="num"><b>${money(i.total)}</b></td></tr>
       ${num(i.holdback) ? `<tr><td>Less ${num(i.holdbackPct)}% lien holdback retained</td><td class="num">−${money(i.holdback)}</td></tr><tr><td><b>Amount payable now</b></td><td class="num"><b>${money(i.payable)}</b></td></tr>` : ''}</table></div></div>`;
-  h += '<div class="keep">' + secT('Remit payment to') + `<table><tr><td><b>${esc(b.remitName)}</b>${b.remitTitle ? ', ' + esc(b.remitTitle) : ''} — ${esc(b.legalName)}<br>${b.remitContact ? esc(b.remitContact) + '<br>' : ''}${nl(b.remitAddress || b.address)}${b.payMethods ? '<br>' + nl(b.payMethods) : ''}</td></tr></table>`;
+  h += '<div class="keep">' + secT('Remit payment to') + `<table><tr><td>${b.remitName ? `<b>${esc(b.remitName)}</b>${b.remitTitle ? ', ' + esc(b.remitTitle) : ''} — ${esc(b.legalName)}` : `<b>${esc(b.legalName)}</b>`}<br>${b.remitContact ? esc(b.remitContact) + '<br>' : ''}${nl(b.remitAddress || b.address)}${b.payMethods ? '<br>' + nl(b.payMethods) : ''}</td></tr></table>`;
   h += `<div class="note-s" style="margin-top:10px;font-size:10px;line-height:1.45">
     <b>This invoice is intended to be a proper invoice under the Prompt Payment and Construction Lien Act (Alberta).</b>
     Payment of the undisputed amount is due within ${termsD} days after receipt. If any amount is disputed, a notice of dispute in the prescribed form, identifying the amount disputed and the reasons, must be given within 14 days after receipt; the undisputed amount remains payable when due.
