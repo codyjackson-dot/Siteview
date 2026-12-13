@@ -6867,39 +6867,71 @@ function cocPullFromLogs(){
 function cocBuildSheetHTML(){
   const c = cocCurrent(); if (!c) return '';
   const h = c.header;
-  let logo = ''; try { const s = JSON.parse(localStorage.getItem('des-soil-settings-v1')||'{}'); if (s.logo) logo = `<img src="${s.logo}" style="height:46px">`; } catch(e){}
-  const anHead = COC_ANALYSES.map(a => `<th style="writing-mode:vertical-rl;transform:rotate(180deg);height:120px;padding:4px 2px;font-size:10px;white-space:nowrap">${a.label}</th>`).join('');
-  const body = c.rows.map((r,i) => `<tr>
-      <td>${i+1}</td><td style="text-align:left;font-weight:bold">${ea(r.sid)}</td>
-      <td>${ea(r.date)}</td><td>${ea(r.time)}</td><td>${ea(r.matrix)}</td><td>${ea(r.depth)}</td><td>${ea(r.cont)}</td>
-      ${COC_ANALYSES.map(a => `<td>${r.analyses && r.analyses[a.key] ? '✕' : ''}</td>`).join('')}
-    </tr>`).join('');
-  const field = (lbl,val) => `<div style="font-size:11px;margin-bottom:3px"><span style="color:#555">${lbl}:</span> <b>${ea(val)||'—'}</b></div>`;
-  return `<div style="padding:22px 26px;font-size:12px;color:#111">
+  let logo = ''; try { const s = JSON.parse(localStorage.getItem('des-soil-settings-v1')||'{}'); if (s.logo) logo = `<img src="${s.logo}" style="height:44px">`; } catch(e){}
+  // Short, horizontal two-line analyte headers (html2canvas garbles rotated text)
+  const anShort = { phc:'PHC<br>F1–F4', btex:'BTEX', salinity:'Detailed<br>Salinity', metals:'Metals<br>(ICP)', norm:'NORM', ph:'pH' };
+  const anHead = COC_ANALYSES.map(a => `<th style="width:56px">${anShort[a.key] || ea(a.label)}</th>`).join('');
+  // Pad to a minimum number of rows so the sheet fills the page and leaves room to write
+  const minRows = 15;
+  const n = Math.max(c.rows.length, minRows);
+  let body = '';
+  for (let i = 0; i < n; i++) {
+    const r = c.rows[i];
+    body += `<tr>
+      <td class="num">${i + 1}</td>
+      <td class="sid">${r ? ea(r.sid) : ''}</td>
+      <td>${r ? ea(r.date) : ''}</td><td>${r ? ea(r.time) : ''}</td><td>${r ? ea(r.matrix) : ''}</td><td>${r ? ea(r.depth) : ''}</td><td>${r ? ea(r.cont) : ''}</td>
+      ${COC_ANALYSES.map(a => `<td class="x">${r && r.analyses && r.analyses[a.key] ? '✕' : ''}</td>`).join('')}
+    </tr>`;
+  }
+  const field = (lbl,val) => `<div class="f"><span>${lbl}:&nbsp;</span><b>${ea(val)||'—'}</b></div>`;
+  const cust = (lbl,nm,co,dt,tm) => `<tr><td class="cl">${lbl}</td><td>${ea(nm)}</td><td>${ea(co)}</td><td style="width:92px">${ea(dt)}</td><td style="width:70px">${ea(tm)}</td></tr>`;
+  return `<style>
+    .cocdoc, .cocdoc * { box-sizing:border-box; }
+    .cocdoc { padding:26px 30px; font-family:Arial,Helvetica,sans-serif; color:#111; width:100%; }
+    .cocdoc table { width:100%; border-collapse:collapse; }
+    .cocdoc .smp th, .cocdoc .smp td { border:1px solid #c3cfc8; padding:5px 4px; font-size:11px; text-align:center; height:26px; }
+    .cocdoc .smp thead th { background:#1d6b45; color:#fff; font-size:10.5px; line-height:1.15; vertical-align:middle; }
+    .cocdoc .smp td.sid { text-align:left; font-weight:bold; padding-left:7px; }
+    .cocdoc .smp td.num { color:#777; width:26px; }
+    .cocdoc .smp td.x { font-weight:bold; }
+    .cocdoc .cust th, .cocdoc .cust td { border:1px solid #c3cfc8; padding:6px 7px; font-size:11px; text-align:left; height:26px; }
+    .cocdoc .cust td.cl { font-weight:bold; background:#eef3f0; width:120px; }
+    .cocdoc .f { font-size:11px; margin-bottom:4px; }
+    .cocdoc .f span { color:#555; }
+  </style>
+  <div class="cocdoc">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #1d6b45;padding-bottom:10px;margin-bottom:12px">
-      <div style="display:flex;align-items:center;gap:12px">${logo}<div><div style="font-size:20px;font-weight:800;color:#1d6b45">CHAIN OF CUSTODY</div><div style="font-size:12px;color:#555">Retired Environmental · Disruptive Energy Services Inc.</div></div></div>
-      <div style="text-align:right;font-size:11px"><div><b>${ea(h.lab)}</b></div><div style="color:#555;max-width:300px">${ea((COC_LABS[h.lab]||'').replace(/^[^—]*—\s*/,''))}</div></div>
+      <div style="display:flex;align-items:center;gap:12px">${logo}<div><div style="font-size:21px;font-weight:800;color:#1d6b45;letter-spacing:.5px">CHAIN OF CUSTODY</div><div style="font-size:12px;color:#555">Retired Environmental · Disruptive Energy Services Inc.</div></div></div>
+      <div style="text-align:right;font-size:11px"><div style="font-size:13px;font-weight:bold">${ea(h.lab)}</div><div style="color:#555;max-width:300px">${ea((COC_LABS[h.lab]||'').replace(/^[^—]*—\s*/,''))}</div></div>
     </div>
-    <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:4px 24px;margin-bottom:14px">
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:2px 26px;margin-bottom:14px">
       ${field('Project', h.projName)}${field('Project / file no.', h.projNo)}${field('Location', h.location)}${field('Sampled by', h.sampledBy)}
       ${field('Sample date', h.sampleDate)}${field('P.O.', h.po)}${field('Turnaround', h.tat)}${field('Date required', h.tatDate)}
       ${field('Report to', h.reportTo)}${field('Cooler temp (°C)', h.coolerTemp)}
     </div>
-    <table style="width:100%;border-collapse:collapse;font-size:11px;text-align:center">
-      <thead><tr style="background:#1d6b45;color:#fff">
-        <th style="padding:4px">#</th><th style="padding:4px;text-align:left">Sample ID</th><th>Date</th><th>Time</th><th>Matrix</th><th>Depth</th><th>Cont.</th>${anHead}
+    <table class="smp">
+      <thead><tr>
+        <th style="width:26px">#</th><th style="text-align:left;width:190px">Sample ID</th><th style="width:74px">Date</th><th style="width:52px">Time</th><th style="width:64px">Matrix</th><th style="width:60px">Depth</th><th style="width:40px">Cont.</th>${anHead}
       </tr></thead>
-      <tbody>${body || '<tr><td colspan="13" style="padding:16px;color:#888">No samples</td></tr>'}</tbody>
+      <tbody>${body}</tbody>
     </table>
-    <table style="width:100%;border-collapse:collapse;font-size:11px;text-align:center;border:1px solid #ccc">
-      <tr><td></td></tr>
-    </table>
-    <div style="display:flex;gap:30px;margin-top:16px;font-size:11px">
-      <div style="flex:1;border-top:1px solid #999;padding-top:6px"><b>Relinquished by:</b> ${ea(c.custody.relBy)} — ${ea(c.custody.relCo)}<br>Date: ${ea(c.custody.relDate)} &nbsp; Time: ${ea(c.custody.relTime)}</div>
-      <div style="flex:1;border-top:1px solid #999;padding-top:6px"><b>Received by (lab):</b> ${ea(c.custody.recBy)} — ${ea(c.custody.recCo)}<br>Date: ${ea(c.custody.recDate)} &nbsp; Time: ${ea(c.custody.recTime)}</div>
+    <div style="display:flex;gap:18px;margin-top:14px">
+      <div style="flex:1.1">
+        <table class="cust">
+          ${cust('Relinquished by', c.custody.relBy, c.custody.relCo, c.custody.relDate, c.custody.relTime)}
+          ${cust('Received by (lab)', c.custody.recBy, c.custody.recCo, c.custody.recDate, c.custody.recTime)}
+          <tr><td class="cl">Relinquished by</td><td></td><td></td><td></td><td></td></tr>
+          <tr><td class="cl">Received by</td><td></td><td></td><td></td><td></td></tr>
+        </table>
+      </div>
+      <div style="flex:.9;border:1px solid #c3cfc8;border-radius:4px;padding:9px 11px;font-size:11px">
+        <div style="font-weight:bold;color:#1d6b45;margin-bottom:5px">Special instructions</div>
+        <div style="min-height:46px">${ea(h.notes) || ''}</div>
+        <div style="border-top:1px solid #e0e6e2;margin-top:6px;padding-top:6px;color:#555">✕ = analysis requested &nbsp;·&nbsp; Turnaround: <b>${ea(h.tat)}</b></div>
+      </div>
     </div>
-    ${h.notes ? `<div style="margin-top:10px;font-size:11px"><b>Notes:</b> ${ea(h.notes)}</div>` : ''}
-    <div style="margin-top:14px;font-size:9px;color:#888">Generated by LogTech · ${new Date().toLocaleString()}</div>
+    <div style="margin-top:12px;font-size:9px;color:#999">Generated by LogTech · ${new Date().toLocaleString()}</div>
   </div>`;
 }
 async function cocMakePdf(){
@@ -6910,7 +6942,8 @@ async function cocMakePdf(){
   const pw = pdf.internal.pageSize.getWidth(), ph = pdf.internal.pageSize.getHeight(); const m = 22;
   const availW = pw - m*2, availH = ph - m*2; const ratio = canvas.height / canvas.width;
   let w = availW, hh = w * ratio; if (hh > availH){ hh = availH; w = hh / ratio; }
-  pdf.addImage(img, 'PNG', m, m, w, hh);
+  const x = m + (availW - w) / 2, y = m;
+  pdf.addImage(img, 'PNG', x, y, w, hh);
   sheet.innerHTML = '';
   return pdf;
 }
