@@ -280,6 +280,10 @@ textarea.inp{min-height:76px;resize:vertical}
 .rgt .rgh{font-size:11px;font-weight:700;color:var(--soft);text-transform:uppercase;letter-spacing:.03em;margin-bottom:4px}
 .rgt .rgr{margin-bottom:6px}.rgt .rgr .inp{padding:8px 7px;font-size:14px;min-width:0}.rgt .rgr .btn.sm{padding:6px 0;width:34px}
 @media(max-width:520px){.rgt .rge{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 34px}.rgt .rge>:nth-child(2){grid-column:2/5}.rgt .rge>:nth-child(1){grid-column:1/2}.rgt .rgh.rge span:nth-child(n+3){display:none}}
+
+#bidFrame{position:fixed;inset:0;z-index:900;background:#fff;display:flex;flex-direction:column}
+#bidFrame .bf-bar{display:flex;align-items:center;gap:10px;padding:8px 10px;padding-top:calc(8px + env(safe-area-inset-top));border-bottom:1px solid #dde3de;background:#f6f8f6}
+#bidFrame iframe{flex:1;width:100%;border:0}
 </style>
 </head>
 <body>
@@ -403,7 +407,7 @@ const LS = {
   tickets: 'protech.v1.tickets', reports: 'protech.v1.reports', hours: 'protech.v1.hours',
   sites: 'protech.v1.sites', users: 'protech.v1.users', set: 'protech.v1.settings', site: 'protech.v1.site', refs: 'protech.v1.refs',
   inv: 'protech.v1.invoices', rateBook: 'protech.v1.ratebook', clients: 'protech.v1.clients', billing: 'protech.v1.billing',
-  rcpts: 'protech.v1.receipts', rcfg: 'protech.v1.rcfg', payPeople: 'protech.v1.paypeople', payRuns: 'protech.v1.payruns', pcfg: 'protech.v1.pcfg'
+  rcpts: 'protech.v1.receipts', rcfg: 'protech.v1.rcfg', payPeople: 'protech.v1.paypeople', payRuns: 'protech.v1.payruns', pcfg: 'protech.v1.pcfg', est: 'protech.v1.est'
 };
 const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { console.warn('localStorage full', e); } };
@@ -419,7 +423,7 @@ const S = {
   site: lsGet(LS.site, null),
   inv: lsGet(LS.inv, {}), rateBook: lsGet(LS.rateBook, []), clients: lsGet(LS.clients, []), billing: lsGet(LS.billing, null), bv: 'rcpt',
   rcpts: lsGet(LS.rcpts, {}), rcfg: lsGet(LS.rcfg, null), rcQ: '',
-  payPeople: lsGet(LS.payPeople, {}), payRuns: lsGet(LS.payRuns, {}), pcfg: lsGet(LS.pcfg, null), pv: 'run',
+  payPeople: lsGet(LS.payPeople, {}), payRuns: lsGet(LS.payRuns, {}), pcfg: lsGet(LS.pcfg, null), pv: 'run', est: lsGet(LS.est, {}), estF: 'Open',
   view: 'home', param: null,
   filter: { scope: 'site', type: '', status: '', q: '' },
   hv: { tab: 'mine', week: null }
@@ -503,6 +507,7 @@ const Cloud = {
     }
     if (isEdit()) {
       this.listen('inv', this.T().collection('invoices'));
+      this.listen('est', this.T().collection('estimates'));
       this.unsub.push(this.T().collection('billing').doc('settings').onSnapshot(d => {
         if (d.exists) { const o = d.data(); delete o._ts; S.billing = o; lsSet(LS.billing, o); rerender(); }
       }, e => console.warn('billing settings', e)));
@@ -1863,6 +1868,7 @@ function wire() {
     if (S.view !== 'edit' && rcClick(e)) return;
     if (S.view === 'money' && canBill() && anClick(e)) return;
     if (S.view !== 'edit' && isAdmin() && payClick(e)) return;
+    if (S.view !== 'edit' && canBill() && estClick(e)) return;
     if (S.view !== 'edit' && canBill() && rgClick(e)) return;
     if (S.view !== 'edit' && canBill() && billClick(e)) return;
     const t = e.target.closest('[data-nav],[data-tick],[data-rep],[data-act],[data-hrs],[data-htab],[data-wk],[data-appr],[data-rej],[data-person]'); if (!t) return;
@@ -2036,7 +2042,7 @@ const owing = i => cents(num(i.payable != null ? i.payable : i.total) - num(i.pa
 function vBilling() {
   if (!canBill()) return '<h1>Receipts</h1>' + vMyReceipts();
   const tab = S.bv || 'rcpt';
-  let h = `<h1>Finance</h1><div class="tabs">${[['rcpt', 'Receipts'], ['ready', 'Tickets'], ['invoices', 'Invoices'], ['an', 'Projects'], ['rates', 'Rates']].concat(isAdmin() ? [['pay', 'Payroll']] : []).concat([['setup', 'Setup']])
+  let h = `<h1>Finance</h1><div class="tabs">${[['rcpt', 'Receipts'], ['ready', 'Tickets'], ['invoices', 'Invoices'], ['est', 'Estimates'], ['an', 'Projects'], ['rates', 'Rates']].concat(isAdmin() ? [['pay', 'Payroll']] : []).concat([['setup', 'Setup']])
     .map(t => `<button data-btab="${t[0]}" class="${tab === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>`;
   const b = billing();
   const setupGaps = ['legalName', 'address', 'gstNo', 'remitName'].filter(k => !String(b[k] || '').trim());
@@ -2044,6 +2050,7 @@ function vBilling() {
   if (tab === 'pay') return h + vPayroll();
   if (tab === 'an') return h + vAnalytics();
   if (tab === 'rates') return h + vRates();
+  if (tab === 'est') return h + vEstimates();
   if (setupGaps.length && tab !== 'setup') h += `<div class="banner warn" data-btab="setup" style="cursor:pointer">Finish <b>Setup</b> before sending invoices — a proper invoice needs your business address, GST number and who to pay.</div>`;
 
   if (tab === 'ready') {
@@ -2466,6 +2473,69 @@ function invoiceSheet(i) {
       <tr><td colspan="3"><b>Ticket subtotal</b></td><td class="num"><b>${money(x.subtotal)}</b></td></tr></table></div>`;
   });
   return h + sheetFoot() + '</div>';
+}
+
+/* ---------- estimates & quotes: the BidTech builder, opened inside ProTech on the same sign-in and data ---------- */
+// totals mirror BidTech's calcEst so both apps show the same numbers
+function estCalc(e) {
+  const r2 = v => Math.round(num(v) * 100) / 100, blank = v => v === '' || v == null;
+  const mkFor = l => !blank(l.mk) ? num(l.mk) : num((e.markups || {})[l.cat]);
+  const sellU = l => !blank(l.sell) ? num(l.sell) : r2(num(l.cost) * (1 + mkFor(l) / 100));
+  let cost = 0, sell = 0, opt = 0;
+  (e.sections || []).forEach(sec => { let c = 0, v = 0; (sec.lines || []).forEach(l => { c += r2(num(l.qty) * num(l.cost)); v += r2(num(l.qty) * sellU(l)); });
+    if (sec.optional) opt += v; else { cost += c; sell += v; } });
+  const sub = r2(sell + sell * num(e.contingency) / 100 - num(e.discount));
+  return { cost: r2(cost), sub, opt: r2(opt), total: r2(sub * (1 + num(e.gst === undefined ? 5 : e.gst) / 100)), margin: r2(sub - cost), marginPct: sub ? Math.round((sub - cost) / sub * 1000) / 10 : 0 };
+}
+const EST_OPEN = ['Draft', 'Sent'];
+const estChip = st => `<span class="pill ${st === 'Won' ? 'ok' : st === 'Lost' || st === 'Cancelled' ? 'bad' : st === 'Sent' ? 'open' : 'draft'}">${esc(st)}</span>`;
+function vEstimates() {
+  const all = list('est').filter(e => e.status !== 'Superseded');
+  const yr = today().slice(0, 4);
+  const open = all.filter(e => EST_OPEN.includes(e.status));
+  const won = all.filter(e => e.status === 'Won' && String(e.wonDate || e.date || '').startsWith(yr));
+  const lost = all.filter(e => e.status === 'Lost' && String(e.date || '').startsWith(yr));
+  const sum = a => a.reduce((s2, e) => s2 + estCalc(e).sub, 0);
+  const f = S.estF || 'Open';
+  const rows = all.filter(e => f === 'All' || (f === 'Open' ? EST_OPEN.includes(e.status) : e.status === f))
+    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.number).localeCompare(String(a.number)));
+  let h = `<div class="stats">
+    <div class="stat"><div class="n">${money0(sum(open))}</div><div class="l">Open quotes (${open.length})</div></div>
+    <div class="stat"><div class="n">${money0(sum(won))}</div><div class="l">Won in ${yr} (${won.length})</div></div>
+    <div class="stat"><div class="n">${won.length + lost.length ? Math.round(won.length / (won.length + lost.length) * 100) + '%' : '—'}</div><div class="l">Win rate ${yr}</div></div></div>`;
+  h += `<div style="display:flex;gap:8px;align-items:center;margin:10px 0"><div class="chips" style="flex:1">${['Open', 'Won', 'Lost', 'All'].map(x => `<button class="chip${f === x ? ' on' : ''}" data-estf="${x}">${x}</button>`).join('')}</div>
+    <button class="btn pri" data-act="est-new">+ Estimate</button></div>`;
+  h += `<div class="card">${rows.map(e => { const c = estCalc(e); return `<div class="row" data-estopen="${esc(e.id)}"><div class="ic">${esc((e.types || [])[0] ? e.types[0].slice(0, 3).toUpperCase() : 'EST')}</div>
+      <div class="mid"><div class="t1">${esc(e.number || '')}${e.rev ? ' rev ' + e.rev : ''} · ${esc(e.title || 'Untitled')}</div>
+      <div class="t2">${estChip(e.status || 'Draft')} ${esc([e.clientName, e.siteName || e.location, fmtD(e.date)].filter(Boolean).join(' · '))}${e.status === 'Sent' && e.validUntil && e.validUntil < today() ? ' · <b style="color:var(--bad)">expired</b>' : ''}</div></div>
+      <div class="hrs" style="text-align:right">${money0(c.sub)}<div style="font-size:11px;color:var(--soft);font-weight:400">${c.sub ? c.marginPct + '% margin' : ''}</div></div></div>`; }).join('')
+    || `<div class="empty">${f === 'Open' ? 'No open estimates.' : 'Nothing here.'} Tap <b>+ Estimate</b> to build one.</div>`}</div>
+  <div class="help" style="font-size:12px;color:var(--soft);margin-top:8px">Estimates open in the builder: quick builders for decommissioning, remediation, reclamation and drilling, your rate guides and cost library, then a client quote or proposal PDF. Mark one Won and push the budget to the SiteView site.</div>`;
+  return h;
+}
+function openBid(hash) {
+  closeBid();
+  const o = document.createElement('div'); o.id = 'bidFrame';
+  o.innerHTML = `<div class="bf-bar"><button class="btn sm" id="bfClose">‹ ProTech</button><b>Estimates</b><span style="flex:1"></span><a class="btn sm" href="../bidtech/index.html#${esc(hash || 'list')}" target="_blank" rel="noopener">Full screen</a></div>
+    <iframe src="../bidtech/index.html#${esc(hash || 'list')}" title="Estimate builder"></iframe>`;
+  document.body.appendChild(o); document.body.style.overflow = 'hidden';
+  $('#bfClose').onclick = () => { closeBid(); render(); };
+}
+function closeBid() { const o = $('#bidFrame'); if (o) o.remove(); document.body.style.overflow = ''; }
+function estClick(e) {
+  const t = e.target.closest('[data-estopen],[data-estf],[data-act^="est-"]'); if (!t) return false;
+  const d = t.dataset;
+  if (d.estf) { S.estF = d.estf; render(); return true; }
+  if (d.estopen) { openBid('edit/' + d.estopen); return true; }
+  if (d.act === 'est-new') { openBid('new' + (d.site ? '/' + d.site : '')); return true; }
+  return false;
+}
+// what was quoted for a site: its won (else latest sent) estimate
+function siteQuote(siteId) {
+  const es = list('est').filter(e => e.siteId === siteId && e.status !== 'Superseded');
+  const w = es.filter(e => e.status === 'Won'); const pick = (w.length ? w : es.filter(e => e.status === 'Sent')).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  if (!pick.length) return null;
+  return { won: !!w.length, sub: (w.length ? w : [pick[0]]).reduce((s2, e) => s2 + estCalc(e).sub, 0), cost: (w.length ? w : [pick[0]]).reduce((s2, e) => s2 + estCalc(e).cost, 0), numbers: (w.length ? w : [pick[0]]).map(e => e.number).join(', ') };
 }
 
 /* ---------- rate guides (SiteView 'rates' docs: general = clientId null, or one per client) ---------- */
@@ -3600,10 +3670,11 @@ function vAnalytics() {
     </tbody></table></div></div></div>`;
   h += `<h2>Last 12 months</h2><div class="card"><div class="card-b">${colChart(anMonthly())}</div></div>`;
   const th = (k2, l, n) => `<th class="${n ? 'n' : ''}" data-ansort="${k2}" style="cursor:pointer">${l}${sortK === k2 ? ' ▾' : ''}</th>`;
-  h += `<h2>Projects</h2><div class="card"><div class="scroll-x"><table class="tbl"><thead><tr>${th('name', 'Site')}${th('rev', 'Revenue', 1)}${th('cost', 'Cost', 1)}${th('margin', 'Margin', 1)}${th('marginPct', '%', 1)}${th('hours', 'Hours', 1)}</tr></thead><tbody>
+  h += `<h2>Projects</h2><div class="card"><div class="scroll-x"><table class="tbl"><thead><tr>${th('name', 'Site')}<th class="n">Quoted</th>${th('rev', 'Revenue', 1)}${th('cost', 'Cost', 1)}${th('margin', 'Margin', 1)}${th('marginPct', '%', 1)}${th('hours', 'Hours', 1)}</tr></thead><tbody>
     ${sites.map(s => `<tr class="click" data-ansite="${esc(s.siteId)}"><td>${esc(s.name)}<div style="font-size:11px;color:${VIZ.soft}">${esc([(a.clients.find(c => c.key === s.client) || {}).name, Object.keys(s.wts).join(', ')].filter(Boolean).join(' · '))}</div></td>
-      <td class="n">${money0(s.rev)}</td><td class="n">${money0(s.cost)}</td><td class="n">${money0(s.margin)}</td><td class="n">${mp(s)}</td><td class="n">${hh(s.hours)}</td></tr>`).join('') || '<tr><td colspan="6" class="note">No projects in this period.</td></tr>'}
-    ${sites.length ? `<tr class="tot"><td>Total</td><td class="n">${money0(a.tot.rev)}</td><td class="n">${money0(a.tot.cost)}</td><td class="n">${money0(a.tot.margin)}</td><td class="n">${mp(a.tot)}</td><td class="n">${hh(a.tot.hours)}</td></tr>` : ''}
+      <td class="n">${(q => q ? `${money0(q.sub)}<div style="font-size:11px;color:${s.rev > q.sub ? VIZ.bad : VIZ.soft}">${Math.round(s.rev / q.sub * 100)}% billed${q.won ? '' : ' · sent'}</div>` : '<span style="color:' + VIZ.soft + '">—</span>')(siteQuote(s.siteId))}</td>
+      <td class="n">${money0(s.rev)}</td><td class="n">${money0(s.cost)}</td><td class="n">${money0(s.margin)}</td><td class="n">${mp(s)}</td><td class="n">${hh(s.hours)}</td></tr>`).join('') || '<tr><td colspan="7" class="note">No projects in this period.</td></tr>'}
+    ${sites.length ? `<tr class="tot"><td>Total</td><td></td><td class="n">${money0(a.tot.rev)}</td><td class="n">${money0(a.tot.cost)}</td><td class="n">${money0(a.tot.margin)}</td><td class="n">${mp(a.tot)}</td><td class="n">${hh(a.tot.hours)}</td></tr>` : ''}
     </tbody></table></div></div>
     <div style="font-size:12px;color:${VIZ.soft};margin-top:6px">Revenue is priced field tickets before GST (${esc(fmtD(from))} – ${esc(fmtD(to))}). Cost is field labour at pay rates with ${num(pcfg().burdenPct)}% burden and vacation pay, receipts charged to the site (before GST) and third-party lines on tickets. Equipment ownership and overhead aren't allocated, so this is each job's contribution.</div>`;
   return h;
@@ -3617,7 +3688,10 @@ function anSiteDialog(siteId) {
       <tr><td>Revenue</td><td class="n">${money(s.rev)}</td></tr><tr><td>Field labour${a.labourHidden ? ' (hidden)' : ''}</td><td class="n">${money(s.labour)}</td></tr>
       <tr><td>Receipts</td><td class="n">${money(s.receipts)}</td></tr><tr><td>Third party</td><td class="n">${money(s.third)}</td></tr>
       <tr class="tot"><td>Margin</td><td class="n" style="color:${s.margin < 0 ? VIZ.bad : 'inherit'}">${money(s.margin)} · ${s.marginPct}%</td></tr>
-      <tr><td>Field hours</td><td class="n">${hh(s.hours)}${s.hours ? ' · ' + money(s.rev / s.hours) + '/h billed' : ''}</td></tr></tbody></table>
+      <tr><td>Field hours</td><td class="n">${hh(s.hours)}${s.hours ? ' · ' + money(s.rev / s.hours) + '/h billed' : ''}</td></tr>
+      ${(q => q ? `<tr><td>${q.won ? 'Quoted (won)' : 'Quoted (sent, not won yet)'} · ${esc(q.numbers)}</td><td class="n">${money(q.sub)} · ${Math.round(s.rev / q.sub * 100)}% billed</td></tr>
+        <tr><td>Estimated cost vs actual</td><td class="n">${money(q.cost)} est · ${money(s.cost)} actual</td></tr>` : '')(siteQuote(siteId))}</tbody></table>
+    <div class="btnrow" style="margin-top:8px"><button class="btn sm" onclick="closeModal();openBid('new/${esc(siteId)}')">+ Estimate for this site</button></div>
     <h2>Tickets</h2><div class="card">${tix.map(t => `<div class="row"><div class="mid"><div class="t1">${esc(t.number)} · ${esc(normWT(t.workType) || UNASSIGNED)}</div><div class="t2">${esc(fmtD(t.date))}</div></div><div class="hrs">${money(lemTotals(t).subtotal)}</div></div>`).join('') || '<div class="empty">None priced.</div>'}</div>
     ${rc.length ? `<h2>Receipts</h2><div class="card">${rc.map(r => `<div class="row"><div class="mid"><div class="t1">${esc(r.vendor)}</div><div class="t2">${esc(fmtD(r.date))} · ${esc(r.by)}</div></div><div class="hrs">${money(num(r.total) - num(r.gst))}</div></div>`).join('')}</div>` : ''}`,
     [{ label: 'Close', cls: 'btn', fn: closeModal }]);

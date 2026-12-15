@@ -470,6 +470,7 @@ const Cloud = {
       // an estimate open in the editor keeps the device copy while it has unsent edits
       Object.values(S.est).forEach(r => { if (r._local && m[r.id] && (r.updated || 0) > (m[r.id].updated || 0)) m[r.id] = r; });
       S.est = m; lsSet(LS.est, m);
+      if (S.pendingOpen && m[S.pendingOpen]) { const id = S.pendingOpen; S.pendingOpen = null; go('edit', id, 'pricing'); }
       this.dot(navigator.onLine ? (q.metadata.hasPendingWrites ? 'syncing' : 'ok') : 'offline');
       if (!editing()) rerender();
     }, e => { console.warn('estimates', e); this.dot('error'); this.denied(e); }));
@@ -823,8 +824,8 @@ function viewList() {
 }
 
 /* ===================================================================== new estimate */
-function newDialog(copyFrom) {
-  const sel = new Set(); let siteId = '';
+function newDialog(copyFrom, presetSite) {
+  const sel = new Set(); let siteId = presetSite || '';
   const sites = S.sites;
   openModal('New estimate', `
     <div class="fld"><label>Work types</label><div class="chips" id="nTypes">${TYPES.filter(t => t !== 'General').map(t => `<button class="chip" data-nt="${t}">${t}</button>`).join('')}</div>
@@ -852,6 +853,7 @@ function newDialog(copyFrom) {
   };
   if ($('#nSites')) {
     $('#nSiteQ').oninput = list; list();
+    const ps = siteById(siteId); if (ps) { const m = $('#modal'); m.querySelector('[name=client]').value = ps.client || ''; m.querySelector('[name=loc]').value = ps.loc || ''; }
     $('#nSites').onclick = ev => { const r = ev.target.closest('[data-ns]'); if (!r) return; siteId = siteId === r.dataset.ns ? '' : r.dataset.ns; const s = siteById(siteId);
       if (s) { const m = $('#modal'); m.querySelector('[name=client]').value = s.client; m.querySelector('[name=loc]').value = s.loc; } list(); };
   }
@@ -1468,7 +1470,9 @@ async function loadAll() {
 function showApp() {
   $('#gate').classList.add('hidden'); $('#app').classList.remove('hidden');
   const h = (location.hash || '').slice(1).split('/');
-  if (h[0] === 'edit' && h[1] && S.est[h[1]]) go('edit', h[1], 'pricing'); else if (['list', 'lib', 'more'].includes(h[0])) go(h[0]); else go('home');
+  if (h[0] === 'edit' && h[1] && S.est[h[1]]) go('edit', h[1], 'pricing');
+  else if (h[0] === 'edit' && h[1]) { S.pendingOpen = h[1]; go('list'); }
+  else if (h[0] === 'new') { go('list'); newDialog(null, h[1] || ''); } else if (['list', 'lib', 'more'].includes(h[0])) go(h[0]); else go('home');
 }
 async function onUser(user) {
   Cloud.uid = user.uid; Cloud.email = user.email;
