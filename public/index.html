@@ -3273,15 +3273,32 @@ const canRates   = () => canManageFiles();
 /* the client's own people sign; internal staff can counter-sign their own work */
 const canSign    = t => !!S.me && !!UI.tenant && (t.status === 'Submitted' || t.status === 'Signed');
 
-function ratesFor(clientId) {
-  return tRates().find(r => r.clientId === clientId)
-      || tRates().find(r => !r.clientId)
+/* Rate guides (shared with ProTech and BidTech): a ticket's own pick, then the site's fixed guide,
+   then the client's guide, the site's region, the client's industry, then the general guide.
+   Within one kind the newest guide already in effect on the ticket date wins. */
+function pickGuide(gs, o) {
+  const lc = v => String(v || '').trim().toLowerCase();
+  const sc = g => g.scope || (g.clientId ? 'client' : 'general');
+  const newest = a => { const d = o.date || ''; const ok = a.filter(g => !g.effective || !d || g.effective <= d); return (ok.length ? ok : a).sort((x, y) => String(y.effective || '').localeCompare(String(x.effective || '')))[0]; };
+  const by = (k, f) => newest(gs.filter(g => sc(g) === k && f(g)));
+  const id = x => x && gs.find(g => g.id === x);
+  return id(o.rateId) || id(o.siteRateId)
+    || (o.clientId && by('client', g => g.clientId === o.clientId))
+    || (lc(o.region) && by('region', g => lc(g.region) === lc(o.region)))
+    || (lc(o.industry) && by('industry', g => lc(g.industry) === lc(o.industry)))
+    || by('general', () => true) || null;
+}
+function ratesFor(clientId, t) {
+  const site = t && t.siteId ? S.sites.find(x => x.id === t.siteId) : null;
+  const cid = clientId || (site ? site.clientId : '');
+  const cl = cid ? S.clients.find(c => c.id === cid) : null;
+  return pickGuide(tRates(), { rateId: t && t.rateId, siteRateId: site && site.rateId, clientId: cid, region: site && site.region, industry: cl && cl.industry, date: t && t.date })
       || { labour: [], equip: [], markup: { labour:0, equip:0, material:0, third:0 } };
 }
 
 /* ---------------- ticket arithmetic ---------------- */
 function lemTotals(t) {
-  const rb = ratesFor(t.clientId);
+  const rb = ratesFor(t.clientId, t);
   const mk = rb.markup || { labour:0, equip:0, material:0, third:0 };
   const labour = (t.labour || []).reduce((s, l) =>
     s + num(l.st) * num(l.rate) + num(l.ot) * (num(l.otRate) || num(l.rate) * 1.5)
@@ -3514,7 +3531,7 @@ function drawLem() {
   const site = S.sites.find(x => x.id === t.siteId);
   const scopes = t.siteId ? siteScopes(t.siteId) : [];
   const afes = t.siteId ? siteAfes(t.siteId) : [];
-  const rb = ratesFor(t.clientId || (site ? site.clientId : ''));
+  const rb = ratesFor(t.clientId || (site ? site.clientId : ''), t);
   const tot = lemTotals(t);
   const d = ro ? ' disabled' : '';
   const uo = unitsOnly();
@@ -3689,7 +3706,7 @@ function wireLemEditor() {
     readLemInputs();
     const k = btn.dataset.add;
     const site = S.sites.find(x => x.id === lemDraft.siteId);
-    const rb = ratesFor(lemDraft.clientId || (site ? site.clientId : ''));
+    const rb = ratesFor(lemDraft.clientId || (site ? site.clientId : ''), lemDraft);
     if (k === 'labour')   lemDraft.labour.push({ name:'', cls:'', st:'', ot:'', rate:'', otRate:'', sub:'', travel:'' });
     if (k === 'equip')    lemDraft.equip.push({ unit:'', desc:'', qty:'', uom:'hr', rate:'', standby:'', standbyRate:'' });
     if (k === 'material') lemDraft.material.push({ desc:'', qty:'', uom:'ea', price:'' });
@@ -3713,7 +3730,7 @@ function applyRates() {
   const t = lemDraft;
   const site = S.sites.find(x => x.id === t.siteId);
   if (site) t.clientId = site.clientId;
-  const rb = ratesFor(t.clientId);
+  const rb = ratesFor(t.clientId, t);
   (t.labour || []).forEach(l => {
     const m = (rb.labour || []).find(x => x.code.toLowerCase() === String(l.cls).toLowerCase());
     if (m && !num(l.rate)) { l.rate = m.st; l.otRate = m.ot; }
@@ -3986,11 +4003,11 @@ function fieldRates() {
   const list = tRates();
   return `<div class="card"><div class="card-h">Rate book<span class="spacer"></span>
       ${canRates() ? '<button class="btn sm pri" data-ratenew="1">Add a rate set</button>' : ''}</div>
-    <div class="card-b"><div class="note">Rates fill a ticket in as it is written. A set with no
-      ${unitWord()} attached is the default used when nothing more specific exists.</div></div>
+    <div class="card-b"><div class="note">Rates fill a ticket in as it is written. The guide used is the ticket's own pick, then the site's fixed guide,
+      the client's guide, the site's region, the client's industry, then the general guide. Region and industry guides are set up in ProTech or BidTech (Rates).</div></div>
     <div class="card-b flush">${list.length ? list.map(r => `
       <div class="card-h" style="background:var(--panel-2);border-top:1px solid var(--rule-2)">
-        ${r.clientId ? esc(clientName(r.clientId)) : 'Default rates'}<span class="spacer"></span>
+        ${esc(r.name || (r.clientId ? clientName(r.clientId) : 'Default rates'))}${r.scope === 'region' ? ' · region: ' + esc(r.region) : r.scope === 'industry' ? ' · industry: ' + esc(r.industry) : ''}<span class="spacer"></span>
         <span class="note">${(r.labour || []).length} labour · ${(r.equip || []).length} equipment</span>
         ${canRates() ? `<button class="btn sm" data-rate="${r.id}">Edit</button>` : ''}</div>
       <div class="card-b"><div class="stack">

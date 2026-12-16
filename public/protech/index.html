@@ -284,6 +284,9 @@ textarea.inp{min-height:76px;resize:vertical}
 #bidFrame{position:fixed;inset:0;z-index:900;background:#fff;display:flex;flex-direction:column}
 #bidFrame .bf-bar{display:flex;align-items:center;gap:10px;padding:8px 10px;padding-top:calc(8px + env(safe-area-inset-top));border-bottom:1px solid #dde3de;background:#f6f8f6}
 #bidFrame iframe{flex:1;width:100%;border:0}
+
+body.embedded #bnav,body.embedded #sitebar{display:none!important}
+body.embedded #main{padding-bottom:20px}
 </style>
 </head>
 <body>
@@ -560,10 +563,10 @@ const Cloud = {
     if (!docs) return null;
     const clients = {};
     try { (await this.T().collection('clients').get()).forEach(d => { clients[d.id] = d.data(); }); } catch (e) {}
-    if (Object.keys(clients).length) { S.clients = Object.entries(clients).map(([id, c]) => ({ id, name: c.name || 'Client' })).sort((a, b) => a.name.localeCompare(b.name)); lsSet(LS.clients, S.clients); }
+    if (Object.keys(clients).length) { S.clients = Object.entries(clients).map(([id, c]) => ({ id, name: c.name || 'Client', industry: c.industry || '' })).sort((a, b) => a.name.localeCompare(b.name)); lsSet(LS.clients, S.clients); }
     return docs.filter(s => !s.archived).map(s => ({
       id: s.id, name: s.name || s.uwi || 'Site', loc: s.lsd || s.surfaceLoc || s.uwi || '',
-      uwi: s.uwi || '', clientId: s.clientId || '', client: (clients[s.clientId] || {}).name || '', phase: s.phase || '', workType: s.workType || '', status: s.status || '', type: s.type || '', licence: s.licence || '', po: s.po || '', lat: s.lat, lng: s.lng, notes: s.accessNotes || ''
+      uwi: s.uwi || '', clientId: s.clientId || '', client: (clients[s.clientId] || {}).name || '', region: s.region || '', rateId: s.rateId || '', phase: s.phase || '', workType: s.workType || '', status: s.status || '', type: s.type || '', licence: s.licence || '', po: s.po || '', lat: s.lat, lng: s.lng, notes: s.accessNotes || ''
     })).sort((a, b) => a.name.localeCompare(b.name));
   },
   async loadUsers() {
@@ -582,7 +585,7 @@ const Cloud = {
     if (rates && isEdit()) { S.rateBook = rates.filter(r => r.kind !== 'settings' && (r.labour || r.equip)); lsSet(LS.rateBook, S.rateBook); }
     return {
       rates: (rates || S.refs.rates).filter(r => r.kind !== 'settings').map(r => ({
-        clientId: r.clientId || '', labour: (r.labour || []).map(x => x.code).filter(Boolean),
+        id: r.id, scope: r.scope || '', region: r.region || '', industry: r.industry || '', effective: r.effective || '', clientId: r.clientId || '', labour: (r.labour || []).map(x => x.code).filter(Boolean),
         equip: (r.equip || []).map(x => x.desc).filter(Boolean),
         units: (r.equip || []).filter(x => x.unit).map(x => ({ unit: String(x.unit), desc: x.desc || '' }))
       })),
@@ -633,9 +636,33 @@ function deleteRec(kind, r) {
 
 /* ===================================================================== reference lists */
 function ratesFor(clientId) {
-  const rs = S.refs.rates || [];
-  return rs.find(r => r.clientId && r.clientId === clientId) || rs.find(r => !r.clientId) || { labour: [], equip: [] };
+  const t = S.site ? { siteId: S.site.id } : {};
+  return pickGuide(S.refs.rates || [], guideCtx(Object.assign({ clientId }, t))) || { labour: [], equip: [] };
 }
+/* Rate guides — same order in ProTech, SiteView and BidTech: the ticket's own pick, the site's fixed guide,
+   the client's guide, the site's region, the client's industry, then the general guide.
+   Within one kind the newest guide already in effect on the ticket date wins. */
+function pickGuide(gs, o) {
+  const lc = v => String(v || '').trim().toLowerCase();
+  const newest = a => { const d = o.date || ''; const ok = a.filter(g => !g.effective || !d || g.effective <= d); return (ok.length ? ok : a).sort((x, y) => String(y.effective || '').localeCompare(String(x.effective || '')))[0]; };
+  const by = (k, f) => newest(gs.filter(g => rgScope(g) === k && f(g)));
+  const id = x => x && gs.find(g => g.id === x);
+  return id(o.rateId) || id(o.siteRateId)
+    || (o.clientId && by('client', g => g.clientId === o.clientId))
+    || (lc(o.region) && by('region', g => lc(g.region) === lc(o.region)))
+    || (lc(o.industry) && by('industry', g => lc(g.industry) === lc(o.industry)))
+    || by('general', () => true) || null;
+}
+const rgScope = g => g.scope || (g.clientId ? 'client' : 'general');
+function guideCtx(t) {
+  const site = t.siteId ? siteById(t.siteId) : null;
+  const cid = t.clientId || (site ? site.clientId : '');
+  const cl = S.clients.find(c => c.id === cid);
+  return { rateId: t.rateId, siteRateId: site && site.rateId, clientId: cid, region: site && site.region, industry: cl && cl.industry, date: t.date };
+}
+const RG_SCOPES = [['general', 'General'], ['client', 'Client'], ['region', 'Region'], ['industry', 'Industry']];
+const INDUSTRIES = ['Oil & gas producer', 'Pipeline / midstream', 'Utilities', 'Municipal / government', 'Agriculture', 'Industrial', 'Commercial / developer', 'Mining / aggregate', 'Other'];
+const rgLabel = g => !g ? 'No rate guide' : (g.name || '') + (rgScope(g) === 'region' ? ' (region ' + (g.region || '') + ')' : rgScope(g) === 'industry' ? ' (industry ' + (g.industry || '') + ')' : rgScope(g) === 'client' ? ' (' + clientName(g.clientId) + ')' : ' (general)');
 function fleet() {
   const m = {};
   (S.refs.rates || []).forEach(r => (r.units || []).forEach(x => { if (!(x.unit in m)) m[x.unit] = x.desc; }));
@@ -1701,6 +1728,8 @@ async function edClick(e) {
     if (d.act === 'cancel') { const k = ED.kind, id = r.id; ED = null; if (k === 'invb' && S.inv[id]) go('invview', id); else go('money'); return true; }
     if (['price-pdf', 'price-print', 'price-email'].includes(d.act)) { await pricedOut(r, d.act); return true; }
     if (d.act === 'price-openinv') { ED = null; go('invview', r.invoiceId); return true; }
+    if (d.act === 'price-reprice') { (r.labour || []).forEach(l => { l.rate = ''; l.otRate = ''; }); (r.equip || []).forEach(x => { x.rate = ''; x.standbyRate = ''; }); (r.loa || []).forEach(l => { l.rate = ''; });
+      applyRatesTo(r); reEdit(); toast('Priced from ' + (rateBook(r).name || 'the guide')); return true; }
     if (d.act === 'price-invoice' && r.invoiceId) { ED = null; go('invview', r.invoiceId); return true; }
     if (d.act && d.act.indexOf('price-') === 0) { await priceAction(d.act); return true; }
     if (d.act === 'inv-save') { saveInvoice(); return true; }
@@ -1759,7 +1788,7 @@ function ticketSheet(t, priced) {
   const site = siteById(t.siteId) || {};
   const scope = (S.refs.scopes || []).find(x => x.id === t.scopeId); const afe = (S.refs.afes || []).find(x => x.id === t.afeId);
   const P = !!priced; const x = P ? lemTotals(t) : null; const m$ = v => num(v) ? money(v) : '';
-  const rg = P ? rateBook(t.clientId) : null;
+  const rg = P ? rateBook(t) : null;
   let h = `<div class="sheet">${sheetTop(P ? 'FIELD TICKET — PRICED' : 'FIELD TICKET', t.number + (t.rev ? ' rev ' + t.rev : '') + ' · ' + fmtD(t.date))}` +
     kv([['Client', t.client || site.client || ''], ['Date', fmtD(t.date)], ['Site', t.siteName || site.name || ''], ['Location', t.siteLoc || site.loc || ''],
       ['Supervisor', t.supervisor], ['Conditions', t.weather], ['Scope', scope ? scope.name : ''], ['AFE', afe ? afe.number : (site.po || '')], ['Work type', normWT(t.workType)]]);
@@ -1892,10 +1921,14 @@ function wire() {
     if (S.view === 'edit') { if (e.target.dataset.siteOf) return; return edInput(e); }
     if (payInput(e)) return;
     if (rgInput(e)) return;
+    if (e.target.id === 'rgSiteQ') { S.rgQ = e.target.value; const pos = e.target.selectionStart; render(); const q = $('#rgSiteQ'); if (q) { q.focus(); q.setSelectionRange(pos, pos); } return; }
+    if (e.target.dataset && e.target.dataset.rgsite && S.rg) { rgSetSite(e.target.dataset.rgsite, e.target.checked ? String(S.rg.region || '').trim() : ''); return; }
+    if (e.target.dataset && e.target.dataset.rgcl && S.rg) { rgSetClient(e.target.dataset.rgcl, e.target.checked ? String(S.rg.industry || '').trim() : ''); return; }
     if (e.target.id === 'rcSearch') { S.rcQ = e.target.value; render(); const el = $('#rcSearch'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); return; }
     if (e.target.id === 'recSearch') { S.filter.q = e.target.value; render(); const el = $('#recSearch'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
   });
   main.addEventListener('change', e => {
+    if (S.view !== 'edit' && S.rg && e.target.dataset && (e.target.dataset.rgk === 'region' || e.target.dataset.rgk === 'industry')) { render(); return; }
     if (payInput(e)) return;
     if (e.target.dataset.rcap) { const f = e.target.files; captureReceipts(f); e.target.value = ''; return; }
     if (S.view === 'edit') { if (e.target.dataset.photo) return edPhoto(e); return edInput(e); }
@@ -2003,13 +2036,13 @@ const clientName = id => (S.clients.find(c => c.id === id) || {}).name || (list(
 const canBill = () => isEdit();
 
 /* ---------- rate book & ticket arithmetic (identical to SiteView) ---------- */
-function rateBook(clientId) {
-  const rs = S.rateBook || [];
-  return rs.find(r => r.clientId && r.clientId === clientId) || rs.find(r => !r.clientId)
-    || { labour: [], equip: [], markup: { labour: 0, equip: 0, material: 0, third: 0 } };
+function rateBook(t) {
+  if (typeof t !== 'object' || !t) t = { clientId: t };
+  return pickGuide(S.rateBook || [], guideCtx(t)) || { labour: [], equip: [], markup: { labour: 0, equip: 0, material: 0, third: 0 } };
 }
 function applyRatesTo(t) {
-  const rb = rateBook(t.clientId);
+  const rb = rateBook(t);
+  if (rb.id) { t.rateGuideId = rb.id; t.rateGuide = rb.name || ''; }
   (t.labour || []).forEach(l => {
     const m = (rb.labour || []).find(x => String(x.code).toLowerCase() === String(l.cls).toLowerCase());
     if (m && !num(l.rate)) { l.rate = m.st; l.otRate = m.ot; }
@@ -2025,7 +2058,7 @@ function applyRatesTo(t) {
   (t.loa || []).forEach(l => { if (!num(l.rate)) l.rate = loaRate; });
 }
 function lemTotals(t) {
-  const mk = rateBook(t.clientId).markup || {};
+  const mk = rateBook(t).markup || {};
   const labour = (t.labour || []).reduce((s, l) => s + num(l.st) * num(l.rate) + num(l.ot) * (num(l.otRate) || num(l.rate) * 1.5) + num(l.sub) + num(l.travel), 0);
   const equip = (t.equip || []).reduce((s, e) => s + num(e.qty) * num(e.rate) + num(e.standby) * num(e.standbyRate), 0);
   const material = (t.material || []).reduce((s, m) => s + num(m.qty) * num(m.price), 0);
@@ -2188,11 +2221,15 @@ function edPrice(t) {
   const lock = t.status === 'Invoiced';
   const ro = lock ? ' disabled' : '';
   const ri = (k, v) => `<input class="inp" type="number" step="0.01" inputmode="decimal" data-k="${k}" value="${esc(v == null ? '' : v)}"${ro}>`;
-  const mk = rateBook(t.clientId).markup || {};
+  const mk = rateBook(t).markup || {};
   let h = `<div class="fhead"><div class="ft">Price ${esc(t.number)} ${tPill(t.status)}</div>
     <div class="fs">${esc([t.siteName, fmtD(t.date), t.client || clientName(t.clientId), t.supervisor].filter(Boolean).join(' · '))}</div></div>
     ${t.fieldSig ? `<div class="banner info">Signed on site by <b>${esc(t.fieldSignedBy || 'client rep')}</b>${t.fieldSignedTitle ? ', ' + esc(t.fieldSignedTitle) : ''}${t.fieldSignedAt ? ' · ' + esc(fmtTS(t.fieldSignedAt)) : ''}.</div>` : t.sig ? '' : '<div class="banner warn">No client signature on this ticket.</div>'}
     ${lock ? '<div class="banner info">Already invoiced — void the invoice to change prices.</div>' : ''}`;
+  const auto = pickGuide(S.rateBook || [], guideCtx(Object.assign({}, t, { rateId: '' })));
+  h += sec('Rate guide', `<div class="fld"><select class="inp" data-k="rateId"${ro}><option value="">Automatic — ${esc(rgLabel(auto))}</option>${(S.rateBook || []).map(g => `<option value="${esc(g.id)}"${t.rateId === g.id ? ' selected' : ''}>${esc(rgLabel(g))}</option>`).join('')}</select></div>
+    ${lock ? '' : '<div class="btnrow" style="margin-top:8px"><button type="button" class="btn sm" data-act="price-reprice">Re-price every line from this guide</button></div>'}
+    <div class="help" style="font-size:12px;color:var(--soft);margin-top:6px">Automatic picks the site\'s fixed guide, then the client\'s, the site\'s region, the client\'s industry, then general.</div>`);
   h += sec('Work type', `<div class="fld"><select class="inp" data-k="workType"${ro}><option value="">— pick —</option>${opts(WORK_TYPES, normWT(t.workType))}</select></div>`);
   h += sec('Work performed', `<div style="margin-top:8px;white-space:pre-wrap">${esc(t.workDesc)}</div>${t.crewNotes ? `<div class="help" style="margin-top:8px;font-size:12.5px;color:var(--soft)"><b>Crew notes:</b> ${esc(t.crewNotes)}</div>` : ''}`);
   if ((t.labour || []).length) h += sec('Labour' + (num(mk.labour) ? ' · markup ' + num(mk.labour) + '%' : ''), t.labour.map((l, i) => `<div class="line"><span class="ln">${i + 1}</span>
@@ -2505,7 +2542,8 @@ function invoiceSheet(i) {
   h += kv([['Invoice no.', i.number], ['Invoice date', fmtD(i.date)],
     ['Period of work', i.periodFrom ? fmtD(i.periodFrom) + ' – ' + fmtD(i.periodTo) : ''], ['Contract / MSA', i.contractRef || ''],
     ['PO / AFE', afes.join(', ')], ['Site(s)', sites.join('; ')],
-    ['Payment terms', 'Undisputed amount due ' + termsD + ' days after receipt'], ['Due date', d.due ? fmtD(d.due) : termsD + ' days after receipt']]);
+    ['Payment terms', 'Undisputed amount due ' + termsD + ' days after receipt'], ['Due date', d.due ? fmtD(d.due) : termsD + ' days after receipt'],
+    ['Rate schedule', Array.from(new Set(tix.map(t => t.rateGuide || rateBook(t).name || '').filter(Boolean))).join('; ')]]);
   h += secT('Description of work and materials') + `<table><tr><th>Ticket</th><th>Date</th><th>Site</th><th>Work performed</th><th class="num">Amount</th></tr>
     ${tix.map(t => `<tr><td>${esc(t.number)}</td><td style="white-space:nowrap">${esc(fmtD(t.date))}</td><td>${esc(t.siteName || '')}</td><td>${esc((t.workDesc || '').slice(0, 140))}</td><td class="num">${money(lemTotals(t).subtotal)}</td></tr>`).join('')}</table>`;
   h += `<div style="display:flex;gap:16px;margin-top:8px"><div style="flex:1">${secT('Payment terms by category')}<table>
@@ -2612,21 +2650,27 @@ function siteQuote(siteId) {
 }
 
 /* ---------- rate guides (SiteView 'rates' docs: general = clientId null, or one per client) ---------- */
-const rgBlank = clientId => ({ id: 'rg_' + Date.now().toString(36), name: clientId ? clientName(clientId) + ' rates' : 'General rates', clientId: clientId || null,
+const rgBlank = (clientId, scope) => ({ id: 'rg_' + Date.now().toString(36), scope: scope || (clientId ? 'client' : 'general'), region: '', industry: '',
+  name: clientId ? clientName(clientId) + ' rates' : scope === 'region' ? 'Region rates' : scope === 'industry' ? 'Industry rates' : 'General rates', clientId: clientId || null,
   effective: today(), notes: '', labour: [{ code: '', st: '', ot: '' }], equip: [{ unit: '', desc: '', hr: '', day: '', standby: '' }],
   markup: { labour: 0, equip: 0, material: 0, third: 0, accom: 15 }, loaRate: 65 });
-const rgList = () => (S.rateBook || []).slice().sort((a, b) => (a.clientId ? 1 : 0) - (b.clientId ? 1 : 0) || String(a.name || clientName(a.clientId)).localeCompare(String(b.name || clientName(b.clientId))));
+const RG_ORDER = { general: 0, industry: 1, region: 2, client: 3 };
+const rgList = () => (S.rateBook || []).slice().sort((a, b) => RG_ORDER[rgScope(a)] - RG_ORDER[rgScope(b)] || String(a.name || '').localeCompare(String(b.name || '')) || String(b.effective || '').localeCompare(String(a.effective || '')));
+const rgApplies = r => { const sc = rgScope(r), lc = v => String(v || '').trim().toLowerCase();
+  if (sc === 'client') return clientName(r.clientId);
+  if (sc === 'region') { const n = S.sites.filter(x => r.region && lc(x.region) === lc(r.region)).length; return 'Region ' + (r.region || '—') + ' · ' + n + ' site' + (n === 1 ? '' : 's'); }
+  if (sc === 'industry') { const n = S.clients.filter(c => r.industry && lc(c.industry) === lc(r.industry)).length; return 'Industry ' + (r.industry || '—') + ' · ' + n + ' client' + (n === 1 ? '' : 's'); }
+  return 'Everything without a more specific guide'; };
 function vRates() {
   const ro = !isAdmin();
   if (S.rg) return rgEditor(S.rg, ro);
   const rs = rgList();
-  let h = `<div class="help" style="font-size:13px;color:var(--soft);margin:4px 0 10px">The general guide prices every ticket; a client guide replaces it for that client. Equipment is listed by unit number — a unit # on a ticket fills its description and its rate.${ro ? ' Only an admin can change rates.' : ''}</div>`;
-  h += `<div class="card">${rs.length ? rs.map(r => `<div class="row" data-rgopen="${esc(r.id)}"><div class="ic">${r.clientId ? 'CL' : 'GEN'}</div><div class="mid"><div class="t1">${esc(r.name || (r.clientId ? clientName(r.clientId) : 'General rates'))}</div>
-      <div class="t2">${r.clientId ? esc(clientName(r.clientId)) : 'All clients without their own guide'} · ${(r.labour || []).length} labour · ${(r.equip || []).length} equipment${r.effective ? ' · from ' + esc(fmtD(r.effective)) : ''}</div></div></div>`).join('')
+  let h = `<div class="help" style="font-size:13px;color:var(--soft);margin:4px 0 10px">A ticket is priced from the first guide that fits: one picked on the ticket, the site's fixed guide, the client's guide, the site's region, the client's industry, then the general guide. Equipment is listed by unit number.${ro ? ' Only an admin can change rates.' : ''}</div>`;
+  const ic = { general: 'GEN', client: 'CL', region: 'REG', industry: 'IND' };
+  h += `<div class="card">${rs.length ? rs.map(r => `<div class="row" data-rgopen="${esc(r.id)}"><div class="ic">${ic[rgScope(r)]}</div><div class="mid"><div class="t1">${esc(r.name || 'Rates')}</div>
+      <div class="t2">${esc(rgApplies(r))} · ${(r.labour || []).length} labour · ${(r.equip || []).length} equipment${r.effective ? ' · from ' + esc(fmtD(r.effective)) : ''}</div></div></div>`).join('')
     : '<div class="empty">No rate guide yet. Start with the general one.</div>'}</div>`;
-  if (!ro) h += `<div class="btnrow" style="margin-top:10px">${rs.some(r => !r.clientId) ? '' : '<button class="btn pri" data-act="rg-new" data-cid="">+ General guide</button>'}
-    <select class="inp" id="rgClient" style="max-width:220px"><option value="">Client guide for…</option>${S.clients.filter(c => !rs.some(r => r.clientId === c.id)).map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select>
-    <button class="btn" data-act="rg-new-client">+ Client guide</button></div>`;
+  if (!ro) h += `<div class="btnrow" style="margin-top:10px">${RG_SCOPES.map(([k, l]) => `<button class="btn${k === 'general' && !rs.some(r => rgScope(r) === 'general') ? ' pri' : ''}" data-act="rg-new" data-scope="${k}">+ ${l} guide</button>`).join('')}</div>`;
   return h;
 }
 function rgEditor(r, ro) {
@@ -2635,14 +2679,20 @@ function rgEditor(r, ro) {
   const rn = (k, v, w, ph) => `<input class="inp" type="number" step="0.01" inputmode="decimal" data-rgk="${k}" value="${esc(v == null ? '' : v)}"${ph ? ` placeholder="${ph}"` : ''} style="text-align:right;${w || ''}"${dis}>`;
   const mk = r.markup || {};
   let h = `<div class="btnrow" style="margin:4px 0 10px"><button class="btn sm" data-act="rg-back">‹ All guides</button></div>
-    <div class="card"><div class="card-b"><div class="g2">${fld('Guide name', ri('name', r.name))}${fld('Client', `<input class="inp" value="${esc(r.clientId ? clientName(r.clientId) : 'General — all clients')}" disabled>`)}
+    <div class="card"><div class="card-b"><div class="g2">${fld('Guide name', ri('name', r.name))}
+    ${fld('Applies to', `<select class="inp" data-rgk="scope"${dis}>${RG_SCOPES.map(([k, l]) => `<option value="${k}"${rgScope(r) === k ? ' selected' : ''}>${l}</option>`).join('')}</select>`)}
+    ${rgScope(r) === 'client' ? fld('Client', `<select class="inp" data-rgk="clientId"${dis}><option value="">— pick —</option>${S.clients.map(c => `<option value="${esc(c.id)}"${r.clientId === c.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`)
+      : rgScope(r) === 'region' ? fld('Region', ri('region', r.region, 'e.g. Drayton Valley, Peace Country, SE Sask'))
+      : rgScope(r) === 'industry' ? fld('Industry', `<input class="inp" data-rgk="industry" list="indList" value="${esc(r.industry || '')}"${dis}><datalist id="indList">${INDUSTRIES.map(x => `<option value="${esc(x)}">`).join('')}</datalist>`)
+      : fld('Client', '<input class="inp" value="Everyone without a more specific guide" disabled>')}
     ${fld('Effective', `<input class="inp" type="date" data-rgk="effective" value="${esc(r.effective || '')}"${dis}>`)}${fld('Notes (printed)', ri('notes', r.notes, 'e.g. 8 h minimum call-out'))}</div></div></div>`;
+  h += rgAssign(r, ro);
   h += `<h2>Labour</h2><div class="card"><div class="card-b rgt"><div class="rgh"><span>Position</span><span>ST $/h</span><span>OT $/h</span><span></span></div>${(r.labour || []).map((l, i) => `<div class="rgr">
     ${ri('labour.' + i + '.code', l.code, 'Labourer')}${rn('labour.' + i + '.st', l.st)}${rn('labour.' + i + '.ot', l.ot)}${ro ? '<span></span>' : `<button class="btn sm" data-rgrm="labour.${i}">✕</button>`}</div>`).join('')}
     ${ro ? '' : '<button class="btn sm" data-rgadd="labour" style="margin-top:8px">+ Position</button>'}</div></div>`;
   h += `<h2>Equipment by unit</h2><div class="card"><div class="card-b rgt"><div class="rgh rge"><span>Unit #</span><span>Description</span><span>$/h</span><span>$/day</span><span>Standby</span><span></span></div>${(r.equip || []).map((x, i) => `<div class="rgr rge">
     ${ri('equip.' + i + '.unit', x.unit, 'EX-12')}${ri('equip.' + i + '.desc', x.desc, 'Excavator 200 class')}${rn('equip.' + i + '.hr', x.hr, '', '$/h')}${rn('equip.' + i + '.day', x.day, '', '$/day')}${rn('equip.' + i + '.standby', x.standby, '', 'standby')}${ro ? '<span></span>' : `<button class="btn sm" data-rgrm="equip.${i}">✕</button>`}</div>`).join('')}
-    ${ro ? '' : `<div class="btnrow" style="margin-top:8px"><button class="btn sm" data-rgadd="equip">+ Unit</button><button class="btn sm" data-act="rg-fleet">Add units from tickets</button>${r.clientId && rgList().some(g => !g.clientId) ? '<button class="btn sm" data-act="rg-copy">Copy from general</button>' : ''}</div>`}</div></div>`;
+    ${ro ? '' : `<div class="btnrow" style="margin-top:8px"><button class="btn sm" data-rgadd="equip">+ Unit</button><button class="btn sm" data-act="rg-fleet">Add units from tickets</button>${rgScope(r) !== 'general' && rgList().some(g => rgScope(g) === 'general') ? '<button class="btn sm" data-act="rg-copy">Copy from general</button>' : ''}</div>`}</div></div>`;
   h += `<h2>Markups, accommodation &amp; LOA</h2><div class="card"><div class="card-b"><div class="g3">
     ${fld('Labour %', rn('markup.labour', mk.labour))}${fld('Equipment %', rn('markup.equip', mk.equip))}${fld('Material %', rn('markup.material', mk.material))}
     ${fld('Third party %', rn('markup.third', mk.third))}${fld('Hotel markup %', rn('markup.accom', mk.accom === undefined ? 15 : mk.accom))}${fld('LOA $/day each', rn('loaRate', r.loaRate === undefined ? 65 : r.loaRate))}</div></div></div>`;
@@ -2651,7 +2701,39 @@ function rgEditor(r, ro) {
 }
 function rgInput(e) {
   const k = e.target.dataset && e.target.dataset.rgk; if (!k || !S.rg) return false;
-  setP(S.rg, k, e.target.value); return true;
+  setP(S.rg, k, e.target.value);
+  if (k === 'scope') { if (S.rg.scope !== 'client') S.rg.clientId = null; render(); }
+  if ((k === 'region' || k === 'industry') && e.type === 'change') render();
+  return true;
+}
+/* region and industry guides: pick the sites in the region / the clients in the industry */
+function rgAssign(r, ro) {
+  const sc = rgScope(r), lc = v => String(v || '').trim().toLowerCase();
+  if (sc === 'region') {
+    if (!String(r.region || '').trim()) return '<div class="banner info">Name the region, then tick the sites in it.</div>';
+    const on = S.sites.filter(x => lc(x.region) === lc(r.region));
+    return `<h2>Sites in ${esc(r.region)} (${on.length})</h2><div class="card"><div class="card-b"><input class="inp" id="rgSiteQ" placeholder="Search sites by name, LSD or client" value="${esc(S.rgQ || '')}" style="margin-bottom:8px">
+      <div style="max-height:260px;overflow:auto">${S.sites.filter(x => !S.rgQ || [x.name, x.loc, x.client].join(' ').toLowerCase().includes(S.rgQ.toLowerCase())).slice(0, 80).map(x => `<label class="chk" style="display:flex;gap:8px;align-items:center;padding:5px 0">
+        <input type="checkbox" data-rgsite="${esc(x.id)}"${lc(x.region) === lc(r.region) ? ' checked' : ''}${ro ? ' disabled' : ''}> <span>${esc(x.name)} <span style="color:var(--soft);font-size:12px">${esc([x.loc, x.client, x.region && lc(x.region) !== lc(r.region) ? 'now in ' + x.region : ''].filter(Boolean).join(' · '))}</span></span></label>`).join('') || '<div class="empty">No sites match.</div>'}</div>
+      <div class="help" style="font-size:12px;color:var(--soft);margin-top:6px">Ticking a site puts it in this region straight away (a site is in one region). Client guides still win over region guides.</div></div></div>`;
+  }
+  if (sc === 'industry') {
+    if (!String(r.industry || '').trim()) return '<div class="banner info">Pick the industry, then tick the clients in it.</div>';
+    return `<h2>Clients in ${esc(r.industry)}</h2><div class="card"><div class="card-b">${S.clients.map(c => `<label class="chk" style="display:flex;gap:8px;align-items:center;padding:5px 0">
+        <input type="checkbox" data-rgcl="${esc(c.id)}"${lc(c.industry) === lc(r.industry) ? ' checked' : ''}${ro ? ' disabled' : ''}> <span>${esc(c.name)}${c.industry && lc(c.industry) !== lc(r.industry) ? ` <span style="color:var(--soft);font-size:12px">now ${esc(c.industry)}</span>` : ''}</span></label>`).join('') || '<div class="empty">No clients yet.</div>'}
+      <div class="help" style="font-size:12px;color:var(--soft);margin-top:6px">Ticking a client sets its industry straight away. A client with its own guide still uses that.</div></div></div>`;
+  }
+  return '';
+}
+async function rgSetSite(id, region) {
+  const x = siteById(id); if (!x) return;
+  if (!local()) { try { await Cloud.T().collection('sites').doc(id).update({ region, _ts: Date.now() }); } catch (e) { return toast('Could not change the site — ' + (e.code === 'permission-denied' ? 'project managers and admins only' : e.message), true); } }
+  x.region = region; lsSet(LS.sites, S.sites); render();
+}
+async function rgSetClient(id, industry) {
+  const c = S.clients.find(x => x.id === id); if (!c) return;
+  if (!local()) { try { await Cloud.T().collection('clients').doc(id).set({ industry, _ts: Date.now() }, { merge: true }); } catch (e) { return toast('Could not change the client — ' + (e.code === 'permission-denied' ? 'admins only' : e.message), true); } }
+  c.industry = industry; lsSet(LS.clients, S.clients); render();
 }
 function rgTidy(r) {
   const n = v => v === '' || v == null ? '' : num(v);
@@ -2660,11 +2742,16 @@ function rgTidy(r) {
     .map(x => ({ unit: String(x.unit || '').trim(), desc: String(x.desc || '').trim(), hr: n(x.hr), day: n(x.day), standby: n(x.standby) }))
     .sort((a, b) => String(a.unit).localeCompare(String(b.unit), undefined, { numeric: true }));
   ['labour', 'equip', 'material', 'third', 'accom'].forEach(k => { r.markup[k] = num(r.markup[k]); });
-  r.loaRate = num(r.loaRate); r.name = String(r.name || '').trim() || (r.clientId ? clientName(r.clientId) + ' rates' : 'General rates');
+  r.loaRate = num(r.loaRate); r.scope = rgScope(r); if (r.scope !== 'client') r.clientId = null;
+  r.region = r.scope === 'region' ? String(r.region || '').trim() : ''; r.industry = r.scope === 'industry' ? String(r.industry || '').trim() : '';
+  r.name = String(r.name || '').trim() || (r.clientId ? clientName(r.clientId) + ' rates' : r.region ? r.region + ' rates' : r.industry ? r.industry + ' rates' : 'General rates');
   return r;
 }
 async function rgSave() {
   const r = rgTidy(clone(S.rg));
+  if (r.scope === 'client' && !r.clientId) return toast('Pick the client for this guide', true);
+  if (r.scope === 'region' && !r.region) return toast('Name the region', true);
+  if (r.scope === 'industry' && !r.industry) return toast('Pick the industry', true);
   const dup = {}; for (const x of r.equip) { if (x.unit && dup[x.unit.toLowerCase()]) return toast('Unit ' + x.unit + ' is listed twice', true); dup[x.unit.toLowerCase()] = 1; }
   const doc = Object.assign({}, r, { tenantId: Cloud.tid || '', updatedAt: Date.now(), updatedBy: (me() || {}).name || '' }); delete doc.id;
   if (!local()) {
@@ -2672,7 +2759,7 @@ async function rgSave() {
     catch (e) { return toast('Could not save — ' + (e.code === 'permission-denied' ? 'only an admin can change rates' : e.message), true); }
   }
   S.rateBook = (S.rateBook || []).filter(g => g.id !== r.id).concat([r]); lsSet(LS.rateBook, S.rateBook);
-  S.refs.rates = (S.refs.rates || []).filter(g => g.id !== r.id).concat([{ id: r.id, clientId: r.clientId || '', labour: r.labour.map(x => x.code), equip: r.equip.map(x => x.desc), units: r.equip.filter(x => x.unit).map(x => ({ unit: x.unit, desc: x.desc })) }]);
+  S.refs.rates = (S.refs.rates || []).filter(g => g.id !== r.id).concat([{ id: r.id, scope: r.scope, region: r.region, industry: r.industry, effective: r.effective || '', clientId: r.clientId || '', labour: r.labour.map(x => x.code), equip: r.equip.map(x => x.desc), units: r.equip.filter(x => x.unit).map(x => ({ unit: x.unit, desc: x.desc })) }]);
   S.rg = r; toast('Rate guide saved'); render();
 }
 function rgClick(e) {
@@ -2683,13 +2770,14 @@ function rgClick(e) {
   if (d.rgadd) { r[d.rgadd].push(d.rgadd === 'labour' ? { code: '', st: '', ot: '' } : { unit: '', desc: '', hr: '', day: '', standby: '' }); reEdit(); return true; }
   if (d.rgrm) { const [k, i] = d.rgrm.split('.'); r[k].splice(+i, 1); reEdit(); return true; }
   switch (d.act) {
-    case 'rg-new': S.rg = rgBlank(null); render(); return true;
-    case 'rg-new-client': { const c = $('#rgClient').value; if (!c) { toast('Pick the client first', true); return true; } S.rg = rgBlank(c); render(); return true; }
+    case 'rg-new': { const g = rgBlank(null, d.scope || 'general'); const gen = rgList().find(x => rgScope(x) === 'general');
+      if (gen && d.scope !== 'general') { g.labour = clone(gen.labour || []); g.equip = clone(gen.equip || []); g.markup = Object.assign({}, gen.markup || {}); g.loaRate = gen.loaRate === undefined ? 65 : gen.loaRate; }
+      S.rg = g; S.rgQ = ''; render(); if (gen && d.scope !== 'general') toast('Started from the general guide — change what differs'); return true; }
     case 'rg-back': S.rg = null; render(); return true;
     case 'rg-save': rgSave(); return true;
     case 'rg-pdf': downloadPdf('rate', rgTidy(clone(r))); return true;
     case 'rg-print': printRec('rate', rgTidy(clone(r))); return true;
-    case 'rg-copy': { const g = rgList().find(x => !x.clientId); if (!g) return true;
+    case 'rg-copy': { const g = rgList().find(x => rgScope(x) === 'general'); if (!g) return true;
       const have = new Set(r.labour.map(x => String(x.code).toLowerCase()).concat(r.equip.map(x => 'u:' + String(x.unit).toLowerCase())));
       r.labour = r.labour.filter(x => x.code).concat(clone(g.labour || []).filter(x => !have.has(String(x.code).toLowerCase())));
       r.equip = r.equip.filter(x => x.unit || x.desc).concat(clone(g.equip || []).filter(x => !have.has('u:' + String(x.unit).toLowerCase())));
@@ -2708,7 +2796,7 @@ function rgClick(e) {
 function rateSheet(r) {
   const mk = r.markup || {}; const m$ = v => v === '' || v == null ? '' : money(v);
   let h = `<div class="sheet">${sheetTop('RATE SCHEDULE', (r.name || '') + (r.effective ? ' · effective ' + fmtD(r.effective) : ''))}`
-    + kv([['Client', r.clientId ? clientName(r.clientId) : 'General'], ['Effective', fmtD(r.effective)], ['Currency', 'CAD, before GST'], ['Prepared', fmtD(today())]]);
+    + kv([['Applies to', rgApplies(r).replace(/ · \d+ (sites?|clients?)$/, '')], ['Effective', fmtD(r.effective)], ['Currency', 'CAD, before GST'], ['Prepared', fmtD(today())]]);
   if ((r.labour || []).length) h += secT('Labour') + `<table><tr><th>Position</th><th class="num">Straight time / h</th><th class="num">Overtime / h</th></tr>${r.labour.map(l => `<tr><td>${esc(l.code)}</td><td class="num">${m$(l.st)}</td><td class="num">${m$(l.ot || (num(l.st) ? num(l.st) * 1.5 : ''))}</td></tr>`).join('')}</table>`;
   if ((r.equip || []).length) h += secT('Equipment') + `<table><tr><th>Unit #</th><th>Description</th><th class="num">Hourly</th><th class="num">Daily</th><th class="num">Standby / h</th></tr>${r.equip.map(x => `<tr><td><b>${esc(x.unit)}</b></td><td>${esc(x.desc)}</td><td class="num">${m$(x.hr)}</td><td class="num">${m$(x.day)}</td><td class="num">${m$(x.standby)}</td></tr>`).join('')}</table>`;
   const acc = mk.accom === undefined || mk.accom === '' ? 15 : num(mk.accom);
@@ -3830,6 +3918,8 @@ function projectDialog(id, done) {
     <div class="fld"><label>UWI</label><input class="inp" id="pjUwi" value="${esc(cur ? cur.uwi : '')}" placeholder="100/06-36-049-01W5/00"></div>
     <div class="fld"><label>AER licence</label><input class="inp" id="pjLic" value="${esc(cur && cur.licence || '')}"></div>
     <div class="fld"><label>Client PO / AFE</label><input class="inp" id="pjPo" value="${esc(cur && cur.po || '')}"></div>
+    ${isEdit() ? `<div class="fld"><label>Region (for rate guides)</label><input class="inp" id="pjRegion" list="pjRegList" value="${esc(cur && cur.region || '')}" placeholder="e.g. Drayton Valley"><datalist id="pjRegList">${Array.from(new Set((S.rateBook || []).map(g => g.region).concat(S.sites.map(x => x.region)).filter(Boolean))).map(x => `<option value="${esc(x)}">`).join('')}</datalist></div>
+    <div class="fld"><label>Rate guide</label><select class="inp" id="pjRate"><option value="">Automatic</option>${(S.rateBook || []).map(g => `<option value="${esc(g.id)}"${cur && cur.rateId === g.id ? ' selected' : ''}>${esc(rgLabel(g))}</option>`).join('')}</select></div>` : ''}
     <div class="fld full"><label>Location (lat, long) <span class="rq">*</span></label><div style="display:flex;gap:6px"><input class="inp" id="pjLL" value="${cur && cur.lat ? cur.lat + ', ' + cur.lng : ''}" placeholder="53.27, -114.24 — or paste from Google Maps"><button type="button" class="btn sm" id="pjGps">📍 Here</button></div></div>
     <div class="fld full"><label>Access &amp; site notes</label><textarea class="inp" id="pjNotes" placeholder="Gate codes, approach, landowner, hazards">${esc(cur && cur.notes || '')}</textarea></div></div>
     <div class="help" style="font-size:12px;color:var(--soft);margin-top:8px">The project is added to SiteView as a site, so its tickets, reports, files and costs land there.</div>`,
@@ -3860,6 +3950,7 @@ async function saveProject(cur, done) {
   }
   const fields = { name, clientId, workType: wt, type: v('#pjType'), status: v('#pjStatus'), lsd: v('#pjLsd'), surfaceLoc: v('#pjLsd'), uwi: v('#pjUwi'),
     licence: v('#pjLic'), po: v('#pjPo'), lat: ll.lat, lng: ll.lng, accessNotes: v('#pjNotes') };
+  if ($('#pjRegion')) { fields.region = v('#pjRegion'); fields.rateId = v('#pjRate'); }
   const id = cur ? cur.id : uid('st');
   if (!local()) {
     try {
@@ -3871,7 +3962,8 @@ async function saveProject(cur, done) {
     } catch (e) { console.warn('project', e); return toast(e && e.code === 'permission-denied' ? 'SiteView refused — project managers and admins can add projects' : 'Could not save the project — check your signal', true); }
   }
   const ns = { id, name, loc: fields.lsd || fields.uwi, uwi: fields.uwi, clientId, client: clientName, phase: cur ? cur.phase : (WT_PHASE[wt] || 'other'), workType: wt,
-    status: fields.status, type: fields.type, licence: fields.licence, po: fields.po, lat: ll.lat, lng: ll.lng, notes: fields.accessNotes };
+    status: fields.status, type: fields.type, licence: fields.licence, po: fields.po, lat: ll.lat, lng: ll.lng, notes: fields.accessNotes,
+    region: fields.region !== undefined ? fields.region : (cur && cur.region || ''), rateId: fields.rateId !== undefined ? fields.rateId : (cur && cur.rateId || '') };
   S.sites = S.sites.filter(x => x.id !== id).concat([ns]).sort((a, b) => a.name.localeCompare(b.name)); lsSet(LS.sites, S.sites);
   if (S.site && S.site.id === id) { S.site = ns; lsSet(LS.site, ns); }
   closeModal(); toast(cur ? 'Project saved' : 'Project added — it is in SiteView too');
@@ -3889,7 +3981,13 @@ async function loadAll() {
   if (refs) { S.refs = refs; lsSet(LS.refs, refs); }
   renderSitebar();
 }
-function showApp() { $('#gate').classList.add('hidden'); $('#app').classList.remove('hidden'); go(S.view || 'home'); }
+function showApp() {
+  $('#gate').classList.add('hidden'); $('#app').classList.remove('hidden');
+  // deep link from BidTech: #rates or #rates/<guideId> opens the rate guides
+  const h = (location.hash || '').replace(/^#/, '').split('/');
+  if (h[0] === 'rates' && canBill()) { S.bv = 'rates'; if (h[1] === 'new') S.rg = rgBlank(null, h[2] || 'general'); else if (h[1]) { const g = (S.rateBook || []).find(x => x.id === h[1]); if (g) S.rg = clone(g); } return go('money'); }
+  go(S.view || 'home');
+}
 async function onUser(user) {
   Cloud.uid = user.uid; Cloud.email = user.email;
   const prof = await Cloud.loadProfile(user.uid);
@@ -3907,6 +4005,7 @@ async function onUser(user) {
   setTimeout(retryPending, 4000);
 }
 async function boot() {
+  if (window.self !== window.top) document.body.classList.add('embedded');
   $('#gLogo').src = LOGO_BIG; $('#tLogo').src = LOGO_SMALL;
   wire();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -510,10 +510,11 @@ const Cloud = {
     if (!docs) return null;
     const clients = {};
     try { (await this.T().collection('clients').get()).forEach(d => { clients[d.id] = d.data(); }); } catch (e) {}
-    if (Object.keys(clients).length) { S.clients = Object.entries(clients).map(([id, c]) => ({ id, name: c.name || 'Client', contact: c.contact || '', email: c.email || '', addr: c.address || c.addr || '' })).sort((a, b) => a.name.localeCompare(b.name)); lsSet(LS.clients, S.clients); }
+    if (Object.keys(clients).length) { S.clients = Object.entries(clients).map(([id, c]) => ({ id, name: c.name || 'Client', contact: c.contact || '', email: c.email || '', addr: c.address || c.addr || '', industry: c.industry || '' })).sort((a, b) => a.name.localeCompare(b.name)); lsSet(LS.clients, S.clients); }
     return docs.filter(s => !s.archived).map(s => ({
       id: s.id, name: s.name || s.uwi || 'Site', loc: s.lsd || s.surfaceLoc || s.uwi || '', uwi: s.uwi || '', licence: s.licence || '',
-      clientId: s.clientId || '', client: (clients[s.clientId] || {}).name || '', phase: s.phase || '', areaHa: s.areaHa || '', landUse: s.landUse || ''
+      clientId: s.clientId || '', client: (clients[s.clientId] || {}).name || '', phase: s.phase || '', areaHa: s.areaHa || '', landUse: s.landUse || '',
+      region: s.region || '', rateId: s.rateId || ''
     })).sort((a, b) => a.name.localeCompare(b.name));
   },
   async loadUsers() {
@@ -892,6 +893,8 @@ function edDetails(e) {
       <button class="btn sm" data-act="link-site">${e.siteId ? 'Change' : 'Link site'}</button>${e.siteId ? '<button class="btn sm" data-act="unlink-site">Unlink</button>' : ''}</div>
       <div class="hint">Linking lets you file the proposal into the site's project files and push awarded scopes and budget to SiteView.</div></div>
     <div class="fld"><label>Location (LSD / UWI / legal)</label><input class="inp" data-f="location" value="${esc(e.location)}"></div>
+    ${local() ? '' : `<div class="fld"><label>Rate guide</label><select class="inp" data-f="rateId"><option value="">Automatic — ${esc(rgLabel(guideFor(e, true)))}</option>${rgGuides().map(g => `<option value="${esc(g.id)}"${e.rateId === g.id ? ' selected' : ''}>${esc(rgLabel(g))}</option>`).join('')}</select>
+      <div class="hint">Prices "+ From guide" lines. When the job is won and pushed, a guide picked here becomes the site's guide, so field tickets and invoices bill at the same rates.</div></div>`}
     <div class="grid3">
       <div class="fld"><label>Estimate date</label><input class="inp" type="date" data-f="date" value="${esc(e.date)}"></div>
       <div class="fld"><label>Valid until</label><input class="inp" type="date" data-f="validUntil" value="${esc(e.validUntil)}"></div>
@@ -950,7 +953,7 @@ function secHtml(e, s, i, c) {
       <div class="ln hd"><div>Category</div><div>Description</div><div style="text-align:right">Qty</div><div>Unit</div><div style="text-align:right">Unit cost</div><div style="text-align:right">Unit sell</div><div style="text-align:right">Amount</div><div></div></div>
       ${(s.lines || []).map(l => lineHtml(e, s, l)).join('')}
     </div>
-    <div class="sec-f"><button class="btn sm" data-act="add-line" data-sid="${s.id}">+ Line</button><button class="btn sm" data-act="add-lib" data-sid="${s.id}">+ From rates</button>
+    <div class="sec-f"><button class="btn sm" data-act="add-line" data-sid="${s.id}">+ Line</button><button class="btn sm" data-act="add-lib" data-sid="${s.id}">+ From rates</button>${local() ? '' : `<button class="btn sm" data-act="add-guide" data-sid="${s.id}">+ From guide</button>`}
       <label class="chk" style="font-size:13px;padding:0"><input type="checkbox" data-sf="optional" data-sid="${s.id}"${s.optional ? ' checked' : ''}> Optional item</label>
       <div class="sp"></div><div class="tt" id="st-${s.id}">cost ${money0(c.cost)} · <b>${money(c.sell)}</b></div></div>
   </div>`;
@@ -1153,7 +1156,14 @@ function viewLib() {
   const q = libQ.toLowerCase();
   const rows = S.lib.filter(x => (!libCat || x.cat === libCat) && (!q || [x.code, x.desc, x.cat].join(' ').toLowerCase().includes(q)));
   const by = {}; rows.forEach(x => (by[x.cat] = by[x.cat] || []).push(x));
-  return `<h1>Rate library</h1>
+  const rgs = rgGuides(), ord = { general: 0, industry: 1, region: 2, client: 3 }, tag = { general: 'GEN', client: 'CL', region: 'REG', industry: 'IND' };
+  const cn = id => (S.clients.find(c => c.id === id) || {}).name || 'client';
+  const guidesCard = local() ? '' : `<h1>Rate guides</h1>
+  <p class="hint" style="margin:-4px 2px 10px">Billing rates by client, region and industry. The same guides price estimates here and field tickets and invoices in ProTech and SiteView: the site's fixed guide, then the client's, the site's region, the client's industry, then general.</p>
+  <div class="card">${rgs.sort((a, b) => ord[rgScope(a)] - ord[rgScope(b)] || String(a.name).localeCompare(String(b.name))).map(g => `<div class="row" data-act="rg-open" data-gid="${esc(g.id)}"><div class="mid"><div class="t1"><span class="mono" style="font-size:11px;color:var(--soft)">${tag[rgScope(g)]}</span> ${esc(g.name || 'Rates')}</div>
+      <div class="t2">${esc(rgScope(g) === 'client' ? cn(g.clientId) : rgScope(g) === 'region' ? 'Region ' + (g.region || '') + ' · ' + S.sites.filter(x => String(x.region || '').toLowerCase() === String(g.region || '').toLowerCase()).length + ' sites' : rgScope(g) === 'industry' ? 'Industry ' + (g.industry || '') + ' · ' + S.clients.filter(c => String(c.industry || '').toLowerCase() === String(g.industry || '').toLowerCase()).length + ' clients' : 'Everything else')} · ${(g.labour || []).length} labour · ${(g.equip || []).length} equipment${g.effective ? ' · from ' + esc(fmtD(g.effective)) : ''}</div></div></div>`).join('') || '<div class="empty">No rate guides yet.</div>'}</div>
+  <div class="btns" style="margin:10px 0 18px">${[['general', 'General'], ['client', 'Client'], ['region', 'Region'], ['industry', 'Industry']].map(([k, l]) => `<button class="btn sm" data-act="rg-new" data-scope="${k}">+ ${l} guide</button>`).join('')}</div>`;
+  return guidesCard + `<h1>Rate library</h1>
   <p class="hint" style="margin:-4px 2px 10px">Cost is what the work costs Retired Environmental; sell is what the client is charged. Leave sell blank to price at cost plus the category markup. Changes apply to new lines — existing estimates keep their prices.</p>
   <div class="grid2"><div class="fld"><input class="inp" id="lq" placeholder="Search code or description…" value="${esc(libQ)}"></div>
     <div class="fld"><select class="inp" id="lc"><option value="">All categories</option>${opts(CATS, libCat)}</select></div></div>
@@ -1243,10 +1253,12 @@ function estMenu(e) {
     <div class="row" data-m="dup"><div class="mid"><div class="t1">Duplicate as a new estimate</div><div class="t2">Same scope and prices, new number</div></div></div>
     <div class="row" data-m="rev"><div class="mid"><div class="t1">New revision</div><div class="t2">Keeps the number, marks this one superseded</div></div></div>
     <div class="row" data-m="csv"><div class="mid"><div class="t1">Export lines (CSV)</div><div class="t2">Cost and sell for every line</div></div></div>
+    ${local() ? '' : `<div class="row" data-m="reprice"><div class="mid"><div class="t1">Re-price from the rate guide</div><div class="t2">${esc(rgLabel(guideFor(e)))} — sets the sell rate on matching labour, equipment and LOA lines</div></div></div>`}
     ${e.status === 'Won' && e.siteId && !local() ? `<div class="row" data-m="push"><div class="mid"><div class="t1">${e.pushed ? 'Push to SiteView again' : 'Push award to SiteView'}</div><div class="t2">Adds awarded scopes and budget lines to ${esc(e.siteName)}</div></div></div>` : ''}
     <div class="row" data-m="del"><div class="mid"><div class="t1" style="color:var(--red)">Delete estimate</div></div></div></div>`);
   $('#modal .mc').onclick = ev => {
     const r = ev.target.closest('[data-m]'); if (!r) return; const m = r.dataset.m; closeModal();
+    if (m === 'reprice') return repriceFromGuide(e);
     if (m === 'dup') { const n = clone(e); Object.assign(n, { id: uid('est'), number: nextNumber(), rev: 0, status: 'Draft', created: Date.now(), createdBy: me().name, sentDate: '', wonDate: '', lostDate: '', pushed: null, filedAt: null, date: today(), validUntil: addDays(today(), num(S.settings.validDays) || 30), history: [] });
       n.title = e.title + ' (copy)'; addLog(n, 'Duplicated from ' + e.number); saveEst(n); go('edit', n.id, 'details'); toast('Duplicated as ' + n.number); }
     if (m === 'rev') { const n = clone(e); Object.assign(n, { id: uid('est'), rev: num(e.rev) + 1, status: 'Draft', created: Date.now(), sentDate: '', pushed: null, filedAt: null, date: today(), validUntil: addDays(today(), num(S.settings.validDays) || 30) });
@@ -1273,6 +1285,88 @@ function secMenu(e, s) {
     saveEst(e); render();
   };
 }
+/* ===================================================================== rate guides (shared with ProTech & SiteView) */
+// Same order everywhere: the estimate's own pick, the site's fixed guide, the client's guide, the site's region, the client's industry, then general.
+function pickGuide(gs, o) {
+  const lc = v => String(v || '').trim().toLowerCase();
+  const newest = a => { const d = o.date || ''; const ok = a.filter(g => !g.effective || !d || g.effective <= d); return (ok.length ? ok : a).sort((x, y) => String(y.effective || '').localeCompare(String(x.effective || '')))[0]; };
+  const by = (k, f) => newest(gs.filter(g => rgScope(g) === k && f(g)));
+  const id = x => x && gs.find(g => g.id === x);
+  return id(o.rateId) || id(o.siteRateId)
+    || (o.clientId && by('client', g => g.clientId === o.clientId))
+    || (lc(o.region) && by('region', g => lc(g.region) === lc(o.region)))
+    || (lc(o.industry) && by('industry', g => lc(g.industry) === lc(o.industry)))
+    || by('general', () => true) || null;
+}
+const rgScope = g => g.scope || (g.clientId ? 'client' : 'general');
+const rgGuides = () => (S.svRates || []).filter(g => (g.labour || []).length || (g.equip || []).length);
+function guideFor(e, auto) {
+  const site = siteById(e.siteId); const cid = e.clientId || (site ? site.clientId : '') || ((S.clients.find(c => c.name === e.clientName) || {}).id || '');
+  const cl = S.clients.find(c => c.id === cid);
+  return pickGuide(rgGuides(), { rateId: auto ? '' : e.rateId, siteRateId: site && site.rateId, clientId: cid, region: site && site.region, industry: cl && cl.industry, date: e.date });
+}
+function rgLabel(g) {
+  if (!g) return 'No rate guide';
+  const sc = rgScope(g), cn = id => (S.clients.find(c => c.id === id) || {}).name || 'client';
+  return (g.name || 'Rates') + (sc === 'region' ? ' — region ' + (g.region || '') : sc === 'industry' ? ' — industry ' + (g.industry || '') : sc === 'client' ? ' — ' + cn(g.clientId) : ' — general');
+}
+// guide rate -> estimate line (sell is the guide rate; cost comes from the library when it knows the item)
+function guideLines(g) {
+  const out = [], libCost = (desc, code) => { const it = S.lib.find(i => i.desc.toLowerCase() === String(desc).toLowerCase() || (code && i.code.toLowerCase() === String(code).toLowerCase())); return it ? num(it.cost) : 0; };
+  (g.labour || []).forEach(l => { if (num(l.st)) out.push({ k: 'L:' + l.code, cat: 'Labour', code: String(l.code).replace(/[^A-Za-z0-9]/g, '').slice(0, 8).toUpperCase(), desc: l.code, unit: 'hr', sell: num(l.st), cost: libCost(l.code) });
+    if (num(l.ot)) out.push({ k: 'O:' + l.code, cat: 'Labour', code: String(l.code).replace(/[^A-Za-z0-9]/g, '').slice(0, 6).toUpperCase() + 'OT', desc: l.code + ' (overtime)', unit: 'hr', sell: num(l.ot), cost: libCost(l.code) * 1.5 }); });
+  (g.equip || []).forEach(x => { const nm = (x.unit ? x.unit + ' — ' : '') + (x.desc || '');
+    if (num(x.hr)) out.push({ k: 'H:' + (x.unit || x.desc), cat: 'Equipment', code: String(x.unit || x.desc).replace(/[^A-Za-z0-9-]/g, '').slice(0, 10).toUpperCase(), desc: nm, unit: 'hr', sell: num(x.hr), cost: libCost(x.desc, x.unit) });
+    if (num(x.day)) out.push({ k: 'D:' + (x.unit || x.desc), cat: 'Equipment', code: String(x.unit || x.desc).replace(/[^A-Za-z0-9-]/g, '').slice(0, 10).toUpperCase(), desc: nm + ' (day)', unit: 'day', sell: num(x.day), cost: 0 });
+    if (num(x.standby)) out.push({ k: 'S:' + (x.unit || x.desc), cat: 'Equipment', code: String(x.unit || x.desc).replace(/[^A-Za-z0-9-]/g, '').slice(0, 10).toUpperCase(), desc: nm + ' (standby)', unit: 'hr', sell: num(x.standby), cost: 0 }); });
+  out.push({ k: 'LOA', cat: 'Travel & LOA', code: 'LOA', desc: 'Living allowance (per person per day)', unit: 'day', sell: g.loaRate === undefined || g.loaRate === '' ? 65 : num(g.loaRate), cost: g.loaRate === undefined || g.loaRate === '' ? 65 : num(g.loaRate) });
+  return out;
+}
+function guidePicker(e, s) {
+  const g = guideFor(e); if (!g) return toast('No rate guide yet — set one up under Rates', true);
+  const items = guideLines(g), chosen = {};
+  const acc = (g.markup || {}).accom === undefined || (g.markup || {}).accom === '' ? 15 : num(g.markup.accom);
+  openModal('Add from rate guide', `<div class="hint" style="margin-bottom:6px">${esc(rgLabel(g))}. Lines are priced at the guide's rates.</div>
+    <input class="inp" id="gpq" placeholder="Search…"><div id="gpl" style="margin-top:8px;max-height:52vh;overflow:auto"></div>
+    <div class="fld" style="margin-top:8px"><label>Hotel — cost per night (billed at cost + ${acc}%), nights</label><div style="display:flex;gap:6px"><input class="inp" id="gpHotel" type="number" step="any" placeholder="$ per night"><input class="inp" id="gpNights" type="number" step="any" placeholder="room-nights"></div></div>`,
+    [{ label: 'Cancel', cls: 'btn', fn: closeModal }, { label: 'Add selected', cls: 'btn pri', fn: () => {
+      let n = 0;
+      Object.keys(chosen).forEach(k => { const it = items.find(x => x.k === k); if (!it) return;
+        s.lines.push({ id: uid('ln'), code: it.code, cat: it.cat, desc: it.desc, qty: r2(chosen[k]), unit: it.unit, cost: it.cost, sell: it.sell, mk: '' }); n++; });
+      const hc = num($('#gpHotel').value), hn = num($('#gpNights').value);
+      if (hc && hn) { s.lines.push({ id: uid('ln'), code: 'HOTEL', cat: 'Travel & LOA', desc: 'Accommodation (cost + ' + acc + '%)', qty: hn, unit: 'night', cost: hc, sell: r2(hc * (1 + acc / 100)), mk: '' }); n++; }
+      if (!n) return toast('Nothing ticked', true);
+      saveEst(e); closeModal(); render(); toast(n + ' line' + (n === 1 ? '' : 's') + ' added from ' + (g.name || 'the guide'));
+    } }], true);
+  const draw = () => { const q = $('#gpq').value.toLowerCase();
+    $('#gpl').innerHTML = items.filter(x => !q || (x.code + ' ' + x.desc + ' ' + x.cat).toLowerCase().includes(q)).map(x => `<div class="row${chosen[x.k] != null ? ' sel' : ''}" style="cursor:default"><input type="checkbox" data-gk="${esc(x.k)}"${chosen[x.k] != null ? ' checked' : ''} style="width:18px;height:18px">
+      <div class="mid"><div class="t1">${esc(x.desc)}</div><div class="t2">${esc(x.cat)} · ${money(x.sell)} per ${esc(x.unit)}${x.cost ? ' · cost ' + money(x.cost) : ' · no cost in library'}</div></div>
+      <input class="inp qty-in" type="number" step="any" data-gq="${esc(x.k)}" value="${chosen[x.k] != null ? chosen[x.k] : 1}"></div>`).join('') || '<div class="empty">No match</div>'; };
+  $('#gpq').oninput = draw;
+  $('#gpl').onchange = ev => { const k = ev.target.dataset.gk, q = ev.target.dataset.gq;
+    if (k) { if (ev.target.checked) chosen[k] = num(document.querySelector(`[data-gq="${CSS.escape(k)}"]`).value) || 1; else delete chosen[k]; ev.target.closest('.row').classList.toggle('sel', ev.target.checked); }
+    if (q) { chosen[q] = num(ev.target.value); document.querySelector(`[data-gk="${CSS.escape(q)}"]`).checked = true; ev.target.closest('.row').classList.add('sel'); } };
+  draw();
+}
+function repriceFromGuide(e) {
+  const g = guideFor(e); if (!g) return toast('No rate guide applies to this estimate', true);
+  const items = guideLines(g), lc = v => String(v || '').trim().toLowerCase(); let n = 0;
+  (e.sections || []).forEach(sec => (sec.lines || []).forEach(l => {
+    const m = items.find(x => x.cat === l.cat && x.unit === l.unit && (lc(x.desc) === lc(l.desc) || (l.code && lc(x.code) === lc(l.code))))
+      || (l.cat === 'Equipment' && items.find(x => x.cat === 'Equipment' && x.unit === l.unit && lc(l.desc).startsWith(lc(x.desc.split(' — ')[0]) + ' ')));
+    if (m && num(l.sell) !== m.sell) { l.sell = m.sell; n++; } }));
+  saveEst(e); render(); toast(n ? n + ' line' + (n === 1 ? '' : 's') + ' re-priced from ' + (g.name || 'the guide') : 'Every matching line already has the guide rate');
+}
+/* the guide editor lives in ProTech; BidTech opens it in place */
+function openGuides(hash) {
+  const o = document.createElement('div'); o.id = 'rgFrame';
+  o.style.cssText = 'position:fixed;inset:0;z-index:950;background:#fff;display:flex;flex-direction:column';
+  o.innerHTML = `<div style="display:flex;align-items:center;gap:10px;padding:8px 10px;padding-top:calc(8px + env(safe-area-inset-top));border-bottom:1px solid #dde3de;background:#f6f8f6"><button class="btn sm" id="rgClose">‹ BidTech</button><b>Rate guides</b></div>
+    <iframe src="../protech/index.html#${esc(hash || 'rates')}" style="flex:1;width:100%;border:0" title="Rate guides"></iframe>`;
+  document.body.appendChild(o);
+  $('#rgClose').onclick = async () => { o.remove(); const [r, sites] = await Promise.all([Cloud.loadSvRates(), Cloud.loadSites()]); if (r) S.svRates = r; if (sites) S.sites = sites; render(); };
+}
+
 function libPicker(e, s) {
   const chosen = {};
   openModal('Add from rate library', `<input class="inp" id="lpq" placeholder="Search rates…"><div class="chips" id="lpc" style="margin:8px 0">${['All'].concat(CATS).map(c => `<button class="chip${c === 'All' ? ' on' : ''}" data-c="${c}">${c}</button>`).join('')}</div><div class="pick" id="lpl"></div>
@@ -1342,7 +1436,9 @@ async function pushToSiteView(e) {
         vendor: S.settings.company.name, invoice: '', date: d, estimateId: e.id, _ts: Date.now() }); });
   });
   try {
+    if (e.rateId) batch.update(T.collection('sites').doc(e.siteId), { rateId: e.rateId, _ts: Date.now() });
     await batch.commit();
+    if (e.rateId) { const st = siteById(e.siteId); if (st) st.rateId = e.rateId; }
     e.pushed = { at: Date.now(), scopes: ids }; addLog(e, 'Pushed ' + ids.length + ' awarded scope' + (ids.length === 1 ? '' : 's') + ' to SiteView'); saveEst(e);
     Cloud.siteLog(e.siteId, 'Proposal ' + e.number + ' awarded — ' + ids.length + ' scope' + (ids.length === 1 ? '' : 's') + ', ' + money0(t.sub) + ' before GST');
     render(); toast('Scopes and budget added to ' + e.siteName);
@@ -1383,6 +1479,8 @@ function onClick(ev) {
     case 'copy-secs': copySections(e); break;
     case 'add-line': { const l = lineFrom(null); const last = s.lines[s.lines.length - 1]; if (last) { l.cat = last.cat; l.unit = last.unit; } s.lines.push(l); saveEst(e); render(); setTimeout(() => { const el = document.querySelector(`[data-lf="desc"][data-lid="${l.id}"]`); if (el) el.focus(); }, 50); break; }
     case 'add-lib': libPicker(e, s); break;
+    case 'add-guide': guidePicker(e, s); break;
+    case 'reprice-guide': repriceFromGuide(e); break;
     case 'del-line': { s.lines = s.lines.filter(l => l.id !== a.dataset.lid); saveEst(e); const row = document.querySelector(`[data-lnid="${a.dataset.lid}"]`); if (row) row.remove(); refreshTotals(e); break; }
     case 'toggle-type': { const k = a.dataset.type; e.types = e.types || []; e.types.includes(k) ? e.types.splice(e.types.indexOf(k), 1) : e.types.push(k); saveEst(e); a.classList.toggle('on'); break; }
     case 'link-site': linkSite(e); break;
@@ -1400,6 +1498,8 @@ function onClick(ev) {
       download('BidTech estimates ' + today() + '.csv', [['Number', 'Rev', 'Title', 'Client', 'Site', 'Location', 'Types', 'Status', 'Date', 'Valid until', 'Probability', 'Cost', 'Price', 'Margin %', 'Estimator'].join(',')]
         .concat(estList().map(x => { const t = calcEst(x); return [x.number, x.rev, x.title, x.clientName, x.siteName, x.location, (x.types || []).join('; '), x.status, x.date, x.validUntil, x.probability, t.cost, t.sub, t.marginPct, x.estimator].map(q).join(','); })).join('\r\n'), 'text/csv'); break; }
     case 'lib-add': libDialog(); break;
+    case 'rg-open': openGuides('rates/' + a.dataset.gid); break;
+    case 'rg-new': openGuides('rates/new/' + a.dataset.scope); break;
     case 'lib-import': libImport(); break;
     case 'lib-reset': if (confirm('Add back any starting rates that are missing and reset their prices? Rates you added stay.')) { DEFAULT_LIB.forEach(d => { const i = S.lib.findIndex(x => x.id === d.id || x.code === d.code); if (i >= 0) S.lib[i] = clone(d); else S.lib.push(clone(d)); }); Cloud.saveLib(); render(); } break;
     case 'lib-csv': download('BidTech rate library.csv', ['Code,Category,Description,Unit,Cost,Sell'].concat(S.lib.map(x => [x.code, x.cat, '"' + String(x.desc).replace(/"/g, '""') + '"', x.unit, x.cost, x.sell].join(','))).join('\r\n'), 'text/csv'); break;
