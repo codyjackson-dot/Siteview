@@ -2529,7 +2529,8 @@ async function fileInvoice(i) {
 function invoiceSheet(i) {
   const b = billing(); const d = invDates(i);
   const tix = (i.ticketIds || []).map(id => S.tickets[id]).filter(Boolean).sort((a, c) => a.date.localeCompare(c.date));
-  const sites = Array.from(new Set(tix.map(t => [t.siteName, t.siteLoc].filter(Boolean).join(' — '))));
+  // sites by UWI (falls back to the surface location when a site has no UWI)
+  const sites = Array.from(new Set(tix.map(t => { const st = siteById(t.siteId) || {}; return [t.siteName || st.name, st.uwi || t.siteUwi || t.siteLoc].filter(Boolean).join(' — '); })));
   const afes = Array.from(new Set([i.afe].concat(tix.map(t => (S.refs.afes.find(a => a.id === t.afeId) || {}).number)).filter(Boolean)));
   const termsD = num(i.termsDays) || 28;
   const bd = i.breakdown || { work: 0, materials: 0, third: 0 };
@@ -2543,7 +2544,7 @@ function invoiceSheet(i) {
     ['Period of work', i.periodFrom ? fmtD(i.periodFrom) + ' – ' + fmtD(i.periodTo) : ''], ['Contract / MSA', i.contractRef || ''],
     ['PO / AFE', afes.join(', ')], ['Site(s)', sites.join('; ')],
     ['Payment terms', 'Undisputed amount due ' + termsD + ' days after receipt'], ['Due date', d.due ? fmtD(d.due) : termsD + ' days after receipt'],
-    ['Rate schedule', Array.from(new Set(tix.map(t => t.rateGuide || rateBook(t).name || '').filter(Boolean))).join('; ')]]);
+  ].concat((rs => rs ? [['Rate schedule', rs]] : [])(Array.from(new Set(tix.map(t => t.rateGuide || rateBook(t).name || '').filter(Boolean))).join('; '))));
   h += secT('Description of work and materials') + `<table><tr><th>Ticket</th><th>Date</th><th>Site</th><th>Work performed</th><th class="num">Amount</th></tr>
     ${tix.map(t => `<tr><td>${esc(t.number)}</td><td style="white-space:nowrap">${esc(fmtD(t.date))}</td><td>${esc(t.siteName || '')}</td><td>${esc((t.workDesc || '').slice(0, 140))}</td><td class="num">${money(lemTotals(t).subtotal)}</td></tr>`).join('')}</table>`;
   h += `<div style="display:flex;gap:16px;margin-top:8px"><div style="flex:1">${secT('Payment terms by category')}<table>
