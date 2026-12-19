@@ -39,6 +39,9 @@ service firebase.storage {
       // BidTech files proposal PDFs as bidtech_*; office staff (admin / project manager) may upload those.
       function bidtechAttachment() { return id.matches('bidtech_.*') && profile().role in ['Provider admin', 'Admin', 'Project manager']; }
 
+      // ReportTech files report photos and Word reports as reporttech_*; field leads and up may upload those.
+      function reporttechAttachment() { return id.matches('reporttech_.*') && editRole(); }
+
       allow read: if inTenant();
 
       // Document control is administrators only. Form attachments follow the
@@ -47,7 +50,7 @@ service firebase.storage {
       function mapLayer() { return id.matches('layer_.*'); }
 
       allow write: if inTenant()
-                   && (adminRole() || (editRole() && (formAttachment() || logtechAttachment())) || safetechAttachment() || protechAttachment() || bidtechAttachment())
+                   && (adminRole() || (editRole() && (formAttachment() || logtechAttachment())) || safetechAttachment() || protechAttachment() || bidtechAttachment() || reporttechAttachment())
                    && request.resource.size < (mapLayer() ? 60 : 25) * 1024 * 1024;
 
       allow delete: if inTenant() && (adminRole() || (editRole() && (formAttachment() || logtechAttachment())));

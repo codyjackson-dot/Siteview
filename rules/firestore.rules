@@ -189,6 +189,7 @@ service cloud.firestore {
         allow read:   if inTenant(t);
         allow create: if canAdmin(t) || (canField(t) && request.resource.data.source == 'logtech')
                       || (canEdit(t) && request.resource.data.source == 'bidtech')
+                      || (canField(t) && request.resource.data.source == 'reporttech')
                       || (inTenant(t) && licenceOk(t) && request.resource.data.source in ['safetech', 'protech']);
         allow update, delete: if canAdmin(t);
       }
@@ -255,6 +256,15 @@ service cloud.firestore {
       // Estimates hold costs and margins, so they are office staff only.
       match /estimates/{id} { allow read: if inTenant(t) && editRole(); allow write: if canEdit(t); }
       match /estLib/{id}    { allow read: if inTenant(t) && editRole(); allow write: if canEdit(t); }
+
+      // ---------- ESA reports (ReportTech) ----------
+      // Phase I / II reports and the report settings (doc id _settings). The whole
+      // workspace reads them; field leads and up write; deleting is project staff only.
+      match /esaReports/{id} {
+        allow read:           if inTenant(t);
+        allow create, update: if canField(t);
+        allow delete:         if canEdit(t);
+      }
 
       // ---------- hours (ProTech timesheets) ----------
       // Everyone logs their own hours; field leads and up can also enter a

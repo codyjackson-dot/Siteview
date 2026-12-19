@@ -1,0 +1,1732 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d6b45">
+<title>ReportTech — Retired Environmental</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="ReportTech">
+<link rel="icon" href="icon-192.png">
+<script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-storage-compat.js"></script>
+<style>
+:root{
+  --ink:#16241c; --soft:#6b7a70; --bg:#eef2ee; --panel:#fff; --line:#d3ddd6;
+  --forest:#1d6b45; --forest-d:#124a2e; --forest-l:#e8f1ec;
+  --red:#b42318; --red-l:#fdecea; --amber:#b58105; --amber-l:#fff4d6; --blue:#1f5f99; --blue-l:#e7f0f9;
+  --t-dec:#8a5a12; --t-rem:#a13a2a; --t-rec:#2f7d3a; --t-drl:#1f5f99; --t-gen:#555;
+  --r:10px; --safe-b:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:15px;background:var(--bg);color:var(--ink);-webkit-tap-highlight-color:transparent}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--forest)}
+.hidden{display:none!important}
+.num,.mono{font-variant-numeric:tabular-nums}
+
+/* gate */
+.gate{position:fixed;inset:0;background:linear-gradient(160deg,#e8f1ec,#cfe0d5);display:flex;align-items:center;justify-content:center;padding:20px;z-index:100}
+.gc{background:#fff;border-radius:16px;padding:26px 22px;width:100%;max-width:380px;box-shadow:0 10px 40px rgba(0,0,0,.12);text-align:center}
+.gc img{width:190px;max-width:70%;margin-bottom:6px}
+.gc h3{font-size:24px;color:var(--forest-d);margin:4px 0}
+.gc p{color:var(--soft);font-size:13.5px;line-height:1.45}
+.gc .fld{text-align:left}
+.err{background:var(--red-l);color:var(--red);border-radius:8px;padding:9px 11px;margin-top:12px;font-size:13px;text-align:left}
+
+/* top bar */
+.topbar{position:sticky;top:0;z-index:30;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:8px 14px}
+.topbar img{height:34px;width:auto}
+.topbar .tt{display:flex;flex-direction:column;line-height:1.1}
+.topbar .tt b{font-size:17px;color:var(--forest-d);letter-spacing:.3px}
+.topbar .tt span{font-size:11px;color:var(--soft)}
+.topbar .sp{flex:1}
+.cloud-dot{width:10px;height:10px;border-radius:50%;background:#bbb;display:inline-block;flex-shrink:0}
+.cloud-dot.ok{background:#2e9d5b}.cloud-dot.syncing{background:#e3a008}.cloud-dot.error{background:var(--red)}.cloud-dot.local{background:#999}.cloud-dot.offline{background:#e3a008}
+.who{font-size:12px;color:var(--soft);text-align:right;line-height:1.2}
+.who b{color:var(--ink)}
+.dnav{display:none;gap:4px}
+.dnav button{border:0;background:none;padding:8px 12px;border-radius:8px;font-weight:600;color:var(--soft);cursor:pointer}
+.dnav button.on{background:var(--forest-l);color:var(--forest-d)}
+@media(min-width:900px){.dnav{display:flex}.bnav{display:none!important}main{padding-bottom:40px!important}}
+
+main{max-width:1100px;margin:0 auto;padding:14px 12px calc(90px + var(--safe-b))}
+
+/* bottom nav */
+.bnav{position:fixed;left:0;right:0;bottom:0;z-index:40;background:#fff;border-top:1px solid var(--line);display:flex;padding-bottom:var(--safe-b)}
+.bnav button{flex:1;background:none;border:0;padding:8px 2px 7px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--soft);cursor:pointer}
+.bnav button svg{width:23px;height:23px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.bnav button.on{color:var(--forest)}
+.bnav button.new .plus{background:var(--forest);border-radius:50%;width:44px;height:44px;display:flex;align-items:center;justify-content:center;margin-top:-20px;box-shadow:0 3px 10px rgba(0,0,0,.2)}
+.bnav button.new span{color:var(--forest)}
+
+h1{font-size:20px;margin:4px 2px 10px;color:var(--forest-d)}
+h2{font-size:12.5px;text-transform:uppercase;letter-spacing:1.1px;color:var(--soft);margin:18px 2px 8px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);margin-bottom:10px;overflow:hidden}
+.card-b{padding:12px 14px}
+.row{display:flex;align-items:center;gap:10px;padding:11px 14px;border-top:1px solid #edf1ee;cursor:pointer}
+.row:first-child{border-top:0}
+.row:active{background:var(--forest-l)}
+.row .mid{flex:1;min-width:0}
+.row .t1{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .t2{font-size:12.5px;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .amt{font-weight:700;text-align:right;white-space:nowrap}
+.pill{font-size:11px;font-weight:700;border-radius:20px;padding:3px 9px;white-space:nowrap;background:#eef0ee;color:#555;display:inline-block}
+.pill.Draft{background:var(--amber-l);color:#8a6100}.pill.Sent{background:var(--blue-l);color:var(--blue)}
+.pill.Won{background:#e3f4e9;color:#1d6b45}.pill.Lost{background:var(--red-l);color:var(--red)}
+.pill.Superseded,.pill.Cancelled{background:#eee;color:#888}
+.tag{font-size:10.5px;font-weight:700;border-radius:4px;padding:2px 6px;color:#fff;display:inline-block;letter-spacing:.2px}
+.tag.Decommissioning{background:var(--t-dec)}.tag.Remediation{background:var(--t-rem)}.tag.Reclamation{background:var(--t-rec)}.tag.Drilling{background:var(--t-drl)}.tag.General{background:var(--t-gen)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:6px}
+.stat{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:11px 10px}
+.stat .n{font-size:20px;font-weight:800;color:var(--forest-d)}
+.stat .l{font-size:11.5px;color:var(--soft)}
+@media(max-width:560px){.stats{grid-template-columns:repeat(2,1fr)}}
+.typebar{display:flex;height:9px;border-radius:5px;overflow:hidden;background:#e5ebe7;margin:8px 0 4px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--soft)}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+
+/* forms */
+.fld{margin-bottom:10px}
+.fld label{display:block;font-size:12px;font-weight:600;color:var(--soft);margin-bottom:4px}
+.inp,select.inp,textarea.inp{width:100%;border:1px solid #c9d4cc;border-radius:8px;padding:9px 10px;background:#fff;font-size:15px}
+textarea.inp{min-height:80px;resize:vertical;line-height:1.4}
+.inp:focus{outline:2px solid var(--forest);outline-offset:-1px;border-color:var(--forest)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0 10px}
+@media(max-width:560px){.grid3{grid-template-columns:1fr 1fr}}
+.hint{font-size:12px;color:var(--soft);margin-top:3px;line-height:1.35}
+.chk{display:flex;align-items:center;gap:8px;padding:6px 0;cursor:pointer;font-size:14.5px}
+.chk input{width:18px;height:18px;accent-color:var(--forest)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid #c9d4cc;background:#fff;border-radius:20px;padding:6px 12px;font-size:13px;font-weight:600;cursor:pointer}
+.chip.on{background:var(--forest);border-color:var(--forest);color:#fff}
+
+.btn{border:1px solid #c9d4cc;background:#fff;border-radius:8px;padding:9px 14px;font-weight:700;cursor:pointer;font-size:14px;display:inline-flex;align-items:center;gap:6px;justify-content:center}
+.btn.pri{background:var(--forest);border-color:var(--forest);color:#fff}
+.btn.bad{color:var(--red);border-color:#e7b7b2}
+.btn.sm{padding:6px 10px;font-size:12.5px}
+.btn.blk{width:100%}
+.btn:disabled{opacity:.5}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.banner{border-radius:var(--r);padding:10px 12px;margin-bottom:10px;font-size:13.5px;line-height:1.4}
+.banner.bad{background:var(--red-l);color:var(--red)}.banner.info{background:var(--blue-l);color:var(--blue)}.banner.warn{background:var(--amber-l);color:#7a5600}
+.empty{text-align:center;color:var(--soft);padding:26px 10px;font-size:14px}
+
+/* editor */
+.ehead{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:10px 14px;margin-bottom:10px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
+.ehead .ttl{flex:1;min-width:200px}
+.ehead .ttl b{font-size:16px;display:block}
+.ehead .ttl span{font-size:12.5px;color:var(--soft)}
+.tabs{display:flex;border:1px solid #c9d4cc;border-radius:9px;overflow:hidden;margin-bottom:10px;background:#fff;position:sticky;top:51px;z-index:20}
+.tabs button{flex:1;border:0;background:#fff;padding:10px 6px;font-weight:700;cursor:pointer;border-left:1px solid #c9d4cc;font-size:13.5px}
+.tabs button:first-child{border-left:0}
+.tabs button.on{background:var(--forest);color:#fff}
+.totbar{background:var(--forest-d);color:#fff;border-radius:var(--r);padding:10px 14px;margin-bottom:10px;display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.totbar div{font-size:11px;opacity:.85;text-transform:uppercase;letter-spacing:.6px}
+.totbar b{display:block;font-size:17px;opacity:1;letter-spacing:0;text-transform:none;font-variant-numeric:tabular-nums}
+@media(max-width:560px){.totbar{grid-template-columns:repeat(2,1fr)}}
+.sec{background:#fff;border:1px solid var(--line);border-radius:var(--r);margin-bottom:12px;overflow:hidden}
+.sec.opt{border-style:dashed}
+.sec-h{display:flex;gap:8px;align-items:center;padding:9px 12px;background:#f7faf8;border-bottom:1px solid #edf1ee;flex-wrap:wrap}
+.sec-h .inp{flex:1;min-width:160px;font-weight:700}
+.sec-h select.inp{flex:0 0 auto;width:auto;font-weight:600}
+.sec-f{display:flex;gap:8px;align-items:center;padding:9px 12px;border-top:1px solid #edf1ee;flex-wrap:wrap;background:#fbfcfb}
+.sec-f .sp{flex:1}
+.sec-f .tt{font-size:13px;color:var(--soft)}
+.sec-f .tt b{color:var(--ink);font-size:15px}
+.lines{width:100%}
+.ln{display:grid;grid-template-columns:118px 1fr 74px 84px 88px 88px 100px 30px;gap:6px;padding:6px 12px;border-top:1px solid #f0f3f1;align-items:center}
+.ln:first-child{border-top:0}
+.ln.hd{font-size:11px;font-weight:700;color:var(--soft);text-transform:uppercase;letter-spacing:.5px;padding-top:8px;padding-bottom:4px}
+.ln .inp{padding:6px 7px;font-size:13.5px;border-radius:6px}
+.ln .am{text-align:right;font-weight:700;font-size:13.5px}
+.ln .x{border:0;background:none;color:#aaa;font-size:20px;cursor:pointer;line-height:1}
+.ln input[type=number]{text-align:right}
+.ln .mk{font-size:10.5px;color:var(--soft);text-align:right}
+@media(max-width:760px){
+  .ln{grid-template-columns:1fr 1fr 1fr;gap:5px 6px;padding:10px 12px}
+  .ln.hd{display:none}
+  .ln .c-desc{grid-column:1/4;order:-1}
+  .ln .c-cat{grid-column:1/3}
+  .ln .am{grid-column:1/3;text-align:right;align-self:center}
+  .ln .c-x{grid-column:3;text-align:right}
+  .ln .lbl{display:block!important}
+}
+.ln .lbl{display:none;font-size:10.5px;color:var(--soft);font-weight:600}
+.narr{padding:8px 12px 2px}
+.narr textarea{min-height:56px;font-size:13.5px}
+.mkgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.sumtab{width:100%;border-collapse:collapse;font-size:14px}
+.sumtab td{padding:6px 4px;border-top:1px solid #eef2ef}
+.sumtab td.r{text-align:right;font-variant-numeric:tabular-nums}
+.sumtab tr.t td{font-weight:800;border-top:2px solid var(--ink)}
+
+/* library */
+.lib-row{display:grid;grid-template-columns:90px 1fr 60px 90px 90px;gap:8px;padding:9px 14px;border-top:1px solid #edf1ee;cursor:pointer;align-items:center;font-size:14px}
+.lib-row:first-child{border-top:0}
+.lib-row .r{text-align:right;font-variant-numeric:tabular-nums}
+.lib-row.hd{font-size:11px;font-weight:700;color:var(--soft);text-transform:uppercase;cursor:default}
+@media(max-width:560px){.lib-row{grid-template-columns:1fr 70px 70px}.lib-row .c-code,.lib-row .c-unit{display:none}}
+
+/* proposal preview */
+.prop{background:#fff;border:1px solid var(--line);border-radius:4px;padding:34px 38px;max-width:820px;margin:0 auto 14px;font-size:13px;line-height:1.5;color:#222;box-shadow:0 2px 12px rgba(0,0,0,.06)}
+.prop .lh{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid var(--forest);padding-bottom:10px;margin-bottom:14px}
+.prop .lh img{width:170px}
+.prop .lh .ad{text-align:right;font-size:11.5px;color:#555}
+.prop h3{font-size:14px;color:var(--forest-d);margin:16px 0 6px;text-transform:uppercase;letter-spacing:.6px}
+.prop h4{font-size:13.5px;margin:12px 0 4px}
+.prop table{width:100%;border-collapse:collapse;margin:6px 0;font-size:12px}
+.prop th{background:var(--forest);color:#fff;text-align:left;padding:5px 6px;font-weight:700}
+.prop td{padding:4px 6px;border-bottom:1px solid #e3e8e4;vertical-align:top}
+.prop td.r,.prop th.r{text-align:right;font-variant-numeric:tabular-nums}
+.prop tr.tot td{font-weight:800;border-top:2px solid #222;border-bottom:0}
+.prop ul{margin:4px 0 4px 20px}
+.prop .sig{display:grid;grid-template-columns:1fr 1fr;gap:30px;margin-top:20px}
+.prop .sig div{border-top:1px solid #333;padding-top:4px;font-size:11.5px;margin-top:40px}
+@media(max-width:600px){.prop{padding:18px 14px;font-size:12.5px}.prop .lh img{width:120px}}
+
+/* modal + toast */
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:200;display:flex;align-items:flex-end;justify-content:center}
+@media(min-width:640px){.modal{align-items:center}}
+.mb{background:#fff;width:100%;max-width:620px;max-height:92vh;border-radius:16px 16px 0 0;display:flex;flex-direction:column}
+@media(min-width:640px){.mb{border-radius:14px}}
+.mb .mh{padding:14px 16px;border-bottom:1px solid var(--line);font-weight:800;font-size:16px;display:flex;align-items:center}
+.mb .mh button{margin-left:auto;border:0;background:none;font-size:24px;color:#999;cursor:pointer}
+.mb .mc{padding:14px 16px;overflow:auto;flex:1}
+.mb .mf{padding:12px 16px calc(12px + var(--safe-b));border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.toast{position:fixed;left:50%;bottom:calc(84px + var(--safe-b));transform:translateX(-50%);background:#16241c;color:#fff;padding:10px 16px;border-radius:24px;z-index:300;font-size:14px;max-width:90vw;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.toast.bad{background:var(--red)}
+.pick{max-height:52vh;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.pick .row{padding:9px 12px}
+.pick .row.sel{background:var(--forest-l)}
+.qty-in{width:70px;text-align:right}
+/* ReportTech additions */
+.tag.PI{background:#1f5f99}.tag.PII{background:#8a5a12}
+.pill.InReview{background:var(--blue-l);color:var(--blue)}.pill.Issued{background:#e3f4e9;color:#1d6b45}
+.pill.exc{background:var(--red-l);color:var(--red)}.pill.ok{background:#e3f4e9;color:#1d6b45}
+.soft{color:var(--soft);font-size:12.5px}.red{color:var(--red)}.grn{color:var(--forest)}
+.ch{font-size:14px;color:var(--forest-d);margin:0 0 10px;overflow:hidden}
+.rh{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;flex-wrap:wrap}
+.rh .hint{margin-top:2px}
+.inp.sm{width:auto;padding:6px 8px;font-size:13.5px}
+fieldset.fs{border:0;min-width:0}
+.hist{font-size:12.5px;color:var(--soft);padding:3px 0}.hist span{display:inline-block;min-width:118px}
+.stat.bad .n{color:var(--red)}
+.prow{display:grid;grid-template-columns:1.6fr .8fr .8fr 1fr 110px;gap:8px;padding:10px 14px;border-top:1px solid #edf1ee;align-items:center;font-size:14px}
+.prow:first-of-type{border-top:0}.prow.hd{font-size:11px;font-weight:700;color:var(--soft);text-transform:uppercase}
+.prow a{cursor:pointer}
+@media(max-width:640px){.prow{grid-template-columns:1fr 1fr 1fr}.prow>div:first-child{grid-column:1/4}.prow.hd{display:none}}
+.feat{display:grid;grid-template-columns:1.1fr auto 1.4fr;gap:8px;align-items:center;padding:9px 14px;border-top:1px solid #edf1ee}
+.feat:first-child{border-top:0}.feat .fn{font-weight:600;font-size:14px}
+@media(max-width:700px){.feat{grid-template-columns:1fr auto}.feat .inp{grid-column:1/3}}
+.seg{display:inline-flex;border:1px solid #c9d4cc;border-radius:8px;overflow:hidden}
+.seg button{border:0;background:#fff;padding:7px 11px;font-weight:700;font-size:13px;cursor:pointer;border-left:1px solid #c9d4cc}
+.seg button:first-child{border-left:0}
+.seg button.on.Yes{background:var(--red);color:#fff}.seg button.on.No{background:var(--forest);color:#fff}.seg button.on.Unknown{background:#888;color:#fff}
+.chip.exc{border-color:var(--red);color:var(--red)}.chip.exc.on{background:var(--red);color:#fff}
+.ivw{border-top:1px solid #edf1ee}.ivw:first-child{border-top:0}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#999;vertical-align:1px;margin-left:4px}
+.dot.exceed{background:var(--red)}.dot.pass{background:var(--forest)}
+.fig svg{width:100%;height:auto;display:block}
+.phed{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.phed .card{margin:0}
+.phimg{position:relative;background:#e9eeea;aspect-ratio:4/3;overflow:hidden}
+.phimg img{width:100%;height:100%;object-fit:cover;display:block}
+.phimg .pend{position:absolute;left:6px;top:6px;background:var(--amber-l);color:#7a5600;font-size:11px;font-weight:700;border-radius:10px;padding:2px 8px}
+.svph{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.svph .sv{border:3px solid transparent;border-radius:8px;overflow:hidden;cursor:pointer;background:#eee}
+.svph .sv img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block}
+.svph .sv span{display:block;font-size:11px;padding:3px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.svph .sv.on{border-color:var(--forest)}
+textarea.narr{min-height:110px;font-size:14px;line-height:1.5}
+label.btn{position:relative}
+
+/* report preview / print */
+.rpt{background:#fff;border:1px solid var(--line);border-radius:4px;padding:34px 40px;max-width:860px;margin:0 auto 14px;font-size:13px;line-height:1.55;color:#222;box-shadow:0 2px 12px rgba(0,0,0,.06)}
+.rpt section{margin-bottom:18px}
+.rpt .cover{border-bottom:3px solid var(--forest);padding-bottom:26px;margin-bottom:22px}
+.rpt .cover img{width:220px;margin-bottom:22px}
+.rpt .ctitle{font-size:25px;font-weight:800;color:var(--forest-d);line-height:1.2}
+.rpt .csite{font-size:18px;font-weight:700;margin-top:6px}.rpt .cloc{color:#555;margin-bottom:18px}
+.rpt .cfor,.rpt .cby{color:#555;margin-top:12px}.rpt .cfor b,.rpt .cby b{color:#222}
+.rpt .cno{margin-top:18px;font-weight:700}.rpt .drf{color:var(--red)}
+.rpt .toc h3{color:var(--forest-d);font-size:15px;margin-bottom:6px}.rpt .toc div{padding:2px 0}
+.rpt h2{font-size:15.5px;color:var(--forest-d);text-transform:none;letter-spacing:0;margin:0 0 8px;border-bottom:1px solid #dfe7e2;padding-bottom:4px}
+.rpt p{margin:0 0 9px}.rpt p.b{font-weight:700;margin-top:12px}
+.rpt ul{margin:0 0 10px 20px}
+.rpt .tcap,.rptlite .tcap{font-weight:700;color:var(--forest-d);margin:12px 0 5px;font-size:12.5px}
+.rpt .twrap,.rptlite .twrap{overflow-x:auto}
+.rpt table,.rptlite table{width:100%;border-collapse:collapse;font-size:11.5px}
+.rpt th,.rptlite th{background:var(--forest);color:#fff;text-align:left;padding:5px 6px;font-weight:700;vertical-align:bottom}
+.rpt td,.rptlite td{padding:4px 6px;border:1px solid #dfe7e2;vertical-align:top}
+.rpt td.ex,.rptlite td.ex{background:#f6d5d1;color:#a61b12;font-weight:800}
+.rpt td.b{font-weight:700}
+.rpt table.wide td,.rpt table.wide th,.rptlite table.wide td,.rptlite table.wide th{white-space:nowrap;font-size:11px}
+.rptlite{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:8px 12px 12px;margin-bottom:10px}
+.rpt .tnote{font-size:11px;color:#666;font-style:italic;margin:4px 0 10px}
+.rpt figure{margin:12px 0;text-align:center}.rpt figure svg,.rpt figure img{max-width:100%;height:auto}
+.rpt figcaption{font-size:11.5px;font-style:italic;color:#444;margin-top:4px}
+.rpt .phgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.rpt .phgrid figure{margin:0;break-inside:avoid}.rpt .phgrid img{width:100%;aspect-ratio:4/3;object-fit:cover}
+.rpt .sig{display:grid;grid-template-columns:1fr 1fr;gap:30px;margin-top:20px}
+.rpt .sig div{display:flex;flex-direction:column}.rpt .sig b{margin-bottom:46px}
+.rpt .sig span:first-of-type{border-top:1px solid #333;padding-top:4px}
+.rpt .sig span{font-size:12px}
+@media(max-width:600px){.rpt{padding:18px 14px;font-size:12.5px}.rpt .cover img{width:150px}.rpt .phgrid{grid-template-columns:1fr}}
+#printArea{display:none}
+body.printing #app,body.printing #gate,body.printing .toast{display:none!important}
+body.printing #printArea{display:block}
+@media print{
+  @page{size:letter;margin:16mm 15mm}
+  html,body{background:#fff}
+  body.printing #printArea .rpt{border:0;box-shadow:none;padding:0;max-width:none;font-size:11pt}
+  .rpt .cover{min-height:230mm;page-break-after:always;border:0}
+  .rpt .toc{page-break-after:always}
+  .rpt .appx{page-break-before:always}
+  .rpt table{page-break-inside:auto}.rpt tr{page-break-inside:avoid}.rpt thead{display:table-header-group}
+  .rpt table.wide td,.rpt table.wide th{white-space:normal;font-size:8pt}
+}
+
+</style>
+</head>
+<body>
+
+<div class="gate hidden" id="gate">
+  <div class="gc">
+    <img id="gLogo" alt="Retired Environmental">
+    <h3>ReportTech</h3>
+    <p>Phase I and Phase II ESA reports, built from SiteView and LogTech.<br>Sign in with your SiteView account.</p>
+    <div class="fld" style="margin-top:14px"><label>Email</label><input class="inp" id="gEmail" type="email" autocomplete="username"></div>
+    <div class="fld"><label>Password</label><input class="inp" id="gPw" type="password" autocomplete="current-password"></div>
+    <div style="margin-top:16px"><button class="btn pri blk" id="gGo">Sign in</button></div>
+    <div class="err hidden" id="gErr"></div>
+    <p style="margin:14px 0 0;font-size:12px">No account? Ask your administrator to invite you in SiteView — the same login works here.</p>
+  </div>
+</div>
+
+<div id="app" class="hidden">
+  <header class="topbar">
+    <img id="tLogo" alt="">
+    <div class="tt"><b>ReportTech</b><span>Retired Environmental</span></div>
+    <nav class="dnav" id="dnav">
+      <button data-nav="home">Dashboard</button><button data-nav="list">Reports</button><button data-nav="sites">Sites</button>
+      <button data-nav="new">+ New report</button><button data-nav="more">Settings</button>
+    </nav>
+    <div class="sp"></div>
+    <div class="who" id="who"></div>
+    <span class="cloud-dot" id="cloudDot" title="Sync status"></span>
+  </header>
+  <main id="main"></main>
+  <nav class="bnav" id="bnav">
+    <button data-nav="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/></svg><span>Dashboard</span></button>
+    <button data-nav="list"><svg viewBox="0 0 24 24"><path d="M14 3H6a1 1 0 00-1 1v16a1 1 0 001 1h12a1 1 0 001-1V8z"/><path d="M14 3v5h5M8.5 13h7M8.5 17h5"/></svg><span>Reports</span></button>
+    <button data-nav="new" class="new"><div class="plus"><svg viewBox="0 0 24 24" style="stroke:#fff;stroke-width:2.4"><path d="M12 5v14M5 12h14"/></svg></div><span>New</span></button>
+    <button data-nav="sites"><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0119 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span>Sites</span></button>
+    <button data-nav="more"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg><span>Settings</span></button>
+  </nav>
+</div>
+<div id="printArea"></div>
+<script>
+const LOGO_BIG = 'data:image/png;base64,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';
+const LOGO_SMALL = 'data:image/png;base64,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';
+
+/* ---- Alberta Tier 1 table and screening — shared with LogTech › Lab Data ---- */
+const LANDUSES = ['natural','agricultural','residential','commercial','industrial'];
+const LANDUSE_LABELS = { natural:'Natural Area', agricultural:'Agricultural', residential:'Residential/Parkland', commercial:'Commercial', industrial:'Industrial' };
+
+// Alberta Tier 1 (Aug 2022) surface-soil guidelines. Per land use:
+// [natural, agricultural, residential, commercial, industrial]
+const CRITERIA = {
+  label: 'Alberta Tier 1 (Aug 2022) — Surface Soil',
+  analytes: [
+    { name:'Benzene',      group:'Hydrocarbons', unit:'mg/kg', fine:[0.046,0.046,0.046,0.046,0.046], coarse:[0.078,0.015,0.015,0.078,0.078] },
+    { name:'Toluene',      group:'Hydrocarbons', unit:'mg/kg', fine:[0.52,0.52,0.52,0.52,0.52],       coarse:[0.12,0.12,0.12,0.12,0.12] },
+    { name:'Ethylbenzene', group:'Hydrocarbons', unit:'mg/kg', fine:[0.073,0.073,0.073,0.073,0.073],   coarse:[0.14,0.14,0.14,0.14,0.14] },
+    { name:'Xylenes',      group:'Hydrocarbons', unit:'mg/kg', fine:[0.99,0.99,0.99,0.99,0.99],         coarse:[1.9,1.9,1.9,1.9,1.9] },
+    { name:'F1 (C6-C10)',  group:'Hydrocarbons', unit:'mg/kg', fine:[210,210,210,320,320],             coarse:[210,24,24,270,270] },
+    { name:'F2 (C10-C16)', group:'Hydrocarbons', unit:'mg/kg', fine:[150,150,150,260,260],             coarse:[150,130,130,260,260] },
+    { name:'F3 (C16-C34)', group:'Hydrocarbons', unit:'mg/kg', fine:[1300,1300,1300,2500,2500],        coarse:[300,300,300,1700,1700] },
+    { name:'F4 (C34-C50)', group:'Hydrocarbons', unit:'mg/kg', fine:[5600,5600,5600,6600,6600],        coarse:[2800,2800,2800,3300,3300] },
+    { name:'pH',           group:'Salinity / General', unit:'pH', type:'range', range:[6.0,8.5] },
+    { name:'EC',           group:'Salinity / General', unit:'dS/m', fine:[2,2,2,4,4], coarse:[2,2,2,4,4] },
+    { name:'SAR',          group:'Salinity / General', unit:'',     fine:[4,4,4,12,12], coarse:[4,4,4,12,12] },
+    { name:'Arsenic',      group:'Metals', unit:'mg/kg', fine:[17,17,17,26,26],       coarse:[17,17,17,26,26] },
+    { name:'Barium',       group:'Metals', unit:'mg/kg', fine:[750,750,500,2000,2000], coarse:[750,750,500,2000,2000] },
+    { name:'Boron (sat. paste)', group:'Metals', unit:'mg/L', fine:[3.3,3.3,3.3,5.0,5.0], coarse:[3.3,3.3,3.3,5.0,5.0] },
+    { name:'Cadmium',      group:'Metals', unit:'mg/kg', fine:[3.8,1.4,10,22,22],      coarse:[3.8,1.4,10,22,22] },
+    { name:'Chromium (total)', group:'Metals', unit:'mg/kg', fine:[64,64,64,87,87],    coarse:[64,64,64,87,87] },
+    { name:'Chromium (VI)',group:'Metals', unit:'mg/kg', fine:[0.4,0.4,0.4,1.4,1.4],   coarse:[0.4,0.4,0.4,1.4,1.4] },
+    { name:'Cobalt',       group:'Metals', unit:'mg/kg', fine:[20,20,20,300,300],      coarse:[20,20,20,300,300] },
+    { name:'Copper',       group:'Metals', unit:'mg/kg', fine:[63,63,63,91,91],        coarse:[63,63,63,91,91] },
+    { name:'Lead',         group:'Metals', unit:'mg/kg', fine:[70,70,140,260,600],     coarse:[70,70,140,260,600] },
+    { name:'Mercury',      group:'Metals', unit:'mg/kg', fine:[12,6.6,6.6,24,50],      coarse:[12,6.6,6.6,24,50] },
+    { name:'Molybdenum',   group:'Metals', unit:'mg/kg', fine:[4,4,4,40,40],           coarse:[4,4,4,40,40] },
+    { name:'Nickel',       group:'Metals', unit:'mg/kg', fine:[45,45,45,89,89],        coarse:[45,45,45,89,89] },
+    { name:'Selenium',     group:'Metals', unit:'mg/kg', fine:[1,1,1,2.9,2.9],         coarse:[1,1,1,2.9,2.9] },
+    { name:'Zinc',         group:'Metals', unit:'mg/kg', fine:[250,250,250,410,410],   coarse:[250,250,250,410,410] }
+  ]
+};
+const CRIT_BY_NAME = {}; CRITERIA.analytes.forEach(a => CRIT_BY_NAME[a.name] = a);
+
+const ALIASES = {
+  'benzene':'Benzene','toluene':'Toluene','ethylbenzene':'Ethylbenzene',
+  'xylenes':'Xylenes','xylene':'Xylenes','total xylenes':'Xylenes','xylenes (total)':'Xylenes',
+  'arsenic':'Arsenic','barium':'Barium','boron':'Boron (sat. paste)',
+  'cadmium':'Cadmium','chromium':'Chromium (total)','chromium (total)':'Chromium (total)','total chromium':'Chromium (total)',
+  'chromium (vi)':'Chromium (VI)','hexavalent chromium':'Chromium (VI)','chromium vi':'Chromium (VI)',
+  'cobalt':'Cobalt','copper':'Copper','lead':'Lead','mercury':'Mercury',
+  'molybdenum':'Molybdenum','nickel':'Nickel','selenium':'Selenium','zinc':'Zinc'
+};
+// Rows/columns that are not screenable analytes (units, detection limits, lab-report plumbing, non-criteria salts)
+const ANALYTE_IGNORE = /^(units?|nominal detection limit|detection limit|rdl|mdl|method|guideline|sample ?(date|time|location|description|id)?|reference number|matrix|f1 ?-?btex|f4htgc.*|% ?c50.*|% ?saturation|calcium|magnesium|sodium|potassium|sulfate|sulphate|tgr|moisture|silica gel.*|methanol.*|extraction date.*|% by weight|chloride)/i;
+function canonAnalyte(h) {
+  let s = String(h || '').trim();
+  if (!s) return null;
+  let low = s.toLowerCase();
+  // strip common lab method / matrix qualifiers so "Arsenic Strong Acid Extractable" -> "arsenic"
+  low = low.replace(/\b(saturated paste|strong acid extractable|dry weight|total extractables?|1:2 soil:cacl2 sol\.?|soil:cacl2[^ ]*|1:5[^ ]*|hot block|strong acid|extractable)\b/g, ' ')
+           .replace(/\(m,p,o\)/g, ' ').replace(/\s+/g, ' ').trim();
+  if (ANALYTE_IGNORE.test(low)) return '__IGNORE__';
+  const fm = low.match(/^f([1-4])c?\b/);
+  if (fm) return { 1:'F1 (C6-C10)', 2:'F2 (C10-C16)', 3:'F3 (C16-C34)', 4:'F4 (C34-C50)' }[fm[1]];
+  if (/^ph\b/.test(low)) return 'pH';
+  if (/^(ec|electrical conductivity|conductivity)\b/.test(low)) return 'EC';
+  if (/^sar\b/.test(low)) return 'SAR';
+  if (ALIASES[low]) return ALIASES[low];
+  const noUnit = low.replace(/\s*\(.*?\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
+  if (ALIASES[noUnit]) return ALIASES[noUnit];
+  const hit = CRITERIA.analytes.find(a => a.name.toLowerCase() === low || a.name.toLowerCase() === noUnit);
+  return hit ? hit.name : null;
+}
+function splitDepthFromId(id) {
+  const m = String(id || '').match(/\/\s*([\d.]+\s*-\s*[\d.]+)\s*$/);
+  return m ? { sid:String(id).trim(), depth:m[1].replace(/\s+/g,'') } : { sid:String(id||'').trim(), depth:'' };
+}
+function parseResult(v) {
+  if (v === null || v === undefined) return { nd:false, num:null, raw:'' };
+  const raw = String(v).trim();
+  if (raw === '' || raw === '—' || raw === '-') return { nd:false, num:null, raw };
+  if (/^nd$/i.test(raw) || /^<\s*/.test(raw) || /^bdl$/i.test(raw)) return { nd:true, num:null, raw };
+  const m = raw.replace(/,/g,'').match(/-?\d+(\.\d+)?/);
+  return { nd:false, num: m ? parseFloat(m[0]) : null, raw };
+}
+function criterionFor(name, settings, overrides) {
+  if (overrides && overrides[name] != null && overrides[name] !== '') {
+    const n = parseFloat(overrides[name]); if (!isNaN(n)) return { type:'max', value:n, source:'Tier 2' };
+  }
+  const a = CRIT_BY_NAME[name];
+  if (!a) return null;
+  if (a.type === 'range') return { type:'range', min:a.range[0], max:a.range[1], source:CRITERIA.label };
+  const idx = LANDUSES.indexOf(settings.landuse);
+  const arr = (settings.texture === 'fine') ? a.fine : a.coarse;
+  if (!arr || idx < 0) return null;
+  return { type:'max', value:arr[idx], source:CRITERIA.label };
+}
+function evalResult(name, rawVal, settings, overrides) {
+  const crit = criterionFor(name, settings, overrides);
+  const p = parseResult(rawVal);
+  if (!crit) return { status:'nocrit', p, crit:null };
+  if (p.nd || p.num == null) return { status:'pass', p, crit };
+  if (crit.type === 'range') {
+    const ex = p.num < crit.min || p.num > crit.max;
+    return { status: ex ? 'exceed' : 'pass', p, crit, ratio:null };
+  }
+  const ex = p.num > crit.value;
+  return { status: ex ? 'exceed' : 'pass', p, crit, ratio: crit.value ? p.num / crit.value : null };
+}
+'use strict';
+/* =====================================================================
+   ReportTech — Phase I and Phase II ESA reports for Retired Environmental.
+   Same accounts and backend as SiteView (siteview-cloud):
+     • reports   → /tenants/{tid}/esaReports/{id}     (settings in esaReports/_settings)
+     • reads SiteView sites, clients and site photos, and LogTech soil projects,
+       borehole logs and lab data (soilProjects / soilLogs / soilAnalytical)
+   A report builds itself from that data: site description, records review,
+   site reconnaissance, APECs, borehole and screening tables, lab results
+   screened against Alberta Tier 1, findings by APEC, conclusions and
+   recommendations. Exports as an editable Word file or a printable PDF and
+   files into the site's "Reports" folder in SiteView.
+   ===================================================================== */
+const BUILD = '2026-12-19a';
+const LS = { rep: 'reporttech.v1.rep', set: 'reporttech.v1.settings', sites: 'reporttech.v1.sites', clients: 'reporttech.v1.clients', users: 'reporttech.v1.users', soil: 'reporttech.v1.soil', ui: 'reporttech.v1.ui' };
+const WRITE_ROLES = ['Provider admin', 'Admin', 'Project manager', 'Field lead'];
+const ISSUE_ROLES = ['Provider admin', 'Admin', 'Project manager'];
+const STATUSES = ['Draft', 'In review', 'Issued'];
+const PCOCS = ['PHCs (F1–F4)', 'BTEX', 'Salinity (EC, SAR, chloride)', 'Metals', 'Glycols', 'Methanol', 'Amines / sulfolane', 'PAHs', 'PCBs'];
+const MEDIA = ['Soil', 'Soil and groundwater', 'Groundwater', 'Surface water / sediment'];
+const RATINGS = ['High', 'Moderate', 'Low'];
+
+/* ---------- little helpers ---------- */
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const num = v => { const n = parseFloat(String(v == null ? '' : v).replace(/[$,\s]/g, '')); return isFinite(n) ? n : 0; };
+const fnum = v => { const n = parseFloat(v); return isFinite(n) ? n : null; };
+const pad = (n, w) => String(n).padStart(w || 2, '0');
+const today = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+const fdate = s => { if (!s) return ''; const d = new Date(String(s).slice(0, 10) + 'T12:00:00'); return isNaN(d) ? String(s) : d.toLocaleDateString('en-CA', { year: 'numeric', month: 'long', day: 'numeric' }); };
+const uid = p => (p || 'x') + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const clone = o => JSON.parse(JSON.stringify(o));
+const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { console.warn('localStorage full', e); } };
+const fileSafe = s => String(s || '').replace(/[^A-Za-z0-9 ._-]+/g, ' ').replace(/\s+/g, ' ').trim();
+const lc = s => String(s || '').toLowerCase();
+const listJoin = a => { a = a.filter(Boolean); return a.length <= 1 ? (a[0] || '') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; };
+const plural = (n, w, ws) => n + ' ' + (n === 1 ? w : (ws || w + 's'));
+function cleanTree(v) {
+  if (Array.isArray(v)) return v.map(cleanTree);
+  if (v && typeof v === 'object') { const o = {}; Object.keys(v).forEach(k => { if (v[k] !== undefined) o[k] = cleanTree(v[k]); }); return o; }
+  return v;
+}
+function getPath(o, p) { return p.split('.').reduce((a, k) => a == null ? a : a[k], o); }
+function setPath(o, p, v) { const ks = p.split('.'); let c = o; ks.slice(0, -1).forEach(k => { if (c[k] == null || typeof c[k] !== 'object') c[k] = /^\d+$/.test(k) ? [] : {}; c = c[k]; }); c[ks[ks.length - 1]] = v; }
+let toastT = null;
+function toast(msg, bad) {
+  let el = $('#toast'); if (el) el.remove();
+  el = document.createElement('div'); el.id = 'toast'; el.className = 'toast' + (bad ? ' bad' : ''); el.textContent = msg;
+  document.body.appendChild(el); clearTimeout(toastT); toastT = setTimeout(() => el.remove(), bad ? 4500 : 2600);
+}
+function openModal(title, body, buttons, wide) {
+  closeModal();
+  const m = document.createElement('div'); m.className = 'modal'; m.id = 'modal';
+  m.innerHTML = `<div class="mb" style="${wide ? 'max-width:860px' : ''}"><div class="mh">${esc(title)}<button data-x>×</button></div><div class="mc">${body}</div><div class="mf"></div></div>`;
+  const f = m.querySelector('.mf');
+  (buttons || [{ label: 'Close', cls: 'btn', fn: closeModal }]).forEach(b => {
+    const el = document.createElement('button'); el.className = b.cls || 'btn'; el.textContent = b.label; el.onclick = b.fn; f.appendChild(el);
+  });
+  m.querySelector('[data-x]').onclick = closeModal;
+  m.addEventListener('click', e => { if (e.target === m) closeModal(); });
+  document.body.appendChild(m);
+  return m;
+}
+function closeModal() { const m = $('#modal'); if (m) m.remove(); }
+const mv = n => { const el = document.querySelector('#modal [name="' + n + '"]'); if (!el) return ''; return el.type === 'checkbox' ? el.checked : el.value.trim(); };
+const opts = (arr, sel) => arr.map(v => `<option${v === sel ? ' selected' : ''}>${esc(v)}</option>`).join('');
+function downloadBlob(name, blob) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 800);
+}
+
+/* ===================================================================== Phase I checklists */
+// Records review — sources a Phase I on an Alberta upstream site normally covers.
+const RECORDS = [
+  ['aerLicence', 'AER licence and well history', 'Licence status, licensee history, spud, rig release, abandonment and surface abandonment dates'],
+  ['aerSpills', 'AER spill and release records', 'Reported releases on or near the lease (FIS / compliance records)'],
+  ['aerCompliance', 'AER inspections and compliance history', 'Inspection results, non-compliances, orders'],
+  ['drillWaste', 'Drilling waste disposal (Directive 050)', 'Disposal method and location — sump, land spray, mix-bury-cover, off-site'],
+  ['pipelines', 'Pipeline and facility licences', 'Flowlines, risers and facilities on or crossing the lease'],
+  ['aerials', 'Historical aerial photographs', 'Years reviewed and lease development over time'],
+  ['aepa', 'Alberta Environment and Protected Areas records', 'ESAR, approvals, reclamation certificates, contaminated-site notifications'],
+  ['titles', 'Land title and surface lease', 'Owner, tenure, caveats, surface lease agreement'],
+  ['soils', 'Topography, soils and geology', 'AGRASID soil series, surficial geology, drainage'],
+  ['waterWells', 'Water well records', 'Alberta Water Well Information Database — wells within 500 m'],
+  ['receptors', 'Sensitive receptors', 'Surface water, wetlands, residences and environmentally sensitive areas nearby'],
+  ['previous', 'Previous reports', 'Earlier ESAs, drilling waste reports, spill close-outs, remediation reports']
+];
+// Site reconnaissance — features and the contaminants each one usually brings.
+const FEATURES = [
+  ['wellhead', 'Wellhead / well centre', ['PHCs (F1–F4)', 'BTEX', 'Salinity (EC, SAR, chloride)']],
+  ['flare', 'Flare pit / burn pit', ['PHCs (F1–F4)', 'BTEX', 'Metals', 'Salinity (EC, SAR, chloride)']],
+  ['sump', 'Drilling sump / mud disposal area', ['Salinity (EC, SAR, chloride)', 'Metals', 'PHCs (F1–F4)']],
+  ['tanks', 'Production tanks / tank berm', ['PHCs (F1–F4)', 'BTEX', 'Salinity (EC, SAR, chloride)']],
+  ['equipment', 'Production equipment (pumpjack, separator, heater)', ['PHCs (F1–F4)', 'BTEX']],
+  ['risers', 'Pipeline risers / flowlines', ['PHCs (F1–F4)', 'BTEX', 'Salinity (EC, SAR, chloride)']],
+  ['chemical', 'Chemical / methanol / glycol storage', ['Methanol', 'Glycols', 'PHCs (F1–F4)']],
+  ['staining', 'Surface staining', ['PHCs (F1–F4)', 'BTEX']],
+  ['vegetation', 'Stressed or bare vegetation', ['Salinity (EC, SAR, chloride)', 'PHCs (F1–F4)']],
+  ['debris', 'Debris, buried waste or fill', ['Metals', 'PHCs (F1–F4)']],
+  ['blowdown', 'Produced water / blowdown area', ['Salinity (EC, SAR, chloride)', 'PHCs (F1–F4)']],
+  ['electrical', 'Electrical equipment / transformer', ['PCBs']],
+  ['erosion', 'Erosion, slumping or ponding', []],
+  ['surfaceWater', 'Surface water or wetland within 100 m', []]
+];
+const FEAT = {}; FEATURES.forEach(f => FEAT[f[0]] = { key: f[0], name: f[1], pcocs: f[2] });
+
+/* ===================================================================== defaults */
+const DEFAULT_SETTINGS = {
+  company: { name: 'Retired Environmental', addr1: 'Thorsby, Alberta', addr2: '', phone: '', email: '', web: 'retiredenviro.com' },
+  prefix: 'ESA', signName: '', signTitle: '', reviewName: '', reviewTitle: '', lab: '',
+  limitations: 'This report has been prepared for the exclusive use of the client named above and the regulatory agencies reviewing the Site. The findings are based on the information available at the time of the assessment, the records that were reasonably accessible, observations made during the site visit and, where applicable, the samples collected and analysed. Conditions between and beyond sampling locations may differ from those encountered, and conditions may change with time. No assessment can eliminate all uncertainty regarding environmental conditions. Any use of this report by a third party, or decisions made on the basis of it, are the responsibility of that party. Should additional information become available, the conclusions of this report should be reviewed and, if necessary, revised.'
+};
+function mergeSettings(o) {
+  const s = clone(DEFAULT_SETTINGS); if (!o) return s;
+  Object.keys(o).forEach(k => { if (k === 'company') s.company = Object.assign({}, s.company, o.company || {}); else if (o[k] !== undefined) s[k] = o[k]; });
+  return s;
+}
+
+/* ===================================================================== state */
+const S = {
+  rep: lsGet(LS.rep, {}), settings: mergeSettings(lsGet(LS.set, null)),
+  sites: lsGet(LS.sites, []), clients: lsGet(LS.clients, []), users: lsGet(LS.users, []), soil: lsGet(LS.soil, {}),
+  view: 'home', param: null, tab: 'details',
+  filter: Object.assign({ status: '', phase: '', q: '' }, lsGet(LS.ui, {}).filter || {})
+};
+const local = () => !Cloud.on || !Cloud.tid;
+const me = () => ({ uid: Cloud.uid || 'local', name: Cloud.name || 'Assessor' });
+const canWrite = () => local() || WRITE_ROLES.includes(Cloud.role);
+const canIssue = () => local() || ISSUE_ROLES.includes(Cloud.role);
+const repList = () => Object.values(S.rep).filter(r => !r._deleted);
+const siteById = id => S.sites.find(s => s.id === id);
+const locked = r => r.status === 'Issued' || !canWrite();
+
+/* ===================================================================== cloud (siteview-cloud) */
+const FIREBASE_CONFIG = {
+  apiKey: 'AIzaSyDiTbVWn-wukeWNnYkhZURj7zEAfs59DYI',
+  authDomain: 'siteview-cloud.firebaseapp.com',
+  projectId: 'siteview-cloud',
+  storageBucket: 'siteview-cloud.firebasestorage.app',
+  messagingSenderId: '456370746902',
+  appId: '1:456370746902:web:51fcacecb3d4bccb9da737'
+};
+let rulesShown = false;
+const Cloud = {
+  on: false, db: null, auth: null, st: null, uid: null, email: null, name: null, role: null, tid: null, profile: null, unsub: [],
+  available() { return !!(window.firebase && firebase.initializeApp && FIREBASE_CONFIG.apiKey); },
+  dot(s) {
+    const el = $('#cloudDot'); if (!el) return;
+    el.className = 'cloud-dot ' + s;
+    el.title = ({ ok: 'Synced', syncing: 'Syncing…', error: 'Sync error — saved on this device', local: 'Local mode — this device only', offline: 'Offline — saved on this device, will sync' })[s] || s;
+  },
+  async init() {
+    if (!this.available()) return false;
+    try {
+      firebase.initializeApp(FIREBASE_CONFIG);
+      this.auth = firebase.auth(); this.db = firebase.firestore();
+      try { this.st = firebase.storage(); } catch (e) { this.st = null; }
+      try { await this.db.enablePersistence({ synchronizeTabs: true }); } catch (e) { /* another tab, or unsupported */ }
+      await this.auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+      this.on = true; return true;
+    } catch (e) { console.error('Firebase init', e); return false; }
+  },
+  async signIn(email, pw) {
+    try { await this.auth.signInWithEmailAndPassword(email.trim(), pw); return {}; }
+    catch (e) {
+      const c = e && e.code || '';
+      if (/invalid-credential|wrong-password|user-not-found|invalid-login/.test(c)) return { error: 'Email or password is not right.' };
+      if (/network/.test(c)) return { error: 'No connection. Sign in once with signal; after that ReportTech works offline.' };
+      return { error: (e && e.message || 'Sign-in failed').replace('Firebase: ', '') };
+    }
+  },
+  async loadProfile(uid) {
+    try { const s = await this.db.collection('users').doc(uid).get(); return s.exists ? Object.assign({ id: uid }, s.data()) : null; }
+    catch (e) { console.warn('profile', e); return lsGet('reporttech.v1.profile.' + uid, null); }
+  },
+  T() { return this.db.collection('tenants').doc(this.tid); },
+  denied(e) { if (e && e.code === 'permission-denied' && !rulesShown) { rulesShown = true; rerender(); } },
+  attach() {
+    this.unsub.forEach(u => { try { u(); } catch (e) {} }); this.unsub = [];
+    this.dot('syncing');
+    this.unsub.push(this.T().collection('esaReports').onSnapshot(q => {
+      const m = {};
+      q.docs.forEach(d => {
+        const o = d.data(); delete o._ts;
+        if (d.id === '_settings') { S.settings = mergeSettings(o); lsSet(LS.set, S.settings); return; }
+        m[d.id] = Object.assign(o, { id: d.id });
+      });
+      Object.values(S.rep).forEach(r => { if (r._local && (!m[r.id] || (r.updated || 0) > (m[r.id].updated || 0))) m[r.id] = r; });
+      // photos waiting to upload live only on this device
+      Object.values(S.rep).forEach(r => { if (m[r.id] && m[r.id] !== r) (r.photos || []).forEach(p => { if (p.data) { const q2 = (m[r.id].photos || []).find(x => x.id === p.id); if (q2) Object.assign(q2, { data: p.data, pending: true }); } }); });
+      S.rep = m; lsSet(LS.rep, m);
+      if (S.pendingOpen && m[S.pendingOpen]) { const id = S.pendingOpen; S.pendingOpen = null; go('edit', id); }
+      this.dot(navigator.onLine ? (q.metadata.hasPendingWrites ? 'syncing' : 'ok') : 'offline');
+      rerender();
+    }, e => { console.warn('reports', e); this.dot('error'); this.denied(e); }));
+  },
+  async write(r) {
+    if (local()) return;
+    const o = cleanTree(clone(r)); delete o._local; o.tenantId = this.tid; o._ts = Date.now();
+    (o.photos || []).forEach(p => { delete p.data; });
+    try { await this.T().collection('esaReports').doc(r.id).set(o); }
+    catch (x) { console.warn('write report', x); this.dot('error'); this.denied(x); throw x; }
+  },
+  async remove(id) { if (!local()) { try { await this.T().collection('esaReports').doc(id).delete(); } catch (e) { console.warn(e); toast('Could not delete on the server', true); } } },
+  async saveSettings() {
+    lsSet(LS.set, S.settings); if (local()) return;
+    try { await this.T().collection('esaReports').doc('_settings').set(Object.assign(cleanTree(clone(S.settings)), { kind: 'settings', tenantId: this.tid, _ts: Date.now() })); }
+    catch (e) { console.warn('settings save', e); this.denied(e); toast('Settings saved on this device only', true); }
+  },
+  async loadSites() {
+    if (local()) return null;
+    const map = d => Object.assign({ id: d.id }, d.data());
+    let docs = null;
+    try { docs = (await this.T().collection('sites').get()).docs.map(map); }
+    catch (e) {
+      if (this.profile && this.profile.unit) { try { docs = (await this.T().collection('sites').where('clientId', '==', this.profile.unit).get()).docs.map(map); } catch (x) { console.warn('sites', x); } }
+      else console.warn('sites', e);
+    }
+    if (!docs) return null;
+    const clients = {};
+    try { (await this.T().collection('clients').get()).forEach(d => { clients[d.id] = d.data(); }); } catch (e) {}
+    if (Object.keys(clients).length) { S.clients = Object.entries(clients).map(([id, c]) => ({ id, name: c.name || 'Client', contact: c.contact || '', email: c.email || '', addr: c.address || c.addr || '' })).sort((a, b) => a.name.localeCompare(b.name)); lsSet(LS.clients, S.clients); }
+    return docs.filter(s => !s.archived).map(s => ({
+      id: s.id, name: s.name || s.uwi || 'Site', lsd: s.lsd || s.surfaceLoc || '', uwi: s.uwi || '', licence: s.licence || '',
+      clientId: s.clientId || '', client: (clients[s.clientId] || {}).name || '', phase: s.phase || '', areaHa: s.areaHa || '',
+      landUse: s.landUse || '', landOwner: s.landOwner || '', type: s.type || 'Wellsite', lat: s.lat, lng: s.lng, accessNotes: s.accessNotes || ''
+    })).sort((a, b) => a.name.localeCompare(b.name));
+  },
+  async loadUsers() {
+    if (local()) return null;
+    try {
+      return (await this.db.collection('users').where('tid', '==', this.tid).get()).docs.map(d => Object.assign({ id: d.id }, d.data()))
+        .filter(u => u.active !== false).map(u => ({ id: u.id, name: u.name || u.email, role: u.role || '', title: u.title || '' })).sort((a, b) => a.name.localeCompare(b.name));
+    } catch (e) { return null; }
+  },
+  /* LogTech data for one site: its soil projects, their borehole logs and lab results. */
+  async loadSoil(siteId) {
+    if (local() || !siteId) return null;
+    const out = { at: Date.now(), projects: [] };
+    try {
+      const ps = (await this.T().collection('soilProjects').where('siteId', '==', siteId).get()).docs.map(d => Object.assign({ id: d.id }, d.data()));
+      for (const p of ps) {
+        let logs = [];
+        try { logs = (await this.T().collection('soilLogs').where('projectId', '==', p.id).get()).docs.map(d => Object.assign({ _id: d.id }, d.data())); } catch (e) { console.warn('soil logs', e); }
+        let an = null;
+        try { const a = await this.T().collection('soilAnalytical').doc(p.id).get(); if (a.exists) an = a.data(); } catch (e) { /* lab rule not published yet */ }
+        logs.forEach(l => (l.intervals || []).forEach(iv => { delete iv.photos; }));   // photos stay in LogTech
+        out.projects.push({ id: p.id, name: p.project || (p.fields || {}).project || 'Soil project', fields: p.fields || {}, logs, an });
+      }
+    } catch (e) { console.warn('soil projects', e); this.denied(e); return null; }
+    return out;
+  },
+  /* Image files already filed against the site in SiteView. */
+  async sitePhotos(siteId) {
+    if (local() || !siteId) return [];
+    try {
+      return (await this.T().collection('docs').where('siteId', '==', siteId).get()).docs.map(d => Object.assign({ id: d.id }, d.data()))
+        .filter(d => /^image\//.test(d.type || '') || /\.(jpe?g|png|webp)$/i.test(d.name || '')).sort((a, b) => (b.at || 0) - (a.at || 0));
+    } catch (e) { console.warn('site photos', e); return []; }
+  },
+  url(docId) { return this.st.ref('tenants/' + this.tid + '/docs/' + docId).getDownloadURL(); },
+  async putFile(docId, blob, meta) {
+    await this.st.ref('tenants/' + this.tid + '/docs/' + docId).put(blob, { contentType: meta.type });
+    await this.T().collection('docs').doc(docId).set(Object.assign({
+      id: docId, tenantId: this.tid, scopeId: null, size: blob.size, by: this.name || this.email || 'ReportTech', at: Date.now(), source: 'reporttech', _ts: Date.now()
+    }, meta));
+    return docId;
+  },
+  siteLog(siteId, text, ref) {
+    if (local() || !siteId) return;
+    const id = uid('lg');
+    this.T().collection('log').doc(id).set({ id, tenantId: this.tid, siteId, text, kind: 'report', ref: ref || null, user: this.name || 'ReportTech', ts: Date.now(), _ts: Date.now() })
+      .catch(e => console.warn('site log', e));
+  },
+  async signOut() { try { await this.auth.signOut(); } catch (e) {} }
+};
+
+/* ===================================================================== saving */
+let saveT = {};
+function saveRep(r, quiet) {
+  r.updated = Date.now(); r.updatedBy = me().name;
+  r._local = true; S.rep[r.id] = r; lsSet(LS.rep, S.rep);
+  clearTimeout(saveT[r.id]);
+  saveT[r.id] = setTimeout(() => {
+    if (local()) return;
+    Cloud.dot('syncing');
+    Cloud.write(r).then(() => { if (S.rep[r.id]) { delete S.rep[r.id]._local; lsSet(LS.rep, S.rep); } Cloud.dot(navigator.onLine ? 'ok' : 'offline'); }).catch(() => {});
+  }, quiet ? 900 : 50);
+}
+function addLog(r, what) { (r.history = r.history || []).push({ at: Date.now(), by: me().name, what }); }
+function retryPending() {
+  Object.values(S.rep).filter(r => r._local).forEach(r => saveRep(r, true));
+  Object.values(S.rep).forEach(r => (r.photos || []).filter(p => p.pending && p.data).forEach(p => uploadPhoto(r, p)));
+}
+
+/* ===================================================================== new reports */
+function nextNumber(phase) {
+  const yr = new Date().getFullYear(); const pre = (S.settings.prefix || 'ESA') + (phase === 'II' ? '2' : '1') + '-' + yr + '-';
+  let max = 0; repList().forEach(r => { if (String(r.number || '').startsWith(pre)) max = Math.max(max, parseInt(String(r.number).slice(pre.length), 10) || 0); });
+  return pre + pad(max + 1, 3);
+}
+function tierLanduse(lu) {
+  lu = lc(lu);
+  if (/industr/.test(lu)) return 'industrial';
+  if (/commerc/.test(lu)) return 'commercial';
+  if (/resid|park/.test(lu)) return 'residential';
+  if (/forest|crown|native|natural|grass/.test(lu)) return 'natural';
+  return 'agricultural';
+}
+function siteSnapshot(s) {
+  return { siteId: s.id, siteName: s.name, lsd: s.lsd, uwi: s.uwi, licence: s.licence, clientId: s.clientId, clientName: s.client,
+    siteType: s.type, areaHa: s.areaHa, landUse: s.landUse, landOwner: s.landOwner, lat: s.lat, lng: s.lng };
+}
+function newReport(phase, site) {
+  const st = S.settings;
+  const r = Object.assign({
+    id: uid('esa'), number: nextNumber(phase), phase, status: 'Draft', rev: 0, title: '',
+    siteId: '', siteName: '', lsd: '', uwi: '', licence: '', clientId: '', clientName: '', siteType: 'Wellsite', areaHa: '', landUse: '', landOwner: '',
+    clientContact: '', date: today(), preparedBy: st.signName || me().name, preparedTitle: st.signTitle || '', reviewedBy: st.reviewName || '', reviewedTitle: st.reviewTitle || '',
+    p1: { visitDate: '', weather: '', snow: 'No', assessor: me().name, records: {}, features: {}, interviews: [], history: '', surround: { N: '', E: '', S: '', W: '' } },
+    p2: { objectives: '', lab: st.lab || '', landuse: 'agricultural', texture: 'coarse', groundwater: '', notes: '', exclude: [] },
+    apecs: [], photos: [], text: {}, linkedP1: '', soilProjectId: '',
+    created: Date.now(), createdBy: me().name, history: [{ at: Date.now(), by: me().name, what: 'Created' }]
+  }, site ? siteSnapshot(site) : {});
+  if (site) r.p2.landuse = tierLanduse(site.landUse);
+  r.title = (phase === 'II' ? 'Phase II' : 'Phase I') + ' Environmental Site Assessment';
+  return r;
+}
+function apecFrom(name, pcocs, source) {
+  return { id: uid('ap'), name, source: source || '', pcocs: (pcocs || []).slice(), media: 'Soil', rating: 'Moderate', rationale: '', holes: [] };
+}
+/* Turn the site visit and records review into suggested APECs (never duplicates one that exists). */
+function suggestApecs(r) {
+  const have = new Set((r.apecs || []).map(a => lc(a.name)));
+  const add = [];
+  FEATURES.forEach(([k, name, pc]) => {
+    const f = (r.p1.features || {})[k];
+    if (!f || f.obs !== 'Yes' || !pc.length || have.has(lc(name))) return;
+    const a = apecFrom(name, pc, 'Site reconnaissance'); a.rationale = f.notes || ''; add.push(a); have.add(lc(name));
+  });
+  RECORDS.forEach(([k, name]) => {
+    const x = (r.p1.records || {})[k];
+    if (!x || !x.issue) return;
+    const nm = name.replace(/ records$/, '') + ' — identified issue';
+    if (have.has(lc(nm))) return;
+    const a = apecFrom(nm, k === 'aerSpills' ? ['PHCs (F1–F4)', 'BTEX', 'Salinity (EC, SAR, chloride)'] : k === 'drillWaste' ? ['Salinity (EC, SAR, chloride)', 'Metals', 'PHCs (F1–F4)'] : ['PHCs (F1–F4)'], 'Records review');
+    a.rationale = x.finding || ''; add.push(a); have.add(lc(nm));
+  });
+  return add;
+}
+
+/* ===================================================================== LogTech data → Phase II */
+function soilFor(r) { return S.soil[r.siteId] || null; }
+function soilProj(r) { const s = soilFor(r); return s ? (s.projects || []).find(p => p.id === r.soilProjectId) || null : null; }
+function holeName(l) { return String((l.header || {}).holeno || l._id || '').trim(); }
+function holeOf(sid, holes) {
+  const norm = x => String(x || '').toUpperCase().replace(/^([A-Z]+)[-\s_]+(\d)/, '$1$2').trim();
+  const s = norm(sid);
+  let best = '';
+  holes.forEach(h => { const n = norm(h); if (n && s.startsWith(n) && !/[0-9A-Z]/.test(s.charAt(n.length)) && n.length > best.length) best = h; });
+  return best;
+}
+const isNum = v => v !== '' && v != null && isFinite(parseFloat(v));
+function p2Data(r) {
+  const proj = soilProj(r);
+  const ex = new Set(r.p2.exclude || []);
+  const logs = proj ? (proj.logs || []).filter(l => !ex.has(l._id)).slice().sort((a, b) => holeName(a).localeCompare(holeName(b), undefined, { numeric: true })) : [];
+  const holes = logs.map(holeName);
+  const settings = { landuse: r.p2.landuse || 'agricultural', texture: r.p2.texture || 'coarse' };
+  const an = proj && proj.an ? proj.an : { samples: [], results: [], overrides: {} };
+  const ov = an.overrides || {};
+  const samples = (an.samples || []).slice().sort((a, b) => String(a.sid).localeCompare(String(b.sid), undefined, { numeric: true }));
+  const seen = {}, present = [];
+  (an.results || []).forEach(x => { if (!seen[x.analyte]) { seen[x.analyte] = 1; present.push(x.analyte); } });
+  const order = CRITERIA.analytes.map(a => a.name);
+  present.sort((a, b) => (order.indexOf(a) < 0 ? 999 : order.indexOf(a)) - (order.indexOf(b) < 0 ? 999 : order.indexOf(b)));
+  const rmap = {}; (an.results || []).forEach(x => { (rmap[x.sid] = rmap[x.sid] || {})[x.analyte] = x.value; });
+  const exceed = [], holeStat = {};
+  holes.forEach(h => holeStat[h] = 'none');
+  samples.forEach(s => {
+    s.hole = holeOf(s.sid, holes);
+    present.forEach(a => {
+      const v = rmap[s.sid] && rmap[s.sid][a]; if (v == null) return;
+      const e = evalResult(a, v, settings, ov);
+      if (s.hole && holeStat[s.hole] === 'none') holeStat[s.hole] = 'pass';
+      if (e.status === 'exceed') { exceed.push({ sid: s.sid, depth: s.depth, hole: s.hole, analyte: a, value: v, crit: e.crit, ratio: e.ratio }); if (s.hole) holeStat[s.hole] = 'exceed'; }
+    });
+  });
+  const dates = logs.map(l => (l.header || {}).date).filter(Boolean).sort();
+  const depths = logs.map(l => num((l.header || {}).depth)).filter(Boolean);
+  const methods = [...new Set(logs.map(l => (l.header || {}).method).filter(Boolean))];
+  const contractors = [...new Set(logs.map(l => (l.header || {}).contractor).filter(Boolean))];
+  const loggers = [...new Set(logs.map(l => (l.header || {}).logged).filter(Boolean))];
+  const screen = [];
+  logs.forEach(l => (l.fieldScreening || []).forEach(f => screen.push({ hole: holeName(l), from: f.from, to: f.to, vapour: f.vapour, ec: f.ec, notes: f.notes || '' })));
+  const fieldSamples = logs.reduce((n, l) => n + (l.samples || []).length, 0);
+  const maxV = screen.filter(x => isNum(x.vapour)).reduce((m, x) => Math.max(m, num(x.vapour)), -1);
+  const maxEC = screen.filter(x => isNum(x.ec)).reduce((m, x) => Math.max(m, num(x.ec)), -1);
+  return { proj, logs, holes, settings, ov, samples, present, rmap, exceed, holeStat, dates, depths, methods, contractors, loggers, screen, fieldSamples, maxV, maxEC };
+}
+function stratSummary(l) {
+  return (l.intervals || []).map(iv => `${num(iv.from).toFixed(1)}–${num(iv.to).toFixed(1)} m: ${String(iv.desc || iv.symbol || '').split(/[.;]/)[0].trim()}`).join('; ');
+}
+function exText(list) {
+  const by = {};
+  list.forEach(x => { const k = x.analyte; (by[k] = by[k] || []).push(x); });
+  return Object.entries(by).map(([a, xs]) => `${a} (${xs.map(x => x.sid + (x.depth && !String(x.sid).includes(x.depth) ? ' at ' + x.depth + ' m' : '')).join(', ')})`).join('; ');
+}
+
+/* ===================================================================== auto text */
+const co = () => S.settings.company.name || 'Retired Environmental';
+const siteRef = r => r.siteName ? `${r.siteName}${r.lsd && !String(r.siteName).includes(r.lsd) ? ' (' + r.lsd + ')' : ''}` : 'the subject site';
+const pcocText = a => listJoin((a.pcocs || []).map(p => p.replace(/ \(.*\)$/, '')));
+const GUIDE = () => 'Alberta Tier 1 guidelines (surface soil, August 2022)';
+
+const AUTO = {
+  intro(r) {
+    const client = r.clientName || 'the client';
+    if (r.phase === 'I') return `${co()} was retained by ${client} to complete a Phase I Environmental Site Assessment (ESA) of ${siteRef(r)} (the Site). The Phase I ESA was completed in general accordance with CSA Standard Z768-01, Phase I Environmental Site Assessment, and the Alberta Environmental Site Assessment Standard.\n\nThe objective of the Phase I ESA was to identify actual and potential environmental contamination at the Site resulting from current and historical activities on and near the Site, and to identify areas of potential environmental concern (APECs) that may warrant further investigation. The scope of work comprised a review of available records, a site reconnaissance, interviews with people knowledgeable about the Site, and this report.`;
+    const p1 = r.linkedP1 && S.rep[r.linkedP1];
+    return `${co()} was retained by ${client} to complete a Phase II Environmental Site Assessment (ESA) of ${siteRef(r)} (the Site). The Phase II ESA was completed in general accordance with CSA Standard Z769-00, Phase II Environmental Site Assessment, and the Alberta Environmental Site Assessment Standard.\n\n${r.p2.objectives || `The objective of the Phase II ESA was to determine whether contaminants of potential concern are present in soil at the Site at concentrations exceeding the applicable guidelines${(r.apecs || []).length ? ', with sampling focused on the areas of potential environmental concern (APECs) identified ' + (p1 ? 'in the Phase I ESA (' + p1.number + ')' : 'for the Site') : ''}.`}`;
+  },
+  site(r) {
+    const bits = [];
+    bits.push(`The Site is a ${lc(r.siteType || 'wellsite')} located at ${r.lsd || '[legal land location]'}${r.uwi ? ', UWI ' + r.uwi : ''}${r.licence ? ', licensed by the Alberta Energy Regulator (AER) under licence ' + r.licence : ''}.`);
+    if (r.areaHa) bits.push(`The lease covers approximately ${r.areaHa} ha.`);
+    if (r.landUse || r.landOwner) bits.push(`Current land use is ${lc(r.landUse || 'not recorded')}${r.landOwner ? ' on ' + lc(r.landOwner) + ' land' : ''}.`);
+    const s = (r.p1 || {}).surround || {};
+    const sur = ['N', 'E', 'S', 'W'].filter(k => s[k]).map(k => ({ N: 'north', E: 'east', S: 'south', W: 'west' })[k] + ': ' + s[k]);
+    let t = bits.join(' ');
+    if (sur.length) t += `\n\nSurrounding land use — ${sur.join('; ')}.`;
+    if (r.p1 && r.p1.history) t += '\n\n' + r.p1.history;
+    return t;
+  },
+  records(r) {
+    const rec = r.p1.records || {};
+    const done = RECORDS.filter(([k]) => rec[k] && rec[k].status === 'Reviewed');
+    const issues = RECORDS.filter(([k]) => rec[k] && rec[k].issue);
+    if (!done.length) return 'The records review is summarized in Table 1.';
+    return `${plural(done.length, 'record source')} ${done.length === 1 ? 'was' : 'were'} reviewed for the Site; the findings are summarized in Table 1. ` +
+      (issues.length ? `The review identified potential environmental concerns related to ${listJoin(issues.map(x => lc(x[1])))}.` : 'The records review did not identify reported releases or other issues of potential environmental concern.');
+  },
+  recon(r) {
+    const p = r.p1; const f = p.features || {};
+    const yes = FEATURES.filter(([k]) => f[k] && f[k].obs === 'Yes');
+    let t = `A site reconnaissance was completed by ${p.assessor || r.preparedBy || 'the assessor'}${p.visitDate ? ' on ' + fdate(p.visitDate) : ''}${p.weather ? ' under ' + lc(p.weather) + ' conditions' : ''}.`;
+    if (p.snow === 'Yes') t += ' Snow cover was present at the time of the visit and limited observation of the ground surface.';
+    t += yes.length ? ` The following features of potential environmental concern were observed: ${listJoin(yes.map(x => lc(x[1])))}. Observations are summarized in Table 2 and the photographic log.` : ' No features of potential environmental concern were observed. Observations are summarized in Table 2 and the photographic log.';
+    if ((p.interviews || []).length) t += `\n\n${plural(p.interviews.length, 'interview')} ${p.interviews.length === 1 ? 'was' : 'were'} completed with people knowledgeable about the Site (Section 5).`;
+    return t;
+  },
+  methods(r) {
+    const d = p2Data(r);
+    if (!d.logs.length) return 'Link the LogTech soil project for this site (Field data tab) to describe the field program.';
+    const span = d.dates.length ? (d.dates[0] === d.dates[d.dates.length - 1] ? 'on ' + fdate(d.dates[0]) : 'between ' + fdate(d.dates[0]) + ' and ' + fdate(d.dates[d.dates.length - 1])) : '';
+    let t = `The field program was completed ${span}. ${plural(d.logs.length, 'borehole')} (${listJoin(d.holes)}) ${d.logs.length === 1 ? 'was' : 'were'} advanced`;
+    if (d.methods.length) t += ` by ${lc(listJoin(d.methods))}`;
+    if (d.contractors.length) t += `, with drilling provided by ${listJoin(d.contractors)}`;
+    if (d.depths.length) t += `, to ${Math.min(...d.depths) === Math.max(...d.depths) ? 'a depth of ' + Math.max(...d.depths).toFixed(1) : 'depths of ' + Math.min(...d.depths).toFixed(1) + ' to ' + Math.max(...d.depths).toFixed(1)} m below ground surface`;
+    t += '.';
+    if (d.loggers.length) t += ` Soil was logged by ${listJoin(d.loggers)} using the ${(soilProj(r) || {}).fields && soilProj(r).fields.standard === 'CCME' ? 'CCME' : 'Unified Soil Classification System (USCS)'} descriptions.`;
+    t += `\n\nSoil samples were collected at regular intervals and at changes in lithology or field evidence of impact${d.fieldSamples ? ' (' + plural(d.fieldSamples, 'sample') + ' in total)' : ''}. ${d.screen.length ? 'Samples were field screened for combustible vapours and electrical conductivity (EC). ' : ''}Selected samples were submitted${r.p2.lab ? ' to ' + r.p2.lab : ' to an accredited laboratory'} for analysis of ${listJoin(d.present.map(lc).length > 6 ? ['petroleum hydrocarbons', 'salinity', 'metals and other parameters as listed in Table 4'] : d.present) || 'the contaminants of potential concern'}. Boreholes were backfilled on completion.`;
+    t += `\n\nResults were compared with the ${GUIDE()} for ${LANDUSE_LABELS[d.settings.landuse].toLowerCase()} land use and ${d.settings.texture}-grained soil${Object.keys(d.ov).length ? ', with site-specific Tier 2 values applied for ' + listJoin(Object.keys(d.ov)) : ''}.`;
+    return t;
+  },
+  results(r) {
+    const d = p2Data(r);
+    if (!d.logs.length) return '';
+    let t = 'Soil stratigraphy encountered in each borehole is summarized in Table 3; borehole logs are provided in the appendices.';
+    if (r.p2.groundwater) t += ' ' + r.p2.groundwater;
+    if (d.screen.length) t += `\n\nField screening results are summarized in Table 3.${d.maxV >= 0 ? ' Combustible vapour readings reached ' + d.maxV + ' ppm.' : ''}${d.maxEC >= 0 ? ' Field EC reached ' + d.maxEC + ' dS/m.' : ''}`;
+    if (!d.samples.length) return t + '\n\nLaboratory results have not been entered yet — import them in LogTech › Lab Data.';
+    t += `\n\n${plural(d.samples.length, 'soil sample')} ${d.samples.length === 1 ? 'was' : 'were'} analysed (Table 4). `;
+    if (!d.exceed.length) t += `All reported concentrations met the ${GUIDE()}.`;
+    else {
+      const hs = [...new Set(d.exceed.map(x => x.hole).filter(Boolean))];
+      t += `Concentrations exceeding the guidelines were reported for ${exText(d.exceed)}${hs.length ? ', in ' + plural(hs.length, 'borehole') + ' (' + listJoin(hs) + ')' : ''}. All other results met the guidelines.`;
+    }
+    return t;
+  },
+  conclusions(r) {
+    const ap = r.apecs || [];
+    if (r.phase === 'I') {
+      if (!ap.length) return 'Based on the records review, site reconnaissance and interviews, no areas of potential environmental concern were identified at the Site.';
+      return `Based on the records review, site reconnaissance and interviews, ${plural(ap.length, 'area')} of potential environmental concern ${ap.length === 1 ? 'was' : 'were'} identified at the Site:\n` +
+        ap.map((a, i) => `• APEC ${i + 1} — ${a.name}${a.pcocs.length ? ' (contaminants of potential concern: ' + pcocText(a) + ')' : ''}`).join('\n');
+    }
+    const d = p2Data(r);
+    if (!d.samples.length) return 'Conclusions will be drafted once laboratory results are available.';
+    if (!d.exceed.length) return `Soil samples collected from ${ap.length ? 'the APECs investigated' : 'the Site'} met the ${GUIDE()} for all parameters analysed. No soil contamination exceeding the applicable guidelines was identified.`;
+    const lines = [];
+    if (ap.length) ap.forEach((a, i) => { const xs = d.exceed.filter(x => (a.holes || []).includes(x.hole)); if (xs.length) lines.push(`• APEC ${i + 1} — ${a.name}: exceedances of ${listJoin([...new Set(xs.map(x => x.analyte))])}.`); });
+    const un = d.exceed.filter(x => !ap.some(a => (a.holes || []).includes(x.hole)));
+    if (un.length) lines.push(`• ${ap.length ? 'Samples not assigned to an APEC (' + listJoin([...new Set(un.map(x => x.sid))]) + ')' : 'Site'}: exceedances of ${listJoin([...new Set(un.map(x => x.analyte))])}.`);
+    return `Soil contamination exceeding the ${GUIDE()} was identified at the Site:\n${lines.join('\n')}`;
+  },
+  recommendations(r) {
+    const ap = r.apecs || [];
+    if (r.phase === 'I') {
+      if (!ap.length) return 'No further environmental investigation is recommended. The Site may proceed to the next stage of closure.';
+      return `A Phase II ESA is recommended to assess soil${ap.some(a => /ground/i.test(a.media)) ? ' and groundwater' : ''} quality in ${ap.length === 1 ? 'the APEC' : 'the APECs'} identified, with analysis for the contaminants of potential concern listed for each.`;
+    }
+    const d = p2Data(r);
+    if (!d.samples.length) return '';
+    if (!d.exceed.length) return 'No further environmental investigation is recommended. The Site may proceed to reclamation and, on completion, an application for a reclamation certificate.';
+    return 'Further delineation of the impacted areas is recommended to define the lateral and vertical extent of the exceedances, followed by remediation (or a Tier 2 or risk management approach where appropriate) before the Site proceeds to reclamation.';
+  },
+  limitations() { return S.settings.limitations; }
+};
+const TEXT_KEYS = { I: ['intro', 'site', 'records', 'recon', 'conclusions', 'recommendations', 'limitations'], II: ['intro', 'site', 'methods', 'results', 'conclusions', 'recommendations', 'limitations'] };
+const TEXT_LABEL = { intro: 'Introduction and objectives', site: 'Site description', records: 'Records review', recon: 'Site reconnaissance', methods: 'Methodology', results: 'Results', conclusions: 'Conclusions', recommendations: 'Recommendations', limitations: 'Limitations' };
+const txt = (r, k) => (r.text && r.text[k] != null) ? r.text[k] : AUTO[k](r);
+
+/* Findings for each APEC in a Phase II. */
+function apecFindings(r, d) {
+  return (r.apecs || []).map((a, i) => {
+    const hs = (a.holes || []).filter(h => d.holes.includes(h));
+    let t;
+    if (!hs.length) t = 'No boreholes have been assigned to this APEC.';
+    else {
+      const xs = d.exceed.filter(x => hs.includes(x.hole));
+      const tested = hs.filter(h => d.holeStat[h] !== 'none');
+      t = `${plural(hs.length, 'borehole')} (${listJoin(hs)}) ${hs.length === 1 ? 'was' : 'were'} advanced in this APEC.`;
+      if (!tested.length) t += ' Laboratory results are not yet available for these boreholes.';
+      else if (!xs.length) t += ` All samples analysed met the ${GUIDE()}.`;
+      else t += ` Exceedances were reported for ${exText(xs)}.`;
+    }
+    return { n: i + 1, name: a.name, text: t };
+  });
+}
+
+/* ===================================================================== report document model
+   One neutral list of blocks feeds both the on-screen / print preview and the Word file:
+   {t:'p', text} {t:'ul', items} {t:'table', no, title, head, rows, widths, note} {t:'img', src, w, h, caption}
+   {t:'photos', items:[{src, caption}]} {t:'sig'} — table cells are strings or {v, ex, b}. */
+function paras(text) {
+  const out = []; let ul = null;
+  String(text || '').split(/\n/).forEach(line => {
+    const l = line.trim();
+    if (/^[•\-*]\s+/.test(l)) { if (!ul) { ul = { t: 'ul', items: [] }; out.push(ul); } ul.items.push(l.replace(/^[•\-*]\s+/, '')); return; }
+    ul = null; if (l) out.push({ t: 'p', text: l });
+  });
+  return out;
+}
+function featRows(r) {
+  const f = r.p1.features || {};
+  return FEATURES.map(([k, name]) => { const x = f[k] || {}; return [name, x.obs ? { v: x.obs, b: x.obs === 'Yes' } : 'Not assessed', x.notes || '']; });
+}
+function recRows(r) {
+  const rec = r.p1.records || {};
+  return RECORDS.map(([k, name]) => { const x = rec[k] || {}; return [name, x.status || 'Pending', x.issue ? { v: (x.finding || 'Issue identified'), b: true } : (x.finding || '')]; });
+}
+function apecRows(r) {
+  return (r.apecs || []).map((a, i) => ['APEC ' + (i + 1), a.name, pcocText(a) || '—', a.media || 'Soil', a.rating || '', a.rationale || a.source || '']);
+}
+function labTables(d) {
+  const per = 7, out = [];
+  for (let i = 0; i < d.samples.length; i += per) {
+    const ss = d.samples.slice(i, i + per);
+    const head = ['Parameter', 'Unit', 'Guideline'].concat(ss.map(s => s.sid + (s.depth && !String(s.sid).includes(s.depth) ? '\n' + s.depth + ' m' : '')));
+    const rows = d.present.map(a => {
+      const c = CRIT_BY_NAME[a]; const crit = criterionFor(a, d.settings, d.ov);
+      const g = crit ? (crit.type === 'range' ? crit.min + '–' + crit.max : String(crit.value) + (crit.source === 'Tier 2' ? ' (T2)' : '')) : '—';
+      return [a, c ? c.unit : '', g].concat(ss.map(s => {
+        const v = d.rmap[s.sid] && d.rmap[s.sid][a]; if (v == null) return '·';
+        return evalResult(a, v, d.settings, d.ov).status === 'exceed' ? { v: String(v), ex: true } : String(v);
+      }));
+    });
+    out.push({ head, rows });
+  }
+  return out;
+}
+/* Site plan from the LogTech borehole coordinates (UTM easting / northing). */
+function sitePlanSvg(d) {
+  const pts = d.logs.map(l => ({ h: holeName(l), e: fnum((l.header || {}).east), n: fnum((l.header || {}).north) })).filter(p => p.e != null && p.n != null && p.e > 1000 && p.n > 1000);
+  if (!pts.length) return null;
+  const W = 900, H = 620, M = 70;
+  let minE = Math.min(...pts.map(p => p.e)), maxE = Math.max(...pts.map(p => p.e)), minN = Math.min(...pts.map(p => p.n)), maxN = Math.max(...pts.map(p => p.n));
+  let span = Math.max(maxE - minE, maxN - minN, 40) * 1.25;
+  const cE = (minE + maxE) / 2, cN = (minN + maxN) / 2;
+  const sc = Math.min(W - 2 * M, H - 2 * M) / span;
+  const X = e => W / 2 + (e - cE) * sc, Y = n => H / 2 - (n - cN) * sc;
+  const bar = [5, 10, 20, 25, 50, 100, 200].find(b => b * sc > 90) || 200;
+  const col = { exceed: '#c0392b', pass: '#1d6b45', none: '#7a7a7a' };
+  let g = `<rect x="0" y="0" width="${W}" height="${H}" fill="#fff"/><rect x="20" y="20" width="${W - 40}" height="${H - 40}" fill="#f7faf8" stroke="#b9c6bd"/>`;
+  // grid
+  for (let i = 1; i < 6; i++) { g += `<line x1="${20 + i * (W - 40) / 6}" y1="20" x2="${20 + i * (W - 40) / 6}" y2="${H - 20}" stroke="#e6ece8"/><line x1="20" y1="${20 + i * (H - 40) / 6}" x2="${W - 20}" y2="${20 + i * (H - 40) / 6}" stroke="#e6ece8"/>`; }
+  pts.forEach(p => {
+    const st = d.holeStat[p.h] || 'none';
+    g += `<circle cx="${X(p.e).toFixed(1)}" cy="${Y(p.n).toFixed(1)}" r="9" fill="${col[st]}" stroke="#fff" stroke-width="2.5"/>`;
+    g += `<text x="${(X(p.e) + 13).toFixed(1)}" y="${(Y(p.n) - 9).toFixed(1)}" font-family="Arial" font-size="17" font-weight="700" fill="#16241c">${esc(p.h)}</text>`;
+  });
+  // north arrow + scale + legend
+  g += `<g transform="translate(${W - 70},60)"><path d="M0,-28 L11,12 L0,4 L-11,12 Z" fill="#16241c"/><text x="0" y="32" text-anchor="middle" font-family="Arial" font-size="16" font-weight="700">N</text></g>`;
+  g += `<g transform="translate(40,${H - 44})"><rect x="0" y="0" width="${(bar * sc / 2).toFixed(1)}" height="8" fill="#16241c"/><rect x="${(bar * sc / 2).toFixed(1)}" y="0" width="${(bar * sc / 2).toFixed(1)}" height="8" fill="#fff" stroke="#16241c"/><text x="0" y="-6" font-family="Arial" font-size="13">0</text><text x="${(bar * sc).toFixed(1)}" y="-6" font-family="Arial" font-size="13" text-anchor="end">${bar} m</text></g>`;
+  const lg = [['exceed', 'Exceeds guideline'], ['pass', 'Meets guideline'], ['none', 'Not analysed']];
+  g += `<g transform="translate(${W - 230},${H - 100})"><rect x="-12" y="-18" width="210" height="88" fill="#fff" stroke="#b9c6bd"/>` + lg.map((x, i) => `<circle cx="0" cy="${i * 24}" r="7" fill="${col[x[0]]}"/><text x="16" y="${i * 24 + 5}" font-family="Arial" font-size="14">${x[1]}</text>`).join('') + '</g>';
+  return { svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${g}</svg>`, w: W, h: H };
+}
+
+function buildModel(r) {
+  const st = S.settings, c = st.company;
+  const m = { r, title: r.title || (r.phase === 'II' ? 'Phase II' : 'Phase I') + ' Environmental Site Assessment', sections: [], appendices: [] };
+  const sec = (title, blocks) => { m.sections.push({ n: m.sections.length + 1, title, blocks: blocks.filter(Boolean) }); };
+  m.cover = { site: r.siteName || 'Site', loc: [r.lsd, r.uwi ? 'UWI ' + r.uwi : '', r.licence ? 'AER licence ' + r.licence : ''].filter(Boolean).join(' · '),
+    client: r.clientName || '', contact: r.clientContact || '', company: c.name, addr: [c.addr1, c.addr2].filter(Boolean).join(', '), contactLine: [c.phone, c.email, c.web].filter(Boolean).join(' · '),
+    number: r.number + (r.rev ? ' rev ' + r.rev : ''), date: fdate(r.date), status: r.status };
+  const sig = { t: 'sig', prep: [r.preparedBy, r.preparedTitle], rev: [r.reviewedBy, r.reviewedTitle] };
+  if (r.phase === 'I') {
+    sec('Introduction', paras(txt(r, 'intro')));
+    sec('Site description', paras(txt(r, 'site')));
+    sec('Records review', paras(txt(r, 'records')).concat([{ t: 'table', no: 1, title: 'Records review', head: ['Source', 'Status', 'Findings'], widths: [30, 13, 57], rows: recRows(r) }]));
+    sec('Site reconnaissance', paras(txt(r, 'recon')).concat([{ t: 'table', no: 2, title: 'Site reconnaissance observations', head: ['Feature', 'Observed', 'Notes'], widths: [34, 12, 54], rows: featRows(r) }]));
+    const iv = r.p1.interviews || [];
+    sec('Interviews', iv.length ? iv.map(x => ({ t: 'p', text: `${x.name || 'Interviewee'}${x.role ? ' (' + x.role + ')' : ''}${x.date ? ', ' + fdate(x.date) : ''}: ${x.summary || ''}` })) : [{ t: 'p', text: 'No interviews were completed.' }]);
+    sec('Areas of potential environmental concern', (r.apecs || []).length
+      ? [{ t: 'p', text: `${plural(r.apecs.length, 'APEC')} ${r.apecs.length === 1 ? 'was' : 'were'} identified and ${r.apecs.length === 1 ? 'is' : 'are'} summarized in Table 3.` }, { t: 'table', no: 3, title: 'Areas of potential environmental concern', head: ['APEC', 'Area', 'Contaminants of potential concern', 'Media', 'Rating', 'Rationale'], widths: [9, 20, 24, 12, 10, 25], rows: apecRows(r) }]
+      : [{ t: 'p', text: 'No APECs were identified.' }]);
+  } else {
+    const d = p2Data(r);
+    const p1 = r.linkedP1 && S.rep[r.linkedP1];
+    const bg = paras(txt(r, 'site'));
+    if (p1) bg.push({ t: 'p', text: `A Phase I ESA of the Site (${p1.number}, ${fdate(p1.date)}) identified ${plural((p1.apecs || []).length, 'APEC')}. The APECs investigated by this Phase II ESA are summarized in Table 1.` });
+    bg.push({ t: 'table', no: 1, title: 'Areas of potential environmental concern investigated', head: ['APEC', 'Area', 'Contaminants of potential concern', 'Boreholes'], widths: [10, 30, 35, 25],
+      rows: (r.apecs || []).length ? r.apecs.map((a, i) => ['APEC ' + (i + 1), a.name, pcocText(a) || '—', listJoin(a.holes || []) || '—']) : [['—', 'Site-wide assessment', 'As analysed', listJoin(d.holes) || '—']] });
+    sec('Introduction', paras(txt(r, 'intro')));
+    sec('Site description and background', bg);
+    const bt = d.logs.map(l => { const h = l.header || {}; return [holeName(l), h.date ? fdate(h.date) : '', h.depth ? num(h.depth).toFixed(1) : '', h.method || '', (h.east && h.north) ? h.east + ' E\n' + h.north + ' N' : '', String((l.samples || []).length)]; });
+    sec('Methodology', paras(txt(r, 'methods')).concat(d.logs.length ? [{ t: 'table', no: 2, title: 'Borehole summary', head: ['Borehole', 'Date', 'Depth (m)', 'Method', 'Coordinates', 'Samples'], widths: [12, 18, 11, 22, 25, 12], rows: bt }] : []));
+    const res = paras(txt(r, 'results'));
+    if (d.logs.length) {
+      const sv = {}; d.screen.forEach(x => { const o = sv[x.hole] = sv[x.hole] || { v: -1, e: -1 }; if (isNum(x.vapour)) o.v = Math.max(o.v, num(x.vapour)); if (isNum(x.ec)) o.e = Math.max(o.e, num(x.ec)); });
+      res.push({ t: 'table', no: 3, title: 'Stratigraphy and field screening', head: ['Borehole', 'Stratigraphy', 'Max. vapour (ppm)', 'Max. EC (dS/m)'], widths: [12, 60, 14, 14],
+        rows: d.logs.map(l => { const h = holeName(l); const o = sv[h] || { v: -1, e: -1 }; return [h, stratSummary(l) || '—', o.v >= 0 ? String(o.v) : '—', o.e >= 0 ? String(o.e) : '—']; }) });
+    }
+    labTables(d).forEach((tb, i, all) => res.push({ t: 'table', no: '4' + (all.length > 1 ? String.fromCharCode(97 + i) : ''), title: 'Soil analytical results', head: tb.head, rows: tb.rows, wide: true,
+      note: `Guideline: ${GUIDE()}, ${LANDUSE_LABELS[d.settings.landuse]} land use, ${d.settings.texture}-grained soil. Shaded bold values exceed the guideline. "<" or ND = below detection limit. (T2) = Tier 2 value.` }));
+    const plan = sitePlanSvg(d);
+    if (plan) res.push({ t: 'img', svg: plan.svg, w: plan.w, h: plan.h, caption: 'Figure 1 — Borehole locations and analytical results' });
+    sec('Results', res);
+    const fd = apecFindings(r, d);
+    sec('Discussion by APEC', fd.length ? fd.reduce((a, f) => a.concat([{ t: 'p', text: `APEC ${f.n} — ${f.name}`, b: true }, { t: 'p', text: f.text }]), []) : [{ t: 'p', text: 'No APECs were defined; results are discussed for the Site as a whole in Section 4.' }]);
+  }
+  sec('Conclusions', paras(txt(r, 'conclusions')));
+  sec('Recommendations', paras(txt(r, 'recommendations')));
+  sec('Limitations', paras(txt(r, 'limitations')));
+  sec('Closure', [{ t: 'p', text: `We trust this report meets your requirements. Please contact the undersigned with any questions.` }, sig]);
+  const ph = (r.photos || []).filter(p => p.url || p.data);
+  if (ph.length) m.appendices.push({ title: 'Photographic log', blocks: [{ t: 'photos', items: ph.map((p, i) => ({ src: p.data || p.url, caption: `Photo ${i + 1}${p.date ? ' (' + fdate(p.date) + ')' : ''} — ${p.caption || ''}` })) }] });
+  if (r.phase === 'II' && p2Data(r).logs.length) m.appendices.push({ title: 'Borehole logs', blocks: [{ t: 'p', text: `Borehole logs for ${listJoin(p2Data(r).holes)} were prepared in LogTech and are attached to this appendix.` }] });
+  return m;
+}
+
+/* ---------- HTML (screen + print) ---------- */
+function cellHtml(c) { if (c && typeof c === 'object') return `<td class="${c.ex ? 'ex' : ''}${c.b ? ' b' : ''}">${esc(c.v).replace(/\n/g, '<br>')}</td>`; return `<td>${esc(c).replace(/\n/g, '<br>')}</td>`; }
+function blockHtml(b) {
+  if (b.t === 'p') return `<p${b.b ? ' class="b"' : ''}>${esc(b.text)}</p>`;
+  if (b.t === 'ul') return `<ul>${b.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul>`;
+  if (b.t === 'table') return `<div class="tcap">Table ${b.no} — ${esc(b.title)}</div><div class="twrap"><table class="${b.wide ? 'wide' : ''}"><thead><tr>${b.head.map((h, i) => `<th style="${b.widths ? 'width:' + b.widths[i] + '%' : ''}">${esc(h).replace(/\n/g, '<br>')}</th>`).join('')}</tr></thead><tbody>${b.rows.map(row => `<tr>${row.map(cellHtml).join('')}</tr>`).join('')}</tbody></table></div>${b.note ? `<div class="tnote">${esc(b.note)}</div>` : ''}`;
+  if (b.t === 'img') return `<figure>${b.svg || `<img src="${esc(b.src)}">`}<figcaption>${esc(b.caption)}</figcaption></figure>`;
+  if (b.t === 'photos') return `<div class="phgrid">${b.items.map(p => `<figure><img src="${esc(p.src)}" loading="lazy"><figcaption>${esc(p.caption)}</figcaption></figure>`).join('')}</div>`;
+  if (b.t === 'sig') return `<div class="sig"><div><b>Prepared by</b><span>${esc(b.prep[0] || '')}</span><span>${esc(b.prep[1] || '')}</span></div><div><b>Reviewed by</b><span>${esc(b.rev[0] || '')}</span><span>${esc(b.rev[1] || '')}</span></div></div>`;
+  return '';
+}
+function reportHtml(m) {
+  const c = m.cover;
+  let h = `<div class="rpt"><section class="cover"><img src="${LOGO_BIG}" alt=""><div class="ctitle">${esc(m.title)}</div><div class="csite">${esc(c.site)}</div><div class="cloc">${esc(c.loc)}</div>
+    ${c.client ? `<div class="cfor">Prepared for<br><b>${esc(c.client)}</b>${c.contact ? '<br>' + esc(c.contact) : ''}</div>` : ''}
+    <div class="cby">Prepared by<br><b>${esc(c.company)}</b><br>${esc(c.addr)}${c.contactLine ? '<br>' + esc(c.contactLine) : ''}</div>
+    <div class="cno">${esc(c.number)} · ${esc(c.date)}${c.status !== 'Issued' ? ' · <span class="drf">' + esc(c.status.toUpperCase()) + '</span>' : ''}</div></section>`;
+  h += `<section class="toc"><h3>Contents</h3>${m.sections.map(s => `<div>${s.n}. ${esc(s.title)}</div>`).join('')}${m.appendices.map((a, i) => `<div>Appendix ${String.fromCharCode(65 + i)} — ${esc(a.title)}</div>`).join('')}</section>`;
+  m.sections.forEach(s => { h += `<section><h2>${s.n}. ${esc(s.title)}</h2>${s.blocks.map(blockHtml).join('')}</section>`; });
+  m.appendices.forEach((a, i) => { h += `<section class="appx"><h2>Appendix ${String.fromCharCode(65 + i)} — ${esc(a.title)}</h2>${a.blocks.map(blockHtml).join('')}</section>`; });
+  return h + '</div>';
+}
+
+/* ---------- Word (.docx) ---------- */
+const GREEN = '1D6B45';
+function dataUrlBytes(u) { const b = atob(u.split(',')[1]); const a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; }
+async function svgToPng(svg, w, h) {
+  const img = new Image(); const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+  await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = url; });
+  const cv = document.createElement('canvas'); cv.width = w * 2; cv.height = h * 2; const g = cv.getContext('2d'); g.scale(2, 2); g.drawImage(img, 0, 0, w, h);
+  URL.revokeObjectURL(url); return dataUrlBytes(cv.toDataURL('image/png'));
+}
+async function srcBytes(src) {
+  if (/^data:/.test(src)) { const bytes = dataUrlBytes(src); const dim = await imgDims(src); return Object.assign({ data: bytes }, dim); }
+  const res = await fetch(src); if (!res.ok) throw new Error('image ' + res.status);
+  const blob = await res.blob(); const bytes = new Uint8Array(await blob.arrayBuffer());
+  const u = URL.createObjectURL(blob); const dim = await imgDims(u); URL.revokeObjectURL(u); return Object.assign({ data: bytes }, dim);
+}
+function imgDims(src) { return new Promise(ok => { const i = new Image(); i.onload = () => ok({ w: i.naturalWidth, h: i.naturalHeight }); i.onerror = () => ok({ w: 4, h: 3 }); i.src = src; }); }
+/* Fetch every picture the model needs; the result is handed to docxFromModel. */
+async function prepImages(m) {
+  const imgs = { logo: Object.assign({ data: dataUrlBytes(LOGO_BIG) }, await imgDims(LOGO_BIG)) };
+  let miss = 0;
+  for (const s of m.sections.concat(m.appendices)) for (const b of s.blocks) {
+    if (b.t === 'img' && b.svg) { try { imgs[b.caption] = { data: await svgToPng(b.svg, b.w, b.h), w: b.w, h: b.h }; } catch (e) { miss++; } }
+    if (b.t === 'photos') for (const p of b.items) { try { imgs[p.src] = await srcBytes(p.src); } catch (e) { miss++; } }
+  }
+  return { imgs, miss };
+}
+function docxFromModel(m, D, imgs) {
+  const { Document, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, ShadingType, AlignmentType, HeadingLevel, ImageRun, Header, Footer, PageNumber, PageBreak, BorderStyle, PageOrientation, TabStopType } = D;
+  const c = m.cover;
+  const run = (text, o) => new TextRun(Object.assign({ text: String(text == null ? '' : text) }, o || {}));
+  const lines = (text, o) => String(text == null ? '' : text).split('\n').map((t, i) => new TextRun(Object.assign({ text: t, break: i ? 1 : 0 }, o || {})));
+  const P = (text, o) => new Paragraph(Object.assign({ children: lines(text, (o || {}).run), spacing: { after: 120, line: 276 } }, o || {}));
+  const fit = (im, maxW, maxH) => { const k = Math.min(maxW / im.w, (maxH || 9e9) / im.h, 1e9); return { width: Math.round(im.w * k), height: Math.round(im.h * k) }; };
+  const pic = (im, maxW, maxH) => new ImageRun({ data: im.data, transformation: fit(im, maxW, maxH) });
+  const border = { style: BorderStyle.SINGLE, size: 4, color: 'B9C6BD' };
+  const borders = { top: border, bottom: border, left: border, right: border };
+  function table(b) {
+    const small = b.wide ? 15 : 17;
+    const hdr = new TableRow({ tableHeader: true, children: b.head.map((h, i) => new TableCell({ borders, shading: { fill: GREEN, type: ShadingType.CLEAR, color: 'auto' }, width: b.widths ? { size: b.widths[i], type: WidthType.PERCENTAGE } : undefined,
+      margins: { top: 40, bottom: 40, left: 70, right: 70 }, children: [new Paragraph({ children: lines(h, { bold: true, color: 'FFFFFF', size: small }) })] })) });
+    const rows = b.rows.map(row => new TableRow({ cantSplit: true, children: row.map((cl, i) => {
+      const o = cl && typeof cl === 'object' ? cl : { v: cl };
+      return new TableCell({ borders, shading: o.ex ? { fill: 'F6D5D1', type: ShadingType.CLEAR, color: 'auto' } : undefined, width: b.widths ? { size: b.widths[i], type: WidthType.PERCENTAGE } : undefined,
+        margins: { top: 30, bottom: 30, left: 70, right: 70 }, children: [new Paragraph({ children: lines(o.v, { bold: !!(o.ex || o.b), color: o.ex ? 'A61B12' : undefined, size: small }) })] });
+    }) }));
+    const out = [new Paragraph({ keepNext: true, spacing: { before: 160, after: 80 }, children: [run(`Table ${b.no} — ${b.title}`, { bold: true, color: GREEN, size: 19 })] }),
+      new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows: [hdr].concat(rows) })];
+    if (b.note) out.push(new Paragraph({ spacing: { before: 60, after: 160 }, children: [run(b.note, { italics: true, size: 16, color: '555555' })] }));
+    else out.push(new Paragraph({ spacing: { after: 120 }, children: [] }));
+    return out;
+  }
+  function blocks(bs) {
+    const out = [];
+    bs.forEach(b => {
+      if (b.t === 'p') out.push(P(b.text, { run: { bold: !!b.b }, keepNext: !!b.b }));
+      else if (b.t === 'ul') b.items.forEach(i => out.push(new Paragraph({ bullet: { level: 0 }, spacing: { after: 80 }, children: [run(i)] })));
+      else if (b.t === 'table') out.push(...table(b));
+      else if (b.t === 'img') { const im = imgs[b.caption]; if (im) out.push(new Paragraph({ alignment: AlignmentType.CENTER, keepNext: true, children: [pic(im, 600, 420)] })); out.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 200 }, children: [run(b.caption, { italics: true, size: 18 })] })); }
+      else if (b.t === 'photos') b.items.forEach(p => { const im = imgs[p.src]; if (im) out.push(new Paragraph({ alignment: AlignmentType.CENTER, keepNext: true, spacing: { before: 120 }, children: [pic(im, 560, 360)] })); out.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 200 }, children: [run(p.caption, { size: 18, italics: true })] })); });
+      else if (b.t === 'sig') {
+        const cell = (lbl, nm) => new TableCell({ borders: { top: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' }, bottom: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' }, left: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' }, right: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' } }, width: { size: 50, type: WidthType.PERCENTAGE },
+          children: [new Paragraph({ spacing: { before: 200 }, children: [run(lbl, { bold: true })] }), new Paragraph({ spacing: { before: 720 }, border: { top: { style: BorderStyle.SINGLE, size: 6, color: '333333', space: 4 } }, children: [run(nm[0] || ' ')] }), new Paragraph({ children: [run(nm[1] || ' ', { size: 18, color: '555555' })] })] });
+        out.push(new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows: [new TableRow({ children: [cell('Prepared by', b.prep), cell('Reviewed by', b.rev)] })] }));
+      }
+    });
+    return out;
+  }
+  const H = (t) => new Paragraph({ heading: HeadingLevel.HEADING_1, spacing: { before: 280, after: 120 }, keepNext: true, children: [run(t)] });
+  // cover
+  const cover = [
+    new Paragraph({ spacing: { before: 600, after: 400 }, children: [pic(imgs.logo, 260)] }),
+    new Paragraph({ spacing: { after: 200 }, children: [run(m.title, { bold: true, size: 44, color: GREEN })] }),
+    new Paragraph({ children: [run(c.site, { bold: true, size: 30 })] }),
+    new Paragraph({ spacing: { after: 600 }, children: [run(c.loc, { size: 22, color: '555555' })] })
+  ];
+  if (c.client) cover.push(new Paragraph({ children: [run('Prepared for', { size: 20, color: '555555' })] }), new Paragraph({ spacing: { after: 300 }, children: [run(c.client, { bold: true, size: 24 })].concat(c.contact ? [run(c.contact, { break: 1, size: 20 })] : []) }));
+  cover.push(new Paragraph({ children: [run('Prepared by', { size: 20, color: '555555' })] }),
+    new Paragraph({ spacing: { after: 600 }, children: [run(c.company, { bold: true, size: 24 }), run(c.addr, { break: 1, size: 20 })].concat(c.contactLine ? [run(c.contactLine, { break: 1, size: 20 })] : []) }),
+    new Paragraph({ children: [run(c.number + '  ·  ' + c.date, { bold: true, size: 22 })].concat(c.status !== 'Issued' ? [run('   ' + c.status.toUpperCase(), { bold: true, size: 22, color: 'B42318' })] : []) }));
+  const toc = [new Paragraph({ pageBreakBefore: true, spacing: { after: 200 }, children: [run('Contents', { bold: true, size: 28, color: GREEN })] })]
+    .concat(m.sections.map(s => new Paragraph({ spacing: { after: 60 }, children: [run(s.n + '.  ' + s.title)] })))
+    .concat(m.appendices.map((a, i) => new Paragraph({ spacing: { after: 60 }, children: [run('Appendix ' + String.fromCharCode(65 + i) + ' — ' + a.title)] })));
+  const body = [];
+  m.sections.forEach((s, i) => { if (i === 0) body.push(new Paragraph({ children: [new PageBreak()] })); body.push(H(s.n + '.  ' + s.title)); body.push(...blocks(s.blocks)); });
+  m.appendices.forEach((a, i) => { body.push(new Paragraph({ children: [new PageBreak()] })); body.push(H('Appendix ' + String.fromCharCode(65 + i) + ' — ' + a.title)); body.push(...blocks(a.blocks)); });
+  const header = new Header({ children: [new Paragraph({ tabStops: [{ type: TabStopType.RIGHT, position: 9360 }], border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: GREEN, space: 4 } },
+    children: [run(m.title + ' — ' + c.site, { size: 16, color: '555555' }), run('\t' + c.number, { size: 16, color: '555555' })] })] });
+  const footer = new Footer({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ children: [c.company + '   ·   Page ', PageNumber.CURRENT, ' of ', PageNumber.TOTAL_PAGES], size: 16, color: '777777' })] })] });
+  return new Document({
+    creator: c.company, title: m.title + ' — ' + c.site, description: c.number,
+    styles: { default: { document: { run: { font: 'Calibri', size: 21 } } },
+      paragraphStyles: [{ id: 'Heading1', name: 'Heading 1', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { bold: true, size: 26, color: GREEN, font: 'Calibri' } }] },
+    sections: [
+      { properties: { page: { size: { width: 12240, height: 15840 }, margin: { top: 1080, bottom: 1080, left: 1260, right: 1260 } } }, children: cover },
+      { properties: { page: { size: { width: 12240, height: 15840 }, margin: { top: 1080, bottom: 1080, left: 1260, right: 1260 } } }, headers: { default: header }, footers: { default: footer }, children: toc.concat(body) }
+    ]
+  });
+}
+async function buildDocxBlob(r) {
+  if (!window.docx) throw new Error('The Word library did not load — check the connection and try again.');
+  const m = buildModel(r);
+  const { imgs, miss } = await prepImages(m);
+  const doc = docxFromModel(m, window.docx, imgs);
+  return { blob: await window.docx.Packer.toBlob(doc), miss };
+}
+const docName = r => fileSafe(`${r.number}${r.rev ? ' rev ' + r.rev : ''} - Phase ${r.phase} ESA - ${r.siteName || 'Site'}`) + '.docx';
+
+/* ===================================================================== rendering */
+function editing() { const a = document.activeElement; return a && $('#main').contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && a.type !== 'checkbox'; }
+let rrT = null;
+function rerender() { clearTimeout(rrT); rrT = setTimeout(() => { if (!editing() && !$('#modal')) render(); }, 60); }
+function go(view, param, tab) {
+  if (view === 'new') return newDialog();
+  S.view = view; S.param = param == null ? null : param; if (tab) S.tab = tab; else if (view === 'edit') S.tab = 'details';
+  render(); window.scrollTo(0, 0);
+  try { history.replaceState(null, '', '#' + view + (param ? '/' + param : '')); } catch (e) {}
+  if (view === 'edit') { const r = cur(); if (r && r.phase === 'II' && r.siteId) { if (soilFor(r)) { if (!r.soilProjectId) { autoProject(r); render(); } } else refreshSoil(r, true); } }
+}
+function render() {
+  $$('[data-nav]').forEach(b => b.classList.toggle('on', b.dataset.nav === S.view || (S.view === 'edit' && b.dataset.nav === 'list')));
+  const m = $('#main');
+  let h = '';
+  if (rulesShown) h += `<div class="banner bad"><b>SiteView refused ReportTech's records.</b> The updated Firestore and Storage rules (esaReports, reporttech_ files) need publishing in the siteview-cloud console. Everything is kept on this device until then.</div>`;
+  if (!canWrite()) h += `<div class="banner info">Your SiteView role (<b>${esc(Cloud.role || 'Viewer')}</b>) can read reports but not change them.</div>`;
+  const v = S.view;
+  h += v === 'list' ? viewList() : v === 'edit' ? viewEdit() : v === 'sites' ? viewSites() : v === 'more' ? viewMore() : viewHome();
+  m.innerHTML = h;
+  $$('#main textarea.inp').forEach(autoGrow);
+}
+function autoGrow(t) { t.style.height = 'auto'; t.style.height = Math.min(900, t.scrollHeight + 2) + 'px'; }
+const pill = s => `<span class="pill ${esc(String(s).replace(/\s/g, ''))}">${esc(s)}</span>`;
+const ptag = p => `<span class="tag P${p}">Phase ${p}</span>`;
+function repRow(r) {
+  let note = '';
+  if (r.phase === 'II' && soilFor(r)) { const d = p2Data(r); if (d.samples.length) note = d.exceed.length ? `<span class="pill exc">${plural(d.exceed.length, 'exceedance')}</span>` : '<span class="pill ok">Meets Tier 1</span>'; }
+  if (r.phase === 'I') note = `<span class="pill">${plural((r.apecs || []).length, 'APEC')}</span>`;
+  return `<div class="row" data-act="open" data-id="${r.id}">${ptag(r.phase)}<div class="mid"><div class="t1">${esc(r.siteName || 'No site')}</div><div class="t2">${esc(r.number)}${r.rev ? ' rev ' + r.rev : ''} · ${esc(r.clientName || '')} · ${fdate(r.date)}</div></div>${note}${pill(r.status)}</div>`;
+}
+
+/* ---------- dashboard ---------- */
+function viewHome() {
+  const all = repList(), yr = String(new Date().getFullYear());
+  const n = s => all.filter(r => r.status === s).length;
+  const issuedYr = all.filter(r => r.status === 'Issued' && String(r.issuedDate || r.date || '').startsWith(yr)).length;
+  const review = all.filter(r => r.status === 'In review');
+  const mine = all.filter(r => r.status === 'Draft').sort((a, b) => (b.updated || 0) - (a.updated || 0)).slice(0, 8);
+  return `<h1>ESA reports</h1>
+  <div class="stats"><div class="stat"><div class="n">${n('Draft')}</div><div class="l">Drafts</div></div><div class="stat"><div class="n">${review.length}</div><div class="l">In review</div></div>
+  <div class="stat"><div class="n">${issuedYr}</div><div class="l">Issued ${yr}</div></div><div class="stat"><div class="n">${new Set(all.map(r => r.siteId).filter(Boolean)).size}</div><div class="l">Sites</div></div></div>
+  <div class="btns" style="margin:10px 0 4px">${canWrite() ? '<button class="btn pri" data-act="new" data-ph="I">+ Phase I ESA</button><button class="btn pri" data-act="new" data-ph="II">+ Phase II ESA</button>' : ''}<button class="btn" data-nav="sites">Site portfolio</button></div>
+  ${review.length ? `<h2>Waiting for review</h2><div class="card">${review.map(repRow).join('')}</div>` : ''}
+  <h2>Drafts in progress</h2><div class="card">${mine.length ? mine.map(repRow).join('') : '<div class="empty">No drafts. Start a Phase I or Phase II above — pick a SiteView site and the report fills itself from what is already recorded.</div>'}</div>`;
+}
+function viewList() {
+  const f = S.filter, q = lc(f.q);
+  const list = repList().filter(r => (!f.status || r.status === f.status) && (!f.phase || r.phase === f.phase) && (!q || lc([r.number, r.siteName, r.clientName, r.lsd, r.uwi].join(' ')).includes(q)))
+    .sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  return `<h1>Reports</h1><div class="card"><div class="card-b grid3" style="padding-bottom:2px">
+    <div class="fld"><input class="inp" data-flt="q" placeholder="Search site, UWI, client, number" value="${esc(f.q)}"></div>
+    <div class="fld"><select class="inp" data-flt="status"><option value="">All statuses</option>${opts(STATUSES, f.status)}</select></div>
+    <div class="fld"><select class="inp" data-flt="phase"><option value="">Phase I and II</option><option value="I"${f.phase === 'I' ? ' selected' : ''}>Phase I</option><option value="II"${f.phase === 'II' ? ' selected' : ''}>Phase II</option></select></div></div></div>
+  <div class="card">${list.length ? list.map(repRow).join('') : '<div class="empty">No reports match.</div>'}</div>`;
+}
+/* Closure-style portfolio: every site with its ESA status at a glance. */
+function viewSites() {
+  const by = {}; repList().forEach(r => { if (r.siteId) (by[r.siteId] = by[r.siteId] || []).push(r); });
+  const last = (rs, ph) => rs.filter(r => r.phase === ph).sort((a, b) => (b.updated || 0) - (a.updated || 0))[0];
+  const sites = S.sites.slice().sort((a, b) => ((by[b.id] || []).length - (by[a.id] || []).length) || a.name.localeCompare(b.name));
+  const cell = r => r ? `<a data-act="open" data-id="${r.id}">${pill(r.status)}</a>` : '<span class="soft">—</span>';
+  const result = r => { if (!r) return ''; if (r.phase === 'I') return plural((r.apecs || []).length, 'APEC'); if (!soilFor(r)) return ''; const d = p2Data(r); return !d.samples.length ? 'No lab data' : d.exceed.length ? `<b class="red">${plural(d.exceed.length, 'exceedance')}</b>` : '<b class="grn">Meets Tier 1</b>'; };
+  return `<h1>Site portfolio</h1><p class="hint" style="margin:-4px 2px 10px">Every SiteView site with its latest Phase I and Phase II report.</p>
+  <div class="card"><div class="prow hd"><div>Site</div><div>Phase I</div><div>Phase II</div><div>Result</div><div></div></div>
+  ${sites.length ? sites.map(s => { const rs = by[s.id] || []; const a = last(rs, 'I'), b = last(rs, 'II'); return `<div class="prow"><div><b>${esc(s.name)}</b><div class="soft">${esc([s.lsd, s.client].filter(Boolean).join(' · '))}</div></div><div>${cell(a)}</div><div>${cell(b)}</div><div>${result(b) || result(a)}</div><div>${canWrite() ? `<button class="btn sm" data-act="newfor" data-site="${s.id}" data-ph="${a ? 'II' : 'I'}">+ Phase ${a ? 'II' : 'I'}</button>` : ''}</div></div>`; }).join('') : '<div class="empty">No SiteView sites yet.</div>'}</div>`;
+}
+
+/* ---------- new report ---------- */
+function newDialog(phase, siteId) {
+  if (!canWrite()) return toast('Your role cannot create reports', true);
+  phase = phase || 'I';
+  const sOpts = S.sites.map(s => `<option value="${s.id}"${s.id === siteId ? ' selected' : ''}>${esc(s.name)}${s.lsd ? ' — ' + esc(s.lsd) : ''}${s.client ? ' (' + esc(s.client) + ')' : ''}</option>`).join('');
+  openModal('New ESA report', `
+    <div class="fld"><label>Report type</label><select class="inp" name="phase"><option value="I"${phase === 'I' ? ' selected' : ''}>Phase I ESA — records, site visit, APECs</option><option value="II"${phase === 'II' ? ' selected' : ''}>Phase II ESA — boreholes, lab results, Tier 1 screening</option></select></div>
+    <div class="fld"><label>SiteView site</label><select class="inp" name="site"><option value="">— No site (enter details by hand) —</option>${sOpts}</select>
+    <div class="hint">Site, client, location, land use and coordinates come from SiteView. A Phase II also pulls the site's LogTech boreholes and lab results.</div></div>`,
+    [{ label: 'Cancel', fn: closeModal }, { label: 'Create report', cls: 'btn pri', fn: () => {
+      const s = siteById(mv('site')); const ph = mv('phase');
+      const r = newReport(ph, s);
+      if (ph === 'II' && s) {
+        const p1 = repList().filter(x => x.phase === 'I' && x.siteId === s.id).sort((a, b) => (b.updated || 0) - (a.updated || 0))[0];
+        if (p1) linkPhase1(r, p1);
+      }
+      saveRep(r); closeModal(); go('edit', r.id);
+      if (s) Cloud.siteLog(s.id, `Phase ${ph} ESA ${r.number} started`, { t: 'report', id: r.id });
+    } }]);
+}
+function linkPhase1(r, p1) {
+  r.linkedP1 = p1.id;
+  const have = new Set((r.apecs || []).map(a => lc(a.name)));
+  (p1.apecs || []).forEach(a => { if (!have.has(lc(a.name))) r.apecs.push(Object.assign(clone(a), { id: uid('ap'), holes: [] })); });
+  if (!r.clientContact) r.clientContact = p1.clientContact || '';
+}
+function startPhase2(p1) {
+  const s = siteById(p1.siteId);
+  const r = newReport('II', s || null);
+  if (!s) Object.assign(r, { siteName: p1.siteName, lsd: p1.lsd, uwi: p1.uwi, licence: p1.licence, clientName: p1.clientName, clientId: p1.clientId });
+  linkPhase1(r, p1); addLog(r, 'Started from Phase I ' + p1.number);
+  saveRep(r); go('edit', r.id); toast('Phase II started with ' + plural(r.apecs.length, 'APEC'));
+}
+
+/* ---------- editor ---------- */
+function cur() { return S.rep[S.param]; }
+const TABS = { I: [['details', 'Details'], ['records', 'Records'], ['visit', 'Site visit'], ['apecs', 'APECs'], ['photos', 'Photos'], ['report', 'Report']],
+  II: [['details', 'Details'], ['field', 'Field data'], ['lab', 'Lab results'], ['apecs', 'APECs'], ['photos', 'Photos'], ['report', 'Report']] };
+function viewEdit() {
+  const r = cur();
+  if (!r) return `<div class="empty">This report is not available on this device yet.</div>`;
+  const tabs = TABS[r.phase];
+  if (!tabs.some(t => t[0] === S.tab)) S.tab = 'details';
+  const L = locked(r);
+  let h = `<div class="ehead"><div class="ttl">${ptag(r.phase)} <b>${esc(r.siteName || 'No site')}</b><span>${esc(r.number)}${r.rev ? ' rev ' + r.rev : ''} · ${esc(r.clientName || 'No client')} · updated ${r.updated ? new Date(r.updated).toLocaleString('en-CA', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''}</span></div>${pill(r.status)}<button class="btn sm" data-act="menu">⋯</button></div>`;
+  if (r.status === 'Issued') h += `<div class="banner info">Issued ${r.issuedDate ? fdate(r.issuedDate) : ''}${r.issuedBy ? ' by ' + esc(r.issuedBy) : ''}. ${canIssue() ? 'Use ⋯ › Revise to make changes as a new revision.' : 'Issued reports are locked.'}</div>`;
+  h += `<div class="tabs">${tabs.map(t => `<button data-tab="${t[0]}" class="${S.tab === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>`;
+  h += `<fieldset ${L && S.tab !== 'report' ? 'disabled' : ''} class="fs">`;
+  const t = S.tab;
+  h += t === 'records' ? edRecords(r) : t === 'visit' ? edVisit(r) : t === 'apecs' ? edApecs(r) : t === 'photos' ? edPhotos(r) : t === 'field' ? edField(r) : t === 'lab' ? edLab(r) : t === 'report' ? edReport(r) : edDetails(r);
+  return h + '</fieldset>';
+}
+const F = (r, path, label, o) => {
+  o = o || {}; const v = getPath(r, path); const val = v == null ? '' : v;
+  const inp = o.area ? `<textarea class="inp" data-f="${path}" placeholder="${esc(o.ph || '')}">${esc(val)}</textarea>`
+    : o.sel ? `<select class="inp" data-f="${path}">${o.sel.map(x => Array.isArray(x) ? `<option value="${esc(x[0])}"${String(x[0]) === String(val) ? ' selected' : ''}>${esc(x[1])}</option>` : `<option${x === val ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>`
+    : `<input class="inp" type="${o.type || 'text'}" data-f="${path}" value="${esc(val)}" placeholder="${esc(o.ph || '')}">`;
+  return `<div class="fld${o.cls ? ' ' + o.cls : ''}">${label ? `<label>${esc(label)}</label>` : ''}${inp}${o.hint ? `<div class="hint">${o.hint}</div>` : ''}</div>`;
+};
+function edDetails(r) {
+  let h = `<div class="card"><div class="card-b"><h3 class="ch">Report</h3><div class="grid2">
+    ${F(r, 'title', 'Title')}${F(r, 'date', 'Report date', { type: 'date' })}
+    ${F(r, 'preparedBy', 'Prepared by')}${F(r, 'preparedTitle', 'Designation', { ph: 'e.g. B.Sc., P.Ag.' })}
+    ${F(r, 'reviewedBy', 'Reviewed by')}${F(r, 'reviewedTitle', 'Designation', { ph: 'e.g. P.Ag.' })}
+    ${F(r, 'clientName', 'Client')}${F(r, 'clientContact', 'Client contact')}</div></div></div>
+  <div class="card"><div class="card-b"><h3 class="ch">Site <button class="btn sm" data-act="pickSite" style="float:right">${r.siteId ? 'Change / refresh from SiteView' : 'Pick SiteView site'}</button></h3><div class="grid2">
+    ${F(r, 'siteName', 'Site name')}${F(r, 'siteType', 'Site type')}
+    ${F(r, 'lsd', 'Surface location (LSD)')}${F(r, 'uwi', 'UWI')}
+    ${F(r, 'licence', 'AER licence')}${F(r, 'areaHa', 'Lease area (ha)')}
+    ${F(r, 'landUse', 'Land use')}${F(r, 'landOwner', 'Land tenure')}</div></div></div>`;
+  if (r.phase === 'I') {
+    h += `<div class="card"><div class="card-b"><h3 class="ch">Site visit and setting</h3><div class="grid3">
+      ${F(r, 'p1.visitDate', 'Visit date', { type: 'date' })}${F(r, 'p1.assessor', 'Assessor')}${F(r, 'p1.weather', 'Weather', { ph: 'e.g. clear, 5 °C' })}
+      ${F(r, 'p1.snow', 'Snow cover', { sel: ['No', 'Partial', 'Yes'] })}</div>
+      <div class="grid2">${F(r, 'p1.surround.N', 'North')}${F(r, 'p1.surround.E', 'East')}${F(r, 'p1.surround.S', 'South')}${F(r, 'p1.surround.W', 'West')}</div>
+      ${F(r, 'p1.history', 'Site history', { area: 1, ph: 'Development history from licence records and aerial photographs — drilled, produced, suspended, abandoned…' })}</div></div>`;
+  } else {
+    const p1s = repList().filter(x => x.phase === 'I' && (!r.siteId || x.siteId === r.siteId));
+    h += `<div class="card"><div class="card-b"><h3 class="ch">Phase I and objectives</h3>
+      <div class="fld"><label>Phase I ESA</label><select class="inp" data-act-change="linkP1"><option value="">— None —</option>${p1s.map(x => `<option value="${x.id}"${x.id === r.linkedP1 ? ' selected' : ''}>${esc(x.number)} · ${esc(x.siteName)} · ${x.status}</option>`).join('')}</select>
+      <div class="hint">Linking a Phase I brings its APECs across and cites it in the report.</div></div>
+      ${F(r, 'p2.objectives', 'Objectives (optional — leave blank for the standard wording)', { area: 1 })}</div></div>`;
+  }
+  h += `<div class="card"><div class="card-b"><h3 class="ch">History</h3>${(r.history || []).slice(-8).reverse().map(x => `<div class="hist"><span>${new Date(x.at).toLocaleString('en-CA', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span> ${esc(x.by)} — ${esc(x.what)}</div>`).join('')}</div></div>`;
+  return h;
+}
+function edRecords(r) {
+  const rec = r.p1.records || {};
+  return `<p class="hint" style="margin:0 2px 8px">Mark each source as it is reviewed. Tick <b>Concern identified</b> where it points to a potential issue — those become suggested APECs.</p>` + RECORDS.map(([k, name, hint]) => {
+    const x = rec[k] || {};
+    return `<div class="card"><div class="card-b"><div class="rh"><div><b>${esc(name)}</b><div class="hint">${esc(hint)}</div></div>
+      <select class="inp sm" data-f="p1.records.${k}.status">${opts(['Pending', 'Reviewed', 'N/A'], x.status || 'Pending')}</select></div>
+      <label class="chk"><input type="checkbox" data-f="p1.records.${k}.issue"${x.issue ? ' checked' : ''}> Concern identified</label>
+      <textarea class="inp" data-f="p1.records.${k}.finding" placeholder="Findings">${esc(x.finding || '')}</textarea></div></div>`;
+  }).join('');
+}
+function edVisit(r) {
+  const f = r.p1.features || {};
+  let h = `<p class="hint" style="margin:0 2px 8px">Record what was seen on the lease. Features marked <b>Yes</b> become suggested APECs with their usual contaminants.</p><div class="card">` + FEATURES.map(([k, name]) => {
+    const x = f[k] || {};
+    return `<div class="feat"><div class="fn">${esc(name)}</div><div class="seg">${['Yes', 'No', 'Unknown'].map(v => `<button class="${x.obs === v ? 'on ' + v : ''}" data-act="obs" data-k="${k}" data-v="${v}">${v}</button>`).join('')}</div>
+      <input class="inp" data-f="p1.features.${k}.notes" value="${esc(x.notes || '')}" placeholder="Notes — location, extent, condition"></div>`;
+  }).join('') + '</div>';
+  const iv = r.p1.interviews || [];
+  h += `<h2>Interviews</h2><div class="card">${iv.map((x, i) => `<div class="card-b ivw"><div class="grid3">${F(r, `p1.interviews.${i}.name`, 'Name')}${F(r, `p1.interviews.${i}.role`, 'Role', { ph: 'Landowner, operator, lease operator…' })}${F(r, `p1.interviews.${i}.date`, 'Date', { type: 'date' })}</div>
+    ${F(r, `p1.interviews.${i}.summary`, 'Summary', { area: 1 })}<button class="btn sm bad" data-act="delIv" data-i="${i}">Remove</button></div>`).join('') || '<div class="empty">No interviews recorded.</div>'}</div>
+    <div class="btns"><button class="btn" data-act="addIv">+ Interview</button><button class="btn pri" data-act="suggest">Suggest APECs from this visit</button></div>`;
+  return h;
+}
+function edApecs(r) {
+  const d = r.phase === 'II' ? p2Data(r) : null;
+  let h = '';
+  if (r.phase === 'I') h += `<div class="btns" style="margin-bottom:10px"><button class="btn pri" data-act="suggest">Suggest from records and site visit</button><button class="btn" data-act="addApec">+ APEC</button></div>`;
+  else h += `<div class="btns" style="margin-bottom:10px">${r.linkedP1 ? '<button class="btn" data-act="importP1">Re-import from Phase I</button>' : ''}<button class="btn" data-act="addApec">+ APEC</button>${d.holes.length ? '<button class="btn" data-act="allHoles">Assign all boreholes to a single APEC</button>' : ''}</div>`;
+  if (!(r.apecs || []).length) h += `<div class="card"><div class="empty">${r.phase === 'I' ? 'No APECs yet. Use “Suggest” to build them from what you recorded, or add one.' : 'No APECs. Link the Phase I on the Details tab, or add them here. Without APECs the report discusses the Site as a whole.'}</div></div>`;
+  (r.apecs || []).forEach((a, i) => {
+    const base = 'apecs.' + i;
+    h += `<div class="card apec"><div class="card-b"><div class="rh"><b>APEC ${i + 1}</b><div class="btns"><button class="btn sm" data-act="mvApec" data-i="${i}" data-d="-1">↑</button><button class="btn sm" data-act="mvApec" data-i="${i}" data-d="1">↓</button><button class="btn sm bad" data-act="delApec" data-i="${i}">Delete</button></div></div>
+      <div class="grid2">${F(r, base + '.name', 'Area')}${F(r, base + '.source', 'Identified from')}${F(r, base + '.media', 'Media', { sel: MEDIA })}${F(r, base + '.rating', 'Rating', { sel: RATINGS })}</div>
+      <div class="fld"><label>Contaminants of potential concern</label><div class="chips">${PCOCS.map(p => `<button class="chip${(a.pcocs || []).includes(p) ? ' on' : ''}" data-act="pcoc" data-i="${i}" data-v="${esc(p)}">${esc(p)}</button>`).join('')}</div></div>
+      ${F(r, base + '.rationale', 'Rationale', { area: 1 })}
+      ${d ? `<div class="fld"><label>Boreholes in this APEC</label><div class="chips">${d.holes.length ? d.holes.map(hh => `<button class="chip${(a.holes || []).includes(hh) ? ' on' : ''} ${d.holeStat[hh] === 'exceed' ? 'exc' : ''}" data-act="hole" data-i="${i}" data-v="${esc(hh)}">${esc(hh)}</button>`).join('') : '<span class="hint">Link the LogTech project on the Field data tab first.</span>'}</div></div>` : ''}
+    </div></div>`;
+  });
+  return h;
+}
+function edField(r) {
+  const s = soilFor(r);
+  let h = '';
+  if (!r.siteId) return `<div class="card"><div class="empty">Pick a SiteView site on the Details tab — LogTech projects are found through their site.</div></div>`;
+  h += `<div class="card"><div class="card-b"><div class="rh"><div><b>LogTech project</b><div class="hint">${s ? 'Loaded ' + new Date(s.at).toLocaleString('en-CA', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'Not loaded yet'}</div></div><button class="btn sm" data-act="refreshSoil">Refresh from LogTech</button></div>`;
+  if (!s) h += '<div class="empty">Loading LogTech data…</div>';
+  else if (!s.projects.length) h += `<div class="empty">No LogTech project is linked to this site. In LogTech, start the project from the SiteView site (Projects › New › from SiteView) so its logs and lab data come through here.</div>`;
+  else h += `<div class="fld"><select class="inp" data-act-change="soilProject"><option value="">— Choose the soil project —</option>${s.projects.map(p => `<option value="${p.id}"${p.id === r.soilProjectId ? ' selected' : ''}>${esc(p.name)} · ${plural(p.logs.length, 'log')}${p.an && (p.an.samples || []).length ? ' · ' + plural(p.an.samples.length, 'lab sample') : ''}</option>`).join('')}</select></div>`;
+  h += '</div></div>';
+  const proj = soilProj(r);
+  if (!proj) return h;
+  const d = p2Data(r); const ex = new Set(r.p2.exclude || []);
+  h += `<div class="stats"><div class="stat"><div class="n">${d.logs.length}</div><div class="l">Boreholes</div></div><div class="stat"><div class="n">${d.fieldSamples}</div><div class="l">Field samples</div></div><div class="stat"><div class="n">${d.samples.length}</div><div class="l">Lab samples</div></div><div class="stat ${d.exceed.length ? 'bad' : ''}"><div class="n">${d.exceed.length}</div><div class="l">Exceedances</div></div></div>`;
+  h += `<h2>Boreholes</h2><div class="card">${(proj.logs || []).slice().sort((a, b) => holeName(a).localeCompare(holeName(b), undefined, { numeric: true })).map(l => { const hh = l.header || {}; const st = d.holeStat[holeName(l)];
+    return `<label class="row" style="cursor:pointer"><input type="checkbox" data-act-change="incLog" data-id="${esc(l._id)}"${ex.has(l._id) ? '' : ' checked'}><div class="mid"><div class="t1">${esc(holeName(l))} <span class="dot ${st || 'none'}"></span></div><div class="t2">${esc([hh.date && fdate(hh.date), hh.depth && num(hh.depth).toFixed(1) + ' m', hh.method, (l.intervals || []).length + ' intervals', (l.samples || []).length + ' samples'].filter(Boolean).join(' · '))}</div></div></label>`; }).join('') || '<div class="empty">This project has no logs yet.</div>'}</div>`;
+  h += `<div class="card"><div class="card-b"><h3 class="ch">Guidelines and observations</h3><div class="grid3">
+    ${F(r, 'p2.landuse', 'Tier 1 land use', { sel: LANDUSES.map(x => [x, LANDUSE_LABELS[x]]) })}${F(r, 'p2.texture', 'Soil texture', { sel: [['coarse', 'Coarse-grained'], ['fine', 'Fine-grained']] })}${F(r, 'p2.lab', 'Laboratory')}</div>
+    ${F(r, 'p2.groundwater', 'Groundwater observations', { area: 1, ph: 'e.g. Groundwater was not encountered in any borehole to the maximum depth drilled (6.0 m).' })}
+    <div class="hint">Tier 2 values set in LogTech › Lab Data carry through automatically.</div></div></div>`;
+  const plan = sitePlanSvg(d);
+  if (plan) h += `<h2>Figure 1 — borehole locations</h2><div class="card"><div class="card-b fig">${plan.svg}</div></div>`;
+  else if (d.logs.length) h += `<div class="banner warn">Figure 1 is drawn from each log's UTM easting and northing — none of the boreholes has coordinates yet.</div>`;
+  return h;
+}
+function edLab(r) {
+  const proj = soilProj(r);
+  if (!proj) return `<div class="card"><div class="empty">Choose the LogTech project on the Field data tab first.</div></div>`;
+  const d = p2Data(r);
+  if (!d.samples.length) return `<div class="card"><div class="empty">No lab results for ${esc(proj.name)} yet. Paste the lab's results into LogTech › Lab Data, then Refresh on the Field data tab.</div></div>`;
+  let h = `<div class="stats"><div class="stat"><div class="n">${d.samples.length}</div><div class="l">Samples</div></div><div class="stat"><div class="n">${d.present.length}</div><div class="l">Parameters</div></div><div class="stat ${d.exceed.length ? 'bad' : ''}"><div class="n">${d.exceed.length}</div><div class="l">Exceedances</div></div><div class="stat"><div class="n">${d.samples.filter(s => !s.hole).length}</div><div class="l">Unmatched IDs</div></div></div>`;
+  h += d.exceed.length ? `<div class="banner bad"><b>Exceedances:</b> ${esc(exText(d.exceed))}</div>` : `<div class="banner info">All results meet the ${esc(GUIDE())} (${LANDUSE_LABELS[d.settings.landuse]}, ${d.settings.texture}).</div>`;
+  const um = d.samples.filter(s => !s.hole);
+  if (um.length && d.holes.length) h += `<div class="banner warn">${plural(um.length, 'sample ID')} (${esc(listJoin(um.map(s => s.sid)))}) did not match a borehole name, so ${um.length === 1 ? 'it is' : 'they are'} left out of the per-APEC findings and the figure. Sample IDs should start with the borehole number, e.g. ${esc(d.holes[0])}-1.5.</div>`;
+  labTables(d).forEach((tb, i) => { h += `<div class="rptlite">${blockHtml({ t: 'table', no: '4' + (i ? String.fromCharCode(97 + i) : ''), title: 'Soil analytical results', head: tb.head, rows: tb.rows, wide: true })}</div>`; });
+  return h;
+}
+function edPhotos(r) {
+  const ph = r.photos || [];
+  return `<div class="btns" style="margin-bottom:10px"><label class="btn pri">📷 Take / add photos<input type="file" accept="image/*" multiple data-act-change="addPhotos" hidden></label>${r.siteId && !local() ? '<button class="btn" data-act="svPhotos">From SiteView site files</button>' : ''}</div>
+  <div class="phed">${ph.map((p, i) => `<div class="card"><div class="phimg">${p.data || p.url ? `<img src="${esc(p.data || p.url)}" loading="lazy">` : ''}${p.pending ? '<span class="pend">Waiting to upload</span>' : ''}</div><div class="card-b">
+    <div class="fld"><input class="inp" data-f="photos.${i}.caption" value="${esc(p.caption || '')}" placeholder="Caption — what and which direction"></div>
+    <div class="rh"><input class="inp sm" type="date" data-f="photos.${i}.date" value="${esc(p.date || '')}"><div class="btns"><button class="btn sm" data-act="mvPh" data-i="${i}" data-d="-1">↑</button><button class="btn sm" data-act="mvPh" data-i="${i}" data-d="1">↓</button><button class="btn sm bad" data-act="delPh" data-i="${i}">×</button></div></div></div></div>`).join('')}</div>
+  ${ph.length ? '' : '<div class="card"><div class="empty">No photos yet. Photos taken here are also filed to the site\'s Photos folder in SiteView.</div></div>'}`;
+}
+function edReport(r) {
+  const L = locked(r);
+  let h = `<div class="card"><div class="card-b"><div class="btns">
+    <button class="btn pri" data-act="docx">⬇ Word (.docx)</button><button class="btn" data-act="print">Print / PDF</button>${r.siteId && !local() && canWrite() ? '<button class="btn" data-act="file">File to SiteView</button>' : ''}
+    ${r.status === 'Draft' && canWrite() ? '<button class="btn" data-act="status" data-v="In review">Send for review</button>' : ''}
+    ${r.status === 'In review' && canIssue() ? '<button class="btn pri" data-act="status" data-v="Issued">Issue report</button>' : ''}
+    ${r.status === 'In review' && canWrite() ? '<button class="btn" data-act="status" data-v="Draft">Back to draft</button>' : ''}
+    ${r.phase === 'I' && (r.apecs || []).length && canWrite() ? '<button class="btn" data-act="toP2">Start Phase II</button>' : ''}</div>
+    ${r.filedAt ? `<div class="hint" style="margin-top:8px">Last filed to SiteView ${new Date(r.filedAt).toLocaleString('en-CA')}</div>` : ''}</div></div>`;
+  h += `<h2>Report text</h2><p class="hint" style="margin:-4px 2px 8px"><b>Auto</b> sections rewrite themselves as the data changes. Editing one makes it yours; Reset hands it back.</p>`;
+  h += `<fieldset ${L ? 'disabled' : ''} class="fs">` + TEXT_KEYS[r.phase].map(k => {
+    const own = r.text && r.text[k] != null;
+    return `<div class="card"><div class="card-b"><div class="rh"><b>${TEXT_LABEL[k]}</b>${own ? `<button class="btn sm" data-act="resetTxt" data-k="${k}">Reset to auto</button>` : '<span class="pill ok">Auto</span>'}</div>
+      <textarea class="inp narr" data-txt="${k}">${esc(txt(r, k))}</textarea></div></div>`;
+  }).join('') + '</fieldset>';
+  h += `<h2>Preview</h2>${reportHtml(buildModel(r))}`;
+  return h;
+}
+function viewMore() {
+  const st = S.settings, c = st.company, dis = canIssue() ? '' : 'disabled';
+  const S_ = (p, l, o) => { o = o || {}; const v = getPath(st, p); return `<div class="fld"><label>${l}</label>${o.area ? `<textarea class="inp" data-set="${p}" ${dis}>${esc(v || '')}</textarea>` : `<input class="inp" data-set="${p}" value="${esc(v || '')}" ${dis}>`}</div>`; };
+  return `<h1>Settings</h1><div class="card"><div class="card-b"><h3 class="ch">Company (report cover)</h3><div class="grid2">${S_('company.name', 'Company')}${S_('company.addr1', 'Address')}${S_('company.addr2', 'Address line 2')}${S_('company.phone', 'Phone')}${S_('company.email', 'Email')}${S_('company.web', 'Website')}</div></div></div>
+  <div class="card"><div class="card-b"><h3 class="ch">Defaults for new reports</h3><div class="grid2">${S_('prefix', 'Number prefix')}${S_('lab', 'Laboratory')}${S_('signName', 'Prepared by')}${S_('signTitle', 'Designation')}${S_('reviewName', 'Reviewed by')}${S_('reviewTitle', 'Designation')}</div>${S_('limitations', 'Limitations', { area: 1 })}
+  ${canIssue() ? '' : '<div class="hint">Settings are changed by administrators and project managers.</div>'}</div></div>
+  <div class="card"><div class="card-b"><div class="hint">Signed in as <b>${esc(Cloud.name || 'local')}</b> (${esc(Cloud.role || 'local mode')}) · build ${BUILD} · guideline table: ${esc(GUIDE())}</div><div class="btns" style="margin-top:10px">${Cloud.on ? '<button class="btn" data-act="signout">Sign out</button>' : ''}</div></div></div>`;
+}
+
+/* ===================================================================== actions */
+async function refreshSoil(r, quiet) {
+  if (local()) return;
+  if (!quiet) toast('Loading LogTech data…');
+  const s = await Cloud.loadSoil(r.siteId);
+  if (!s) { if (!quiet) toast('Could not load LogTech data', true); return; }
+  S.soil[r.siteId] = s; lsSet(LS.soil, S.soil);
+  autoProject(r);
+  if (!quiet) toast('LogTech data loaded');
+  rerender();
+}
+function autoProject(r) {
+  const s = soilFor(r);
+  if (s && !r.soilProjectId && s.projects.length === 1 && canWrite() && !locked(r)) { r.soilProjectId = s.projects[0].id; applyProjDefaults(r); saveRep(r); }
+}
+function applyProjDefaults(r) {
+  const p = soilProj(r); if (!p) return;
+  if (p.an && p.an.settings) { r.p2.landuse = p.an.settings.landuse || r.p2.landuse; r.p2.texture = p.an.settings.texture || r.p2.texture; }
+}
+function pickSite(r) {
+  openModal('SiteView site', `<div class="fld"><input class="inp" name="q" placeholder="Search sites" oninput="document.querySelectorAll('#modal .pick .row').forEach(x=>x.style.display=x.textContent.toLowerCase().includes(this.value.toLowerCase())?'':'none')"></div>
+    <div class="pick">${S.sites.map(s => `<div class="row" data-site="${s.id}"><div class="mid"><div class="t1">${esc(s.name)}</div><div class="t2">${esc([s.lsd, s.uwi, s.client].filter(Boolean).join(' · '))}</div></div></div>`).join('') || '<div class="empty">No sites loaded.</div>'}</div>`);
+  $$('#modal .pick .row').forEach(el => el.onclick = () => {
+    const s = siteById(el.dataset.site); if (!s) return;
+    Object.assign(r, siteSnapshot(s)); if (r.phase === 'II') r.p2.landuse = tierLanduse(s.landUse);
+    addLog(r, 'Site set to ' + s.name); saveRep(r); closeModal(); render(); toast('Site details refreshed from SiteView');
+    if (r.phase === 'II') refreshSoil(r, true);
+  });
+}
+function compressImage(file) {
+  return new Promise((ok, no) => {
+    const u = URL.createObjectURL(file); const img = new Image();
+    img.onload = () => { const k = Math.min(1, 1400 / Math.max(img.width, img.height)); const cv = document.createElement('canvas'); cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); URL.revokeObjectURL(u); ok(cv.toDataURL('image/jpeg', 0.78)); };
+    img.onerror = () => { URL.revokeObjectURL(u); no(new Error('not an image')); }; img.src = u;
+  });
+}
+async function addPhotos(r, files) {
+  for (const f of files) {
+    try {
+      const data = await compressImage(f);
+      const d = new Date(f.lastModified || Date.now());
+      const p = { id: uid('ph'), caption: '', date: d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()), data, pending: true };
+      (r.photos = r.photos || []).push(p); saveRep(r, true); render(); uploadPhoto(r, p);
+    } catch (e) { toast('Could not read ' + f.name, true); }
+  }
+}
+const busyUp = new Set();
+async function uploadPhoto(r, p) {
+  if (local() || !Cloud.st || !navigator.onLine || busyUp.has(p.id)) return;
+  busyUp.add(p.id);
+  try {
+    const blob = await (await fetch(p.data)).blob();
+    const docId = 'reporttech_img_' + p.id;
+    await Cloud.putFile(docId, blob, { siteId: r.siteId || null, path: 'Photos', folder: 'Photos', name: `${r.number} photo ${(r.photos || []).indexOf(p) + 1}.jpg`, type: 'image/jpeg', recordId: r.id, kind: 'Photo' });
+    p.url = await Cloud.url(docId); p.docId = docId; delete p.data; delete p.pending;
+    saveRep(r, true); rerender();
+  } catch (e) { console.warn('photo upload', e); Cloud.denied(e); }
+  busyUp.delete(p.id);
+}
+async function svPhotos(r) {
+  openModal('Photos from SiteView', '<div class="empty">Loading the site\'s files…</div>', null, true);
+  const ds = await Cloud.sitePhotos(r.siteId);
+  const have = new Set((r.photos || []).map(p => p.docId));
+  const list = ds.filter(x => !have.has(x.id)).slice(0, 60);
+  const urls = await Promise.all(list.map(x => Cloud.url(x.id).catch(() => null)));
+  const sel = new Set();
+  openModal('Photos from SiteView', list.length ? `<p class="hint">Tap photos to add them to the report.</p><div class="svph">${list.map((x, i) => urls[i] ? `<div class="sv" data-i="${i}"><img src="${esc(urls[i])}" loading="lazy"><span>${esc(x.name || '')}</span></div>` : '').join('')}</div>` : '<div class="empty">No other photos are filed against this site in SiteView.</div>',
+    [{ label: 'Cancel', fn: closeModal }, { label: 'Add selected', cls: 'btn pri', fn: () => {
+      [...sel].forEach(i => { const x = list[i]; const d = x.at ? new Date(x.at) : new Date(); r.photos.push({ id: uid('ph'), docId: x.id, url: urls[i], caption: String(x.name || '').replace(/\.[a-z0-9]+$/i, ''), date: d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) }); });
+      saveRep(r); closeModal(); render(); toast(plural(sel.size, 'photo') + ' added');
+    } }], true);
+  $$('#modal .sv').forEach(el => el.onclick = () => { const i = +el.dataset.i; if (sel.has(i)) sel.delete(i); else sel.add(i); el.classList.toggle('on', sel.has(i)); });
+}
+async function exportDocx(r) {
+  toast('Building the Word file…');
+  try { const { blob, miss } = await buildDocxBlob(r); downloadBlob(docName(r), blob); toast(miss ? `Word file saved — ${plural(miss, 'picture')} could not be fetched` : 'Word file saved', !!miss); }
+  catch (e) { console.error(e); toast('Word export failed: ' + e.message, true); }
+}
+async function fileReport(r, silent) {
+  if (!Cloud.st) return toast('File storage is not available', true);
+  if (!silent) toast('Filing to SiteView…');
+  try {
+    const { blob } = await buildDocxBlob(r);
+    const docId = 'reporttech_' + r.id + '_' + Date.now().toString(36);
+    await Cloud.putFile(docId, blob, { siteId: r.siteId, path: 'Reports', folder: 'Reports', name: docName(r), type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', recordId: r.id, kind: 'Phase ' + r.phase + ' ESA' });
+    r.filedAt = Date.now(); addLog(r, 'Word report filed to SiteView › Reports'); saveRep(r);
+    Cloud.siteLog(r.siteId, `Phase ${r.phase} ESA ${r.number}${r.rev ? ' rev ' + r.rev : ''} filed (${r.status})`, { t: 'doc', id: docId, siteId: r.siteId });
+    render(); toast('Filed to ' + (r.siteName || 'site') + ' › Reports');
+  } catch (x) { console.warn(x); Cloud.denied(x); toast('SiteView refused the file: ' + (x.code || x.message), true); }
+}
+function printReport(r) {
+  const pa = $('#printArea'); pa.innerHTML = reportHtml(buildModel(r));
+  document.body.classList.add('printing');
+  const done = () => { document.body.classList.remove('printing'); pa.innerHTML = ''; window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  setTimeout(() => { window.print(); setTimeout(() => { if (document.body.classList.contains('printing') && !/Android|iPhone|iPad/i.test(navigator.userAgent)) done(); }, 1500); }, 300);
+}
+function setStatus(r, st) {
+  if (st === 'Issued') {
+    if (!canIssue()) return toast('Only administrators and project managers can issue', true);
+    if (!r.reviewedBy) return toast('Add the reviewer on the Details tab before issuing', true);
+    if (!confirm(`Issue ${r.number}? The report locks and the Word file is filed to SiteView.`)) return;
+    r.issuedDate = today(); r.issuedBy = me().name; r.date = r.date || today();
+  }
+  r.status = st; addLog(r, 'Status → ' + st); saveRep(r); render(); toast(st === 'In review' ? 'Sent for review' : 'Status: ' + st);
+  if (st === 'Issued' && r.siteId && !local()) fileReport(r, true);
+  if (r.siteId && st !== 'Draft') Cloud.siteLog(r.siteId, `Phase ${r.phase} ESA ${r.number} ${st === 'Issued' ? 'issued' : 'sent for review'}`, { t: 'report', id: r.id });
+}
+function repMenu(r) {
+  const b = [];
+  b.push({ label: 'Duplicate', cls: 'btn', fn: () => { const n = clone(r); Object.assign(n, { id: uid('esa'), number: nextNumber(r.phase), status: 'Draft', rev: 0, issuedDate: '', issuedBy: '', filedAt: 0, created: Date.now(), history: [] }); n.photos = []; addLog(n, 'Copied from ' + r.number); saveRep(n); closeModal(); go('edit', n.id); } });
+  if (r.status === 'Issued' && canIssue()) b.push({ label: 'Revise (new revision)', cls: 'btn', fn: () => { r.rev = (r.rev || 0) + 1; r.status = 'Draft'; addLog(r, 'Revision ' + r.rev + ' started'); saveRep(r); closeModal(); render(); } });
+  if (canIssue() || (canWrite() && r.status === 'Draft')) b.push({ label: 'Delete', cls: 'btn bad', fn: () => { if (!confirm('Delete ' + r.number + '? This cannot be undone.')) return; delete S.rep[r.id]; lsSet(LS.rep, S.rep); Cloud.remove(r.id); closeModal(); go('list'); toast('Deleted'); } });
+  b.push({ label: 'Close', cls: 'btn', fn: closeModal });
+  openModal(r.number, `<p class="hint">${esc(r.title)} — ${esc(r.siteName || '')}</p>`, b);
+}
+
+/* ===================================================================== events */
+function onClick(ev) {
+  const nav = ev.target.closest('[data-nav]'); if (nav) { ev.preventDefault(); return go(nav.dataset.nav); }
+  const tb = ev.target.closest('[data-tab]'); if (tb) { S.tab = tb.dataset.tab; render(); window.scrollTo(0, 0); if (S.tab === 'field') { const r = cur(); if (r && !soilFor(r)) refreshSoil(r, true); } return; }
+  const el = ev.target.closest('[data-act]'); if (!el) return;
+  const a = el.dataset.act, r = cur();
+  const W = () => { if (!r || locked(r)) { toast('This report is locked', true); return false; } return true; };
+  switch (a) {
+    case 'open': return go('edit', el.dataset.id);
+    case 'new': return newDialog(el.dataset.ph);
+    case 'newfor': return newDialog(el.dataset.ph, el.dataset.site);
+    case 'signout': return Cloud.signOut();
+    case 'menu': return repMenu(r);
+    case 'pickSite': if (W()) pickSite(r); return;
+    case 'obs': if (!W()) return; { const k = el.dataset.k; const f = r.p1.features[k] = r.p1.features[k] || {}; f.obs = f.obs === el.dataset.v ? '' : el.dataset.v; saveRep(r, true); render(); } return;
+    case 'addIv': if (!W()) return; (r.p1.interviews = r.p1.interviews || []).push({ name: '', role: '', date: today(), summary: '' }); saveRep(r); render(); return;
+    case 'delIv': if (!W()) return; r.p1.interviews.splice(+el.dataset.i, 1); saveRep(r); render(); return;
+    case 'suggest': if (!W()) return; { const add = suggestApecs(r); r.apecs = (r.apecs || []).concat(add); if (add.length) addLog(r, plural(add.length, 'APEC') + ' suggested'); saveRep(r); S.tab = 'apecs'; render(); toast(add.length ? plural(add.length, 'APEC') + ' added — review each one' : 'Nothing new to suggest — mark features Yes or tick Concern identified first'); } return;
+    case 'addApec': if (!W()) return; (r.apecs = r.apecs || []).push(apecFrom('New APEC', [], '')); saveRep(r); render(); return;
+    case 'delApec': if (!W()) return; if (!confirm('Delete this APEC?')) return; r.apecs.splice(+el.dataset.i, 1); saveRep(r); render(); return;
+    case 'mvApec': case 'mvPh': if (!W()) return; { const arr = a === 'mvApec' ? r.apecs : r.photos; const i = +el.dataset.i, j = i + (+el.dataset.d); if (j < 0 || j >= arr.length) return; [arr[i], arr[j]] = [arr[j], arr[i]]; saveRep(r); render(); } return;
+    case 'pcoc': case 'hole': if (!W()) return; { const ap = r.apecs[+el.dataset.i]; const k = a === 'pcoc' ? 'pcocs' : 'holes'; ap[k] = ap[k] || []; const v = el.dataset.v; const ix = ap[k].indexOf(v); if (ix >= 0) ap[k].splice(ix, 1); else ap[k].push(v); saveRep(r, true); render(); } return;
+    case 'allHoles': if (!W()) return; { const d = p2Data(r); if (!r.apecs.length) r.apecs.push(apecFrom('Lease area (site-wide)', ['PHCs (F1–F4)', 'BTEX', 'Salinity (EC, SAR, chloride)'], '')); r.apecs[0].holes = d.holes.slice(); r.apecs.slice(1).forEach(x => x.holes = []); saveRep(r); render(); } return;
+    case 'importP1': if (!W()) return; { const p1 = S.rep[r.linkedP1]; if (!p1) return toast('Phase I not found', true); const before = r.apecs.length; linkPhase1(r, p1); saveRep(r); render(); toast(plural(r.apecs.length - before, 'APEC') + ' imported'); } return;
+    case 'refreshSoil': return refreshSoil(r);
+    case 'delPh': if (!W()) return; if (!confirm('Remove this photo from the report?')) return; r.photos.splice(+el.dataset.i, 1); saveRep(r); render(); return;
+    case 'svPhotos': if (W()) svPhotos(r); return;
+    case 'resetTxt': if (!W()) return; delete r.text[el.dataset.k]; saveRep(r); render(); return;
+    case 'docx': return exportDocx(r);
+    case 'print': return printReport(r);
+    case 'file': return fileReport(r);
+    case 'status': return setStatus(r, el.dataset.v);
+    case 'toP2': return startPhase2(r);
+  }
+}
+let prevT = null;
+function onInput(ev) {
+  const t = ev.target;
+  if (t.tagName === 'TEXTAREA') autoGrow(t);
+  if (t.dataset.flt) { S.filter[t.dataset.flt] = t.value; lsSet(LS.ui, { filter: S.filter }); clearTimeout(prevT); prevT = setTimeout(() => { const pos = t.selectionStart; render(); const n = document.querySelector(`[data-flt="${t.dataset.flt}"]`); if (n && n.setSelectionRange) { n.focus(); n.setSelectionRange(pos, pos); } }, 250); return; }
+  if (t.dataset.set) { if (!canIssue()) return; setPath(S.settings, t.dataset.set, t.value); clearTimeout(prevT); prevT = setTimeout(() => Cloud.saveSettings(), 700); return; }
+  const r = cur(); if (!r || locked(r)) return;
+  if (t.dataset.txt) { r.text = r.text || {}; r.text[t.dataset.txt] = t.value; saveRep(r, true); return; }
+  if (t.dataset.f && t.type !== 'checkbox' && t.tagName !== 'SELECT') { setPath(r, t.dataset.f, t.value); saveRep(r, true); }
+}
+function onChange(ev) {
+  const t = ev.target, r = cur();
+  if (t.dataset.flt) { S.filter[t.dataset.flt] = t.value; lsSet(LS.ui, { filter: S.filter }); return render(); }
+  const ac = t.dataset.actChange;
+  if (ac === 'addPhotos') { if (r && !locked(r)) addPhotos(r, Array.from(t.files || [])); t.value = ''; return; }
+  if (!r || locked(r)) return;
+  if (ac === 'linkP1') { const p1 = S.rep[t.value]; if (p1) { linkPhase1(r, p1); addLog(r, 'Linked to Phase I ' + p1.number); } else r.linkedP1 = ''; saveRep(r); return render(); }
+  if (ac === 'soilProject') { r.soilProjectId = t.value; applyProjDefaults(r); addLog(r, 'LogTech project linked'); saveRep(r); return render(); }
+  if (ac === 'incLog') { const ex = new Set(r.p2.exclude || []); if (t.checked) ex.delete(t.dataset.id); else ex.add(t.dataset.id); r.p2.exclude = [...ex]; saveRep(r, true); return render(); }
+  if (t.dataset.f && (t.type === 'checkbox' || t.tagName === 'SELECT' || t.type === 'date')) { setPath(r, t.dataset.f, t.type === 'checkbox' ? t.checked : t.value); saveRep(r, true); if (t.type !== 'date') render(); }
+}
+function wire() {
+  document.addEventListener('click', onClick);
+  $('#main').addEventListener('input', onInput);
+  $('#main').addEventListener('change', onChange);
+  window.addEventListener('online', () => { Cloud.dot('syncing'); retryPending(); });
+  window.addEventListener('offline', () => Cloud.dot('offline'));
+}
+
+/* ===================================================================== boot */
+async function loadAll() {
+  const [sites, users] = await Promise.all([Cloud.loadSites(), Cloud.loadUsers()]);
+  if (sites) { S.sites = sites; lsSet(LS.sites, sites); }
+  if (users) { S.users = users; lsSet(LS.users, users); }
+  rerender();
+}
+function showApp() {
+  $('#gate').classList.add('hidden'); $('#app').classList.remove('hidden');
+  const h = (location.hash || '').slice(1).split('/');
+  if (h[0] === 'edit' && h[1] && S.rep[h[1]]) go('edit', h[1]);
+  else if (h[0] === 'edit' && h[1]) { S.pendingOpen = h[1]; go('list'); }
+  else if (h[0] === 'new') { go('home'); newDialog(h[2] || 'I', h[1] || ''); }
+  else if (['list', 'sites', 'more'].includes(h[0])) go(h[0]); else go('home');
+}
+async function onUser(user) {
+  Cloud.uid = user.uid; Cloud.email = user.email;
+  const prof = await Cloud.loadProfile(user.uid);
+  if (!prof || prof.active === false) {
+    $('#gErr').textContent = 'Your account is not active for this workspace yet. Ask your administrator to add you in SiteView.';
+    $('#gErr').classList.remove('hidden'); $('#gate').classList.remove('hidden'); $('#app').classList.add('hidden'); return;
+  }
+  lsSet('reporttech.v1.profile.' + user.uid, prof);
+  Cloud.profile = prof; Cloud.tid = prof.tid || user.uid; Cloud.role = prof.role || ''; Cloud.name = prof.name || user.email;
+  $('#who').innerHTML = `<b>${esc(Cloud.name)}</b><br>${esc(Cloud.role)}`;
+  showApp();
+  Cloud.attach();
+  loadAll();
+  setTimeout(retryPending, 4000);
+}
+async function boot() {
+  $('#gLogo').src = LOGO_BIG; $('#tLogo').src = LOGO_SMALL;
+  wire();
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  const ok = await Cloud.init();
+  if (ok) {
+    $('#gGo').onclick = async () => {
+      $('#gErr').classList.add('hidden'); $('#gGo').disabled = true; $('#gGo').textContent = 'Signing in…';
+      const res = await Cloud.signIn($('#gEmail').value, $('#gPw').value);
+      $('#gGo').disabled = false; $('#gGo').textContent = 'Sign in';
+      if (res.error) { $('#gErr').textContent = res.error; $('#gErr').classList.remove('hidden'); }
+    };
+    $('#gPw').addEventListener('keydown', e => { if (e.key === 'Enter') $('#gGo').click(); });
+    Cloud.auth.onAuthStateChanged(u => { if (u) onUser(u); else { Cloud.unsub.forEach(x => { try { x(); } catch (e) {} }); Cloud.unsub = []; Cloud.tid = null; $('#gate').classList.remove('hidden'); $('#app').classList.add('hidden'); } });
+  } else {
+    Cloud.dot('local');
+    $('#who').innerHTML = '<b>Local mode</b><br>this device only';
+    showApp();
+  }
+  if (!navigator.onLine) Cloud.dot('offline');
+}
+boot();
+
+</script>
+</body>
+</html>

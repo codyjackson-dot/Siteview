@@ -46,3 +46,16 @@ Estimates live at `/tenants/{tid}/estimates`, the rate library and settings at
 site's `Proposals` folder in SiteView, and a won estimate pushes awarded scopes and budget
 lines to that site. Works offline after the first sign-in. Needs the rules in `rules/`
 published.
+
+## ReportTech — Phase I and Phase II ESA reports (`/reporttech/`)
+
+Its own app on the same accounts and backend. Reports live at `/tenants/{tid}/esaReports`
+(report settings at `esaReports/_settings`). A report reads its site, client, location and land use
+from SiteView, and a Phase II reads the site's LogTech soil project (`soilProjects` / `soilLogs` /
+`soilAnalytical`): borehole summary, stratigraphy and field screening, lab results screened against
+Alberta Tier 1 (with LogTech's Tier 2 overrides), findings by APEC and a borehole location figure.
+A Phase I covers the records review, site reconnaissance, interviews and APECs, and a Phase II can be
+started from it with the APECs carried across. Narrative sections draft themselves and can be edited.
+Exports as an editable Word file or print/PDF; issuing locks the report and files the Word file to the
+site's `Reports` folder. Photos taken in the app are filed to the site's `Photos` folder. Needs the
+rules in `rules/` published.
